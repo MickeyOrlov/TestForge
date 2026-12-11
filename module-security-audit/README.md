@@ -1,8 +1,9 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, and explicit trusted process/CLI foundation**. No scanner is installed or launched; no target,
-DNS or local input file is accessed. A runnable plan is not a security verdict.
+normalized security assessments, an explicit trusted process/CLI foundation, and the first real engine: ZAP for the
+application layer (stage 4)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
 ```yaml
@@ -291,10 +292,64 @@ Examples/tests: SecurityAuditExecutionExampleTest uses an owned Java subprocess,
 SecurityAuditExecutorTest exercises timeout/cancel/children/floods/secrets/late
 preparation, and SecurityAuditCliTest checks dry run and exit semantics. The
 published standalone consumer exercises CLI without security/http modules.
-Real ZAP acceptance remains the next stage.
+Real ZAP acceptance is stage 4, below.
 
 The portable process layer also does not stop daemon-managed resources such as
 Docker containers simply by killing a CLI. A real adapter must prove cleanup of
 its external resources; that lifecycle is part of scanner-specific acceptance.
 Gradle JavaExec reports a failed task for child exit 2/3; exact 0/2/3 codes apply
 to the Java CLI entry point, while Gradle itself uses its standard failure code.
+
+## Stage 4: ZAP for the application layer
+
+`ZapAuditAdapter` is the first real engine. It does not drive ZAP itself: it starts
+module-security's reviewed active scan as a process (`io.testforge.security.SecurityZapCli`)
+on the application's own classpath. The scoped read-only gateway, the digest-pinned
+`zaproxy/zap-stable` image (ZAP **2.17.0**), the reviewed rules (CRLF 40003, reflected XSS
+40012, plus ZAP's passive checks) and the redaction stay the ones module-security proves;
+that process prints a security v1 report, which the executor imports under engine `ZAP`.
+This module still compiles against `core` only; the application that registers the
+adapter must have module-security on its classpath.
+
+```java
+@Bean
+SecurityAuditAdapter zap() {
+    return new ZapAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "2.17.0",                               // = the profile's ZAP engine version
+            Map.of("GET /search", "search", "GET /owners/{id}", "owner-read"),
+            300, 10, 240);                          // requests, requests/s, seconds per asset
+}
+```
+
+```json
+{"assets":[{"id":"api","layer":"APPLICATION","kind":"URL",
+            "location":"http://127.0.0.1:8080","openApi":"/absolute/openapi.json"}],
+ "engines":[{"engine":"ZAP","enabled":true,"version":"2.17.0"}]}
+```
+
+- **Every scanned operation needs an explicit alias** (`"GET /path" -> alias`): aliases are
+  trusted configuration, never derived from target data. Two fixed rows are mapped for you:
+  requests the gateway kept out of scope (`outside-scope`) and a scan that did not complete
+  as a whole (`scan-run`). An unmapped target makes the job INVALID_OUTPUT, not a pass.
+- **Read-only.** Only GET/HEAD/OPTIONS operations are scanned; others are dropped before
+  ZAP sees the document, and the gateway refuses writes.
+- **Not clean unless measured.** An operation that never answered successfully (404, 401,
+  5xx) is `not_measured`, so the job is INCOMPLETE. A locked API — every request 401 —
+  produces no findings and no measured coverage: INCOMPLETE, never healthy.
+- **No credentials in version 1.** An asset with `credentialRef` is refused (ADAPTER_FAILED)
+  rather than scanned anonymously; role-based scans remain module-security's `active.role`.
+- **Docker.** The image must already be pulled (`--pull=never`); the process runs with a
+  cleared environment, so the Docker CLI is an absolute path and the daemon is the default
+  socket. Each scan's container is removed unconditionally; the run reserves 60 s of the
+  overall budget for that cleanup.
+
+Acceptance against the real pinned image, three owned loopback APIs (one reflects a query
+parameter into HTML, one escapes it, one answers 401 to everything) and an operation that
+never answers: `./gradlew :example-tests:securityScanTest` (`SecurityAuditZapIT`, tag
+`containers`, about 40 s once the image is present). The broken API reports `zap-40012` on
+`search`, the fixed one does not, every job is INCOMPLETE because of the unanswered operation
+or the lock, and the scan never sends a write. Offline: `ZapAuditAdapterTest` (preparation)
+and module-security's `SecurityZapCliTest` (the bridge).

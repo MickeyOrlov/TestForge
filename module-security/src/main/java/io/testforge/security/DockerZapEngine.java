@@ -14,6 +14,22 @@ import java.util.UUID;
  * Pinned image, bounded execution, ephemeral private reports and unconditional container cleanup.
  */
 public class DockerZapEngine implements ZapEngine {
+    private final String docker;
+
+    public DockerZapEngine() {
+        this("docker");
+    }
+
+    /**
+     * @param docker the Docker CLI; an absolute path when the caller runs without a PATH, as the
+     *     security-audit executor does
+     */
+    public DockerZapEngine(String docker) {
+        if (docker == null || docker.isBlank())
+            throw new IllegalArgumentException("Docker CLI must be named");
+        this.docker = docker;
+    }
+
     static boolean hostNetwork() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux");
     }
@@ -32,7 +48,7 @@ public class DockerZapEngine implements ZapEngine {
         } catch (Exception e) {
             result = new Result(false, null);
         } finally {
-            cleaned = BoundedCommand.run(List.of("docker", "rm", "-f", name), Duration.ofSeconds(10));
+            cleaned = BoundedCommand.run(List.of(docker, "rm", "-f", name), Duration.ofSeconds(10));
         }
         return cleaned.success()
                 ? result
@@ -44,7 +60,7 @@ public class DockerZapEngine implements ZapEngine {
             var start =
                     new ArrayList<>(
                             List.of(
-                                    "docker",
+                                    docker,
                                     "run",
                                     "-d",
                                     "--name",
@@ -77,7 +93,7 @@ public class DockerZapEngine implements ZapEngine {
                 BoundedCommand.Outcome copied =
                         BoundedCommand.run(
                                 List.of(
-                                        "docker",
+                                        docker,
                                         "exec",
                                         "-i",
                                         name,
@@ -96,7 +112,7 @@ public class DockerZapEngine implements ZapEngine {
             BoundedCommand.Outcome complete =
                     BoundedCommand.run(
                             List.of(
-                                    "docker",
+                                    docker,
                                     "exec",
                                     name,
                                     "/zap/zap.sh",
@@ -129,7 +145,7 @@ public class DockerZapEngine implements ZapEngine {
             BoundedCommand.Outcome copied =
                     BoundedCommand.run(
                             List.of(
-                                    "docker",
+                                    docker,
                                     "exec",
                                     name,
                                     "python3",

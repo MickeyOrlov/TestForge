@@ -96,3 +96,7 @@ old Step constructors and absent-feature snapshot shapes. Policy preflight must
 check header declaration and binding availability. Tests: BusinessIdempotencyTest,
 BusinessIdempotencyExampleTest and published consumer. Sequential results never
 claim concurrent-race, key-expiry or durable-delivery coverage.
+
+`SecurityZapCli` is the process bridge module-security-audit's ZAP engine starts: stdin job,
+stdout security v1 report only, exempt from the standard-stream rule by name. It reuses
+SecurityActiveRunner unchanged; never give it options of its own or a second scan path.

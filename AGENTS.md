@@ -380,7 +380,9 @@ Read module-security/README.md for applicability and coverage limits.
 Security audit adoption: add module-security-audit for private system profiles and
 explicit plan generation. Enable forge.security-audit.enabled, parse a JSON profile
 with SecurityAuditProfiles, then call SecurityAuditPlanner.plan. Plans are not
-measured security evidence. Ordered implementation: docs/security-audit-roadmap.md.
+measured security evidence. For a real application-layer scan register `ZapAuditAdapter`
+(module-security on the classpath, pinned ZAP image pulled, an alias per operation) and run the
+executor; `SecurityAuditZapIT` is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
 
 Front-end budgets: use the explicit `:example-tests:lighthouseTest` workflow in `tools/lighthouse/README.md`. Native Lighthouse CI owns assertions and reports; no browser or node tooling runs during the default build.
 

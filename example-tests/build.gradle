@@ -194,7 +194,10 @@ tasks.register("securityScanTest", Test) {
         includeEngines "junit-jupiter"
         includeTags "containers"
     }
-    filter { includeTestsMatching "*SecurityZapIT*" }
+    filter {
+        includeTestsMatching "*SecurityZapIT*"
+        includeTestsMatching "*SecurityAuditZapIT*"
+    }
     shouldRunAfter tasks.named("test")
 }
 

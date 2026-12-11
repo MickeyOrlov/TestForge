@@ -44,6 +44,14 @@ changes and verify it against actual serialized reports. Tests: ResultsTest,
 ResultsExampleTest and published standalone consumer. Scanner execution is still
 stage 3+, not a consequence of report aggregation.
 
+Stage 4: ZapAuditAdapter reuses module-security's reviewed scan through the process
+bridge io.testforge.security.SecurityZapCli (stdin job, stdout security v1), never a
+compile dependency or a second ZAP integration. Operation aliases are explicit trusted
+configuration; the fixed rows outside-scope and scan-run are the only implicit ones.
+Credentialed assets are refused until a reviewed credential path exists. Acceptance is
+SecurityAuditZapIT on the real pinned image (securityScanTest); ZapAuditAdapterTest is
+preparation only.
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.

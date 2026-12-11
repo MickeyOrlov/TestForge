@@ -308,6 +308,17 @@ security in the quality gate rejects incomplete evidence. Current artifact
 secret leaks always stay `new`, make `healthy` false, and cannot be promoted into
 a security baseline, regardless of accepted findings or severity thresholds.
 
+
+### The same scan as a command
+
+`io.testforge.security.SecurityZapCli` runs this scan for module-security-audit's ZAP
+engine: one job as JSON on stdin (`target`, `allowedHost`, `openApi` as an absolute local
+OpenAPI 3.0 path, `docker` as the absolute Docker CLI, `maxRequests`,
+`maxRequestsPerSecond`, `timeBudgetSeconds`), the security v1 report on stdout and nothing
+else — library logging is moved to stderr. Exit 0 with a report (an incomplete scan is a
+report with not_measured coverage), 2 on an invalid job, 3 when no report could be made.
+It has no options of its own; use it through `ZapAuditAdapter`, not by hand.
+
 ## Nuclei header policy
 
 Use a dedicated test profile to run the pinned [Nuclei](https://github.com/projectdiscovery/nuclei)

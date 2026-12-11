@@ -63,7 +63,7 @@ that adds, replaces or removes a tool updates its row here in the same commit.
 | Security weaknesses in an API description (OWASP API Top 10), no traffic | Spectral + OWASP API Security ruleset | `tools/spectral`; `module-quality` `static-analysis` reads its SARIF | adapter |
 | Map an external web surface from a domain and reviewed origins | Subfinder, httpx, Katana | `tools/external-surface` | adapter |
 | Find exposed TCP ports on approved IP addresses | Nmap | `tools/external-surface` network inventory | adapter |
-| Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker) | adapter |
+| Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker); `module-security-audit` runs the same scan as a process | adapter |
 | Check headers on selected anonymous pages | Nuclei | `module-security` (pinned signed HTTP template and scoped gateway) | adapter |
 | TLS: legacy protocols, weak ciphers, known TLS vulnerabilities, certificate | testssl.sh | `module-security` transport (pinned container) | adapter |
 | This run's own credentials leaking into artifacts, archives included | — | `module-security` pre-upload scan | glue — [decided](toolbox-decisions.md#2-artifact-secret-scan-vs-gitleaks) |

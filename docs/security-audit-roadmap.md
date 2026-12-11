@@ -1,7 +1,7 @@
 # Internal security audit aggregator
 
 Status: local development, not a released capability. Work proceeds one numbered
-stage at a time. Stages 1-3 are the current implementation boundary; later stages
+stage at a time. Stages 1-4 are the current implementation boundary; later stages
 are a roadmap, not features already available.
 
 ## Objective
@@ -130,7 +130,7 @@ scope must remain visible rather than silently disappear.
 | 1 | Module skeleton, strict JSON system profile, pure deterministic planner | Valid three-layer profile yields a complete visible matrix; invalid targets/aliases/budgets fail with fixed diagnostics; missing inputs are blocked; no network/process/file inspection; plan contains no locations/secrets; offline example and published-JAR consumer pass | DONE LOCALLY |
 | 2 | Versioned result/finding/coverage contract and report writers | Reuse security report v1 through bounded projection and explicit target aliases; JSON/Markdown + schema; partial/failed sources cannot pass; ArtifactSink registration; actual native baseline reuse; standalone consumer without security/http | DONE LOCALLY |
 | 3 | Adapter interface, private-I/O executor and plan/run command | Owned Java processes prove timeout/cancel/output/observed-child cleanup, missing binary/adapter, reviewed exit codes, malformed output, local-input/allowlist refusal and secret handling; explicit NO_OS_SANDBOX receipt; dry run prepares nothing | IMPLEMENTED LOCALLY |
-| 4 | ZAP application adapter | Reuse reviewed existing integration; extend selected rules/scope only with acceptance evidence; auth failure and unvisited operations are incomplete; corrected/broken local API results are distinguishable; pin actual engine/rules | PLANNED |
+| 4 | ZAP application adapter | Reuse reviewed existing integration; extend selected rules/scope only with acceptance evidence; auth failure and unvisited operations are incomplete; corrected/broken local API results are distinguishable; pin actual engine/rules | IMPLEMENTED LOCALLY: `ZapAuditAdapter` runs module-security's scan through `SecurityZapCli`; ZAP 2.17.0 by digest; `SecurityAuditZapIT` on the real image (broken/fixed/401/unanswered). Credentials deferred |
 | 5 | Trivy service adapter | Local image/repository scan, explicit scanners and database revision; known vulnerable/fixed fixtures; no implicit registry fetch outside scope; vulnerability/misconfiguration/secret evidence normalized without leaking secret values | PLANNED |
 | 6 | Nmap and testssl.sh network adapters | Explicit hosts/ports, runner vantage, hardened XML/JSON parsing, TLS endpoint checks; open ports remain inventory unless a declared exposure policy is violated; no guessed CVEs from banners alone | PLANNED |
 | 7 | Nuclei and Schemathesis optional depth | Reviewed pinned templates, no default broad scan; existing fuzz integration reused; callbacks/mutations/extra requests are accounted for; false-positive controls and broken/fixed fixtures per check family | PLANNED |
