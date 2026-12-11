@@ -28,6 +28,9 @@ native summary ingestion, CI verdict and run-scoped evidence. No load engine or 
   Run-specific labels are explicit opt-in; defaults reuse series. Remote write excludes URL/name and
   free-text system tags; custom script tags still require review. Never average worker p95 gauges.
   Optional metrics delivery does not change native threshold verdicts. observabilityTest checks delivery.
+- Capacity reading (`forge.load.capacity`) is off by default and only reads per-step sub-metrics the
+  script exports (`step:<rate>` tag); it never schedules steps. Enabled without a readable step, the
+  run is INVALID_RESULT. Only numeric step rates and k6's values reach the report.
 - Native k6 runs require a separate job/profile. Default build uses stubs plus local child-JVM tests.
 
 ## Tests
@@ -35,7 +38,8 @@ native summary ingestion, CI verdict and run-scoped evidence. No load engine or 
 `LoadRunnerTest`, `LoadConfigurationTest`, `LocalLoadProcessTest`; offline `LoadExampleTest` in
 example-tests. `PrometheusOutputTest` covers remote-write wiring and redaction. `LoadObservabilityTest`
 (tag `load-observability`) requires the explicit infra/load stack and verifies ingestion/Grafana queries.
-`RealK6Test` (tag `k6`) uses exactly three requests per run to an owned loopback server.
+`RealK6Test` (tag `k6`) uses exactly three requests per run to an owned loopback server, plus one
+short two-step staircase of `docs/examples/load-capacity.js`. `CapacityTest` covers the step reading.
 
 Before finishing: `./gradlew :module-load:test :architecture-tests:test`, then `./gradlew build`.
 For native compatibility: `./gradlew :module-load:k6Test -Pk6Executable=/absolute/path/to/k6`.

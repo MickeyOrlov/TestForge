@@ -134,4 +134,38 @@ class RealK6Test {
             server.stop(0);
         }
     }
+
+    /**
+     * The documented staircase, run as shipped: k6 tags the held steps, exports their sub-metrics and the
+     * runner reads them back. Two short steps against an owned loopback server, a few dozen requests.
+     */
+    @Test void theDocumentedStaircaseIsReadStepByStep() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/health", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            Path script = dir.resolve("load-capacity.js");
+            Files.copy(Path.of("../docs/examples/load-capacity.js"), script);
+            LoadProperties properties = new LoadProperties(true, System.getProperty("testforge.k6"), null,
+                    script.toString(), "http://127.0.0.1:" + server.getAddress().getPort(),
+                    dir.resolve("capacity").toString(), Duration.ofSeconds(30),
+                    Map.of("CAPACITY_RATES", "4,8", "CAPACITY_RAMP_SECONDS", "1", "CAPACITY_HOLD_SECONDS", "3",
+                            "CAPACITY_MAX_VUS", "10"),
+                    false, null, null,
+                    new CapacityProperties(true, null, "capacity", Duration.ofSeconds(3), 500.0, null, 0.8));
+            LoadReport report = new LoadRunner(properties, new LocalLoadProcess(), null).assertHealthy();
+            assertThat(report.capacity().steps()).extracting(LoadReport.Step::offeredRate).containsExactly(4.0, 8.0);
+            assertThat(report.capacity().kneeRate()).isEqualTo(8.0);
+            assertThat(report.capacity().breakingRate()).isNull();
+            assertThat(report.capacity().steps()).allSatisfy(step -> {
+                assertThat(step.deliveredShare()).isBetween(0.8, 1.2);
+                assertThat(step.errorRate()).isZero();
+            });
+        } finally {
+            server.stop(0);
+        }
+    }
 }

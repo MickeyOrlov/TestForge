@@ -1,9 +1,18 @@
 package io.testforge.load;
 
+import java.util.List;
+
 /** Value-only evidence. No environment, raw output, request payloads or target URL are serialized. */
 public record LoadReport(int formatVersion, String runId, Outcome outcome, String k6Version, String scriptSha256,
                          String startedAt, String finishedAt, Integer exitCode, String detail,
-                         Metrics metrics, String directory, String dashboardUrl) {
+                         Metrics metrics, String directory, String dashboardUrl, Capacity capacity) {
+    public LoadReport(int formatVersion, String runId, Outcome outcome, String k6Version, String scriptSha256,
+                      String startedAt, String finishedAt, Integer exitCode, String detail, Metrics metrics,
+                      String directory, String dashboardUrl) {
+        this(formatVersion, runId, outcome, k6Version, scriptSha256, startedAt, finishedAt, exitCode, detail,
+                metrics, directory, dashboardUrl, null);
+    }
+
     public LoadReport(int formatVersion, String runId, Outcome outcome, String k6Version, String scriptSha256,
                       String startedAt, String finishedAt, Integer exitCode, String detail, Metrics metrics,
                       String directory) {
@@ -26,5 +35,25 @@ public record LoadReport(int formatVersion, String runId, Outcome outcome, Strin
             this(iterations, requests, requestsPerSecond, p95Millis, errorRate, droppedIterations, thresholds,
                     failedThresholds, 0);
         }
+    }
+
+    /**
+     * A staircase read step by step ({@code forge.load.capacity}); null when that reading is off.
+     *
+     * @param kneeRate     the highest offered rate at which this step and every lower one held the service
+     *                     level; null when the first step already failed
+     * @param breakingRate the first offered rate that did not hold it; null when the staircase ran out first
+     */
+    public record Capacity(String scenario, double stepHoldSeconds, double maxP95Millis, double maxErrorRate,
+                           double minDelivered, List<Step> steps, Double kneeRate, Double breakingRate) {
+    }
+
+    /**
+     * One step: offered iterations/s (its tag), iterations k6 completed and their rate over the hold, the
+     * share of the offered rate that was delivered, successful requests/s, and k6's own latency and errors.
+     */
+    public record Step(double offeredRate, long iterations, double deliveredRate, double deliveredShare,
+                       Long requests, Double okRequestsPerSecond, Double p95Millis, Double p99Millis,
+                       Double errorRate, boolean held, List<String> reasons) {
     }
 }

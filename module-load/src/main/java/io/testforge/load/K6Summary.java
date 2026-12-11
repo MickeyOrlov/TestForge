@@ -18,6 +18,17 @@ final class K6Summary {
     }
 
     static LoadReport.Metrics read(Path file, LoadPolicyProperties policy) throws IOException {
+        return read(file, policy, CapacityProperties.disabled()).metrics();
+    }
+
+    /**
+     * The run's aggregates and, when the capacity reading is enabled, its steps — or why they could not be
+     * read. That message names only the configured tag, never a value from the summary.
+     */
+    record Result(LoadReport.Metrics metrics, LoadReport.Capacity capacity, String capacityProblem) {
+    }
+
+    static Result read(Path file, LoadPolicyProperties policy, CapacityProperties capacity) throws IOException {
         if (!Files.isRegularFile(file) || Files.size(file) == 0 || Files.size(file) > MAX_BYTES) {
             throw new LoadException("Missing, empty or oversized k6 summary; use the documented handleSummary hook");
         }
@@ -68,7 +79,16 @@ final class K6Summary {
         if (errors != null && errors > 1) {
             throw new LoadException("Unsupported k6 summary: HTTP error rate must be between 0 and 1");
         }
-        return new LoadReport.Metrics(iterations, requests, rate, p95, errors, dropped, thresholds, failed, empty);
+        LoadReport.Metrics aggregates =
+                new LoadReport.Metrics(iterations, requests, rate, p95, errors, dropped, thresholds, failed, empty);
+        if (!capacity.enabled()) {
+            return new Result(aggregates, null, null);
+        }
+        try {
+            return new Result(aggregates, K6Steps.read(metrics, capacity), null);
+        } catch (LoadException e) {
+            return new Result(aggregates, null, e.getMessage());
+        }
     }
 
     /**
@@ -86,7 +106,7 @@ final class K6Summary {
         };
     }
 
-    private static long count(JsonNode node) {
+    static long count(JsonNode node) {
         if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue() < 0) {
             throw new LoadException("Unsupported k6 summary: a count must be a non-negative integer");
         }
@@ -100,7 +120,7 @@ final class K6Summary {
         return node.doubleValue();
     }
 
-    private static Double optional(JsonNode node) {
+    static Double optional(JsonNode node) {
         return node.isMissingNode() ? null : number(node);
     }
 }

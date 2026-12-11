@@ -74,6 +74,58 @@ The Gradle job exposes corresponding `loadRequireHttp`, `loadRequireThresholds` 
 `loadFailOnDroppedIterations` properties. `loadExpectedVersion` selects the explicitly
 expected k6 version; version changes still need the native compatibility checks.
 
+## Capacity: where the system bends
+
+One p95 over a whole run says nothing about where a system stops scaling. A **capacity
+staircase** offers increasing arrival rates, holds each one, and reads every step on its own.
+k6 still schedules the arrivals and measures; TestForge reads k6's per-step sub-metrics and
+names the **knee**: the last step at which that step and every lower one held the service level.
+
+```yaml
+forge:
+  load:
+    script: ./load/capacity.js          # start from docs/examples/load-capacity.js
+    environment:
+      "[CAPACITY_RATES]": "25,50,100,200"
+      "[CAPACITY_HOLD_SECONDS]": "25"
+    policy:
+      fail-on-dropped-iterations: false # a stress run is expected to run out of VUs
+    capacity:
+      enabled: true
+      scenario: capacity                # the k6 scenario whose steps are read
+      step-hold: 25s                    # = CAPACITY_HOLD_SECONDS
+      max-p95-millis: 500
+      max-error-rate: 0.01              # default
+      min-delivered: 0.95               # default: share of the offered iterations completed
+```
+
+```java
+LoadReport report = load.run();               // the staircase is meant to break; read it
+assertThat(report.capacity().kneeRate()).isGreaterThanOrEqualTo(100.0);
+```
+
+The script contract, all of it native k6 ([docs/examples/load-capacity.js](../docs/examples/load-capacity.js)):
+
+- an **open model** (`ramping-arrival-rate`): arrivals do not wait for responses, so a slow
+  system is not quietly offered less load;
+- each sample taken while a step holds carries the tag `step:<rate>` (`exec.vu.metrics.tags`),
+  ramps carry `step:ramp` and belong to no step;
+- one no-op threshold per step on `iterations`, `http_reqs`, `http_req_duration` and
+  `http_req_failed` (`count>=0`, `max>=0`, `rate>=0`) — k6 exports a sub-metric only when a
+  threshold names it.
+
+`report.md` gains a table per step — offered/s, delivered/s (k6's completed iterations over the
+hold), the delivered share, successful requests/s, p95, p99, errors, and why a step did not
+hold (`under-delivered`, `p95 above limit`, `errors above limit`) — and the verdict in words.
+When every step held, it says the staircase ran out before the system did: the capacity is at
+least the top step, not that step. When k6 dropped iterations, the report says so: an
+under-delivered step was offered less than its nominal rate, and its latency is a lower bound.
+
+The reading is off by default. Enabled, a summary without a single step, or a step without its
+`iterations` sub-metric, is INVALID_RESULT: a tag typo must not read as a capacity. A failed
+native threshold still fails the run; the capacity is written either way. Only step rates and
+k6's numbers go into `report.json` (`capacity.steps[]`, `kneeRate`, `breakingRate`).
+
 ## Optional API research workflow
 
 The project-level [API → load workflow](../tools/api-load/README.md) snapshots a local
@@ -209,7 +261,8 @@ requesting HTML, or leave html-report disabled for quick smoke runs.
 The normal build uses a process stub and real local child JVMs for lifecycle tests.
 `k6Test` is opt-in, requires the binary and runs three requests against its own loopback
 server, then another three to verify threshold exit 99 and HTML output. It also verifies
-a native non-HTTP scenario with explicitly relaxed validity rules. No target API
+a native non-HTTP scenario with explicitly relaxed validity rules, and runs
+`docs/examples/load-capacity.js` as shipped: two steps of 4 and 8 iterations/s, held 3 s each. No target API
 or public site is contacted. For an adapted project's real scenario, use its own explicit
 load test task/profile. k6 is AGPLv3; no k6 sources or binaries are bundled in this JAR.
 
