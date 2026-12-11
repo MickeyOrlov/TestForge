@@ -89,7 +89,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -249,6 +249,18 @@ tasks.register("a11yTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "browser" }
     filter { includeTestsMatching "*A11yAxeIT*" }
+    outputs.upToDateWhen { false }
+}
+
+// Stage 5 of module-security-audit: the pinned Trivy image (pulled beforehand) on owned fixtures.
+// The test fills build/trivy-cache with the vulnerability database once (about 2 GB).
+tasks.register("trivyTest", Test) {
+    description = "Runs the pinned Trivy image through the security audit executor on owned fixtures"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "trivy" }
+    filter { includeTestsMatching "*SecurityAuditTrivyIT*" }
     outputs.upToDateWhen { false }
 }
 

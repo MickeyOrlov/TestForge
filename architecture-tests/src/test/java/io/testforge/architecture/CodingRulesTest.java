@@ -50,6 +50,7 @@ class CodingRulesTest {
         // a command's output is its standard streams; every library class logs instead
         noClasses().that().doNotHaveFullyQualifiedName("io.testforge.quality.QualityCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityZapCli")
+                .and().doNotHaveFullyQualifiedName("io.testforge.security.audit.TrivyAuditBridge")
                 .should(GeneralCodingRules.ACCESS_STANDARD_STREAMS)
                 .because("library code logs; only a command-line entry point writes to stdout / stderr")
                 .check(CLASSES);

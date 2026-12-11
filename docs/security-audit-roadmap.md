@@ -1,7 +1,7 @@
 # Internal security audit aggregator
 
 Status: local development, not a released capability. Work proceeds one numbered
-stage at a time. Stages 1-4 are the current implementation boundary; later stages
+stage at a time. Stages 1-5 are the current implementation boundary; later stages
 are a roadmap, not features already available.
 
 ## Objective
@@ -131,7 +131,7 @@ scope must remain visible rather than silently disappear.
 | 2 | Versioned result/finding/coverage contract and report writers | Reuse security report v1 through bounded projection and explicit target aliases; JSON/Markdown + schema; partial/failed sources cannot pass; ArtifactSink registration; actual native baseline reuse; standalone consumer without security/http | DONE LOCALLY |
 | 3 | Adapter interface, private-I/O executor and plan/run command | Owned Java processes prove timeout/cancel/output/observed-child cleanup, missing binary/adapter, reviewed exit codes, malformed output, local-input/allowlist refusal and secret handling; explicit NO_OS_SANDBOX receipt; dry run prepares nothing | IMPLEMENTED LOCALLY |
 | 4 | ZAP application adapter | Reuse reviewed existing integration; extend selected rules/scope only with acceptance evidence; auth failure and unvisited operations are incomplete; corrected/broken local API results are distinguishable; pin actual engine/rules | IMPLEMENTED LOCALLY: `ZapAuditAdapter` runs module-security's scan through `SecurityZapCli`; ZAP 2.17.0 by digest; `SecurityAuditZapIT` on the real image (broken/fixed/401/unanswered). Credentials deferred |
-| 5 | Trivy service adapter | Local image/repository scan, explicit scanners and database revision; known vulnerable/fixed fixtures; no implicit registry fetch outside scope; vulnerability/misconfiguration/secret evidence normalized without leaking secret values | PLANNED |
+| 5 | Trivy service adapter | Local image/repository scan, explicit scanners and database revision; known vulnerable/fixed fixtures; no implicit registry fetch outside scope; vulnerability/misconfiguration/secret evidence normalized without leaking secret values | IMPLEMENTED LOCALLY: `TrivyAuditAdapter` + `TrivyAuditBridge` on the project's Trivy 0.76.1 pin, offline, never pulling; `SecurityAuditTrivyIT` (broken/fixed repositories, current/end-of-life/absent images). Database age enforced, revision not yet recorded (stage 8 provenance); no registry credentials |
 | 6 | Nmap and testssl.sh network adapters | Explicit hosts/ports, runner vantage, hardened XML/JSON parsing, TLS endpoint checks; open ports remain inventory unless a declared exposure policy is violated; no guessed CVEs from banners alone | PLANNED |
 | 7 | Nuclei and Schemathesis optional depth | Reviewed pinned templates, no default broad scan; existing fuzz integration reused; callbacks/mutations/extra requests are accounted for; false-positive controls and broken/fixed fixtures per check family | PLANNED |
 | 8 | History, triage and gate | Stable finding identity with provenance; accepted findings require reason/expiry; incomplete scans never resolve findings; severity/confidence/exposure remain separate; export to DefectDojo evaluated before building storage/UI | PLANNED |

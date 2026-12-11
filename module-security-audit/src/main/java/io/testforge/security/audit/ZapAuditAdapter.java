@@ -7,7 +7,6 @@ import io.testforge.security.audit.SecurityAuditProfile.Engine;
 import io.testforge.security.audit.SecurityAuditProfile.Layer;
 import io.testforge.security.audit.SecurityAuditProfile.TargetKind;
 
-import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 /**
  * The application layer's ZAP engine. It does not drive ZAP itself: it starts module-security's reviewed
@@ -61,21 +59,9 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
             int maxRequests,
             int maxRequestsPerSecond,
             int timeBudgetSeconds) {
-        this.java = executable(java);
-        this.docker = executable(docker);
-        if (classpath == null
-                || classpath.isEmpty()
-                || classpath.size() > 2000
-                || classpath.stream()
-                        .anyMatch(
-                                p ->
-                                        p == null
-                                                || !p.isAbsolute()
-                                                || p.toString().contains("\"")
-                                                || p.toString().contains("\\")
-                                                || p.toString().chars().anyMatch(Character::isISOControl)))
-            throw SecurityAuditProfile.invalid("ZAP adapter needs an absolute bridge classpath");
-        this.classpath = List.copyOf(classpath);
+        this.java = AuditBridgeCommands.executable(java, "ZAP");
+        this.docker = AuditBridgeCommands.executable(docker, "ZAP");
+        this.classpath = AuditBridgeCommands.classpath(classpath, "ZAP");
         new SecurityAuditProfile.EnginePolicy(Engine.ZAP, true, version);
         this.version = version;
         if (operationAliases == null || operationAliases.isEmpty() || operationAliases.size() > 1000)
@@ -142,28 +128,12 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
         job.put("maxRequestsPerSecond", maxRequestsPerSecond);
         job.put("timeBudgetSeconds", (int) budget);
         byte[] input = new ObjectMapper().writeValueAsBytes(job);
-        // A real classpath is longer than one command argument may be: a Java argument file in the
-        // job's private directory carries it.
-        Path arguments = context.directory().resolve("bridge.args");
-        Files.writeString(
-                arguments,
-                "-cp \""
-                        + classpath.stream()
-                                .map(Path::toString)
-                                .collect(Collectors.joining(File.pathSeparator))
-                        + "\"\n");
         return new SecurityAuditCommand(
                 java,
-                List.of("-Xmx512m", "@" + arguments, BRIDGE),
+                AuditBridgeCommands.javaArguments(context.directory(), classpath, BRIDGE),
                 input,
                 operationAliases,
                 Set.of(0));
-    }
-
-    private static Path executable(Path path) {
-        if (path == null || !path.isAbsolute() || !path.normalize().equals(path))
-            throw SecurityAuditProfile.invalid("ZAP adapter executables must be absolute paths");
-        return path;
     }
 
     @Override

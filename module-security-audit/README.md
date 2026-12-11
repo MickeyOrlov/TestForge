@@ -1,8 +1,8 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, an explicit trusted process/CLI foundation, and the first real engine: ZAP for the
-application layer (stage 4)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+normalized security assessments, an explicit trusted process/CLI foundation, and two real engines: ZAP for the
+application layer (stage 4) and Trivy for service images and repositories (stage 5)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
 only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
@@ -108,7 +108,8 @@ JAR consumer for executable usage.
 `SecurityAuditImports.securityReport(asset, version, bytes, targetAliases)` accepts
 **module-security's existing `security-findings.json` formatVersion 1**. It assigns
 engine TESTFORGE, not ZAP. Other adapters can submit already-normalized v1 data
-through `normalizedReport`; parsing raw ZAP/Trivy/Nmap output is later work.
+through `normalizedReport`. The importer never parses raw scanner output: an adapter's own
+process normalizes it first (stage 5's `TrivyAuditBridge` does that for Trivy).
 There is no dependency on module-security/http/auth: this is a file-contract bridge.
 
 ```java
@@ -353,3 +354,67 @@ never answers: `./gradlew :example-tests:securityScanTest` (`SecurityAuditZapIT`
 `search`, the fixed one does not, every job is INCOMPLETE because of the unanswered operation
 or the lock, and the scan never sends a write. Offline: `ZapAuditAdapterTest` (preparation)
 and module-security's `SecurityZapCliTest` (the bridge).
+
+## Stage 5: Trivy for service images and repositories
+
+`TrivyAuditAdapter` scans SERVICES assets of kind `REPOSITORY` (a local directory: vulnerable
+dependencies, misconfigurations, secrets) and `IMAGE` (a registry reference with a digest:
+vulnerable packages and secrets). It starts `TrivyAuditBridge`, a process of this module, which
+runs the pinned Trivy image once and prints a security v1 report; the executor imports it under
+engine `TRIVY`. The pin is the one the root `:licenseScan` already uses: Trivy **0.76.1**,
+`ghcr.io/aquasecurity/trivy@sha256:790fd66d…`.
+
+```java
+@Bean
+SecurityAuditAdapter trivy() {
+    return new TrivyAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security-audit among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+            "0.76.1",                               // = the profile's TRIVY version and Trivy's own report
+            Path.of("/var/cache/trivy"),            // holds db/trivy.db, filled beforehand
+            72,                                     // the database may be at most this many hours old
+            Set.of("critical", "high"),             // severities that make the result unhealthy
+            240);                                   // seconds per asset
+}
+```
+
+```json
+{"allowedHosts":["docker.io"],
+ "assets":[{"id":"orders-repo","layer":"SERVICES","kind":"REPOSITORY","location":"/abs/orders"},
+           {"id":"orders-image","layer":"SERVICES","kind":"IMAGE",
+            "location":"docker.io/acme/orders@sha256:<64 hex>"}],
+ "engines":[{"engine":"TRIVY","enabled":true,"version":"0.76.1"}]}
+```
+
+- **Offline by construction.** Trivy runs with `--network none`, a read-only root, no
+  capabilities, user 65534 and `--skip-db-update`: it cannot fetch a database, a check bundle
+  or an image. The database directory is mounted read-only; fill it outside the audit with
+  `trivy image --download-db-only` (about 2 GB on disk).
+- **Never pulls.** An image is scanned only if the local Docker daemon already holds it under
+  that digest (`docker save` into the job's private directory, then `--input`). An image that
+  is not there is `not_measured`, not pulled and not passed.
+- **Not clean unless measured.** A missing database or one older than the limit, an
+  end-of-life distribution (Trivy's advisories for it are no longer complete), a failed or
+  timed-out scan, a Trivy release other than the pin, or more than 5000 findings leave the
+  scanner `not_measured` and the job INCOMPLETE. A repository without dependency manifests or
+  configuration files is `not_applicable` for those scanners, not measured.
+- **What the report carries.** One target, `artifact`. Findings are keyed by what was found:
+  `trivy-<advisory>-<package>`, `trivy-config-<check>`, `trivy-secret-<rule>`. The same
+  advisory in one package found twice is one finding with the worse severity. File paths,
+  package locations and matched secret text never reach the report; a secret finding always
+  makes the job unhealthy. The database revision is enforced by age but not recorded: the v1
+  format has no field for it (finding provenance is stage 8).
+- **No credentials.** An asset with `credentialRef` is refused: nothing here signs in to a
+  registry. Each scan container is removed unconditionally; 60 s of the run stay reserved.
+
+Acceptance against the real pinned image: `./gradlew :example-tests:trivyTest`
+(`SecurityAuditTrivyIT`, tag `trivy`; the image must be pulled; the test fills
+`example-tests/build/trivy-cache` once and pulls two public alpine images by digest). Two owned
+repositories differ by a vulnerable Django, a root Dockerfile and a token in a script: the broken
+one reports `trivy-cve-2019-14234-django`, `trivy-config-ds-0002` and `trivy-secret-github-pat`,
+the fixed one none of them. A current alpine is measured, alpine 3.10 (end of life) and an image
+that is not there are INCOMPLETE, no token or path reaches the report, and no scan container is
+left behind. Offline: `TrivyAuditBridgeTest` (recorded Trivy output, every report imported by the
+executor's importer) and `TrivyAuditAdapterTest` (preparation).

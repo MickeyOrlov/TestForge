@@ -10,6 +10,13 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 5: `TrivyAuditAdapter` scans service repositories
+  (vulnerable dependencies, misconfigurations, secrets) and images by digest (packages,
+  secrets) with the project's pinned Trivy 0.76.1 through `TrivyAuditBridge`, offline:
+  no network, read-only database, an image only if the daemon already holds it. Stale
+  database, end-of-life distribution, absent image or failed scan stay INCOMPLETE; no
+  path or secret text reaches the report. Accepted on owned broken/fixed repositories and
+  current/end-of-life/absent images (`SecurityAuditTrivyIT`, `:example-tests:trivyTest`).
 - module-security-audit stage 4: `ZapAuditAdapter`, the first real engine. It starts
   module-security's reviewed active scan as a process (`SecurityZapCli`: private job on
   stdin, security v1 report on stdout) and imports it under engine ZAP; the audit module

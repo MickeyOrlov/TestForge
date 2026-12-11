@@ -52,6 +52,14 @@ Credentialed assets are refused until a reviewed credential path exists. Accepta
 SecurityAuditZapIT on the real pinned image (securityScanTest); ZapAuditAdapterTest is
 preparation only.
 
+Stage 5: TrivyAuditAdapter starts TrivyAuditBridge (this module; stdin job, stdout
+security v1) which runs the project's pinned Trivy (the :licenseScan digest) with no
+network, read-only root and database, never pulling an image. Stale database, end of
+life distribution, absent image, failed scan or foreign version stay not_measured.
+Findings use the single target artifact; paths and secret text never reach the report.
+Acceptance is SecurityAuditTrivyIT (trivyTest, tag trivy); TrivyAuditBridgeTest runs
+recorded output through the real importer.
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.
