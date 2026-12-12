@@ -16,6 +16,13 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 7a: `NucleiAuditAdapter` checks explicit GET pages of
+  service URLs with module-security's pinned Nuclei 3.11.1 header policy through the new
+  `SecurityNucleiCli` bridge: one hash-checked template, the scoped read-only gateway, no
+  broad template set, credentials refused. Missing headers are info findings per page;
+  a page that did not answer or a failed run stays not_measured. `DockerNucleiEngine`
+  accepts an absolute Docker CLI path. Accepted on owned loopback services
+  (`SecurityAuditNucleiIT`, `:example-tests:securityNucleiTest`).
 - module-security-audit stage 6b: `NmapAuditAdapter` checks explicit TCP ports on literal
   IP addresses with the native pinned Nmap 7.993 through `NmapAuditBridge`: unprivileged
   connect scan, no discovery, DNS, service detection or scripts; DNS names are refused.

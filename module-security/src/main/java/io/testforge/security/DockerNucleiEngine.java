@@ -22,6 +22,22 @@ public final class DockerNucleiEngine implements NucleiEngine {
             "7f45803f73ac6810b9b302df6be2c472a82d9164a7807328614efa83e6eac275";
     private static final int MAX_REPORT_BYTES = 1024 * 1024;
 
+    private final String docker;
+
+    public DockerNucleiEngine() {
+        this("docker");
+    }
+
+    /**
+     * @param docker the Docker CLI; an absolute path when the caller runs without a PATH, as the
+     *     security-audit executor does
+     */
+    public DockerNucleiEngine(String docker) {
+        if (docker == null || docker.isBlank())
+            throw new IllegalArgumentException("Docker CLI must be named");
+        this.docker = docker;
+    }
+
     @Override
     public Result execute(Path dir, List<String> targets, SecurityNucleiProperties p) {
         String name = "testforge-nuclei-" + UUID.randomUUID();
@@ -37,7 +53,7 @@ public final class DockerNucleiEngine implements NucleiEngine {
             try {
                 cleaned =
                         BoundedCommand.run(
-                                List.of("docker", "rm", "-f", name), Duration.ofSeconds(10));
+                                List.of(docker, "rm", "-f", name), Duration.ofSeconds(10));
             } finally {
                 if (interrupted) Thread.currentThread().interrupt();
             }
@@ -60,7 +76,7 @@ public final class DockerNucleiEngine implements NucleiEngine {
         var args =
                 new ArrayList<>(
                         List.of(
-                                "docker",
+                                docker,
                                 "run",
                                 "--name",
                                 name,

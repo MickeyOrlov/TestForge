@@ -30,7 +30,8 @@ as server rejection. testssl.sh: pinned digest, no pull, fixed policy, `--nodns 
 no `--phone-out`; keep only id/severity/CVE/CWE, never its finding text; an incomplete
 scan adds no finding and stays not_measured (a finished run with WARN checks keeps its
 findings, those checks and tls-testssl not_measured). SecurityTestsslCli is the
-security-audit bridge (stdout = report only, CodingRulesTest exemption). Tests: SecurityTestsslTest (replays a real
+security-audit bridge (stdout = report only, CodingRulesTest exemption); SecurityNucleiCli is the same
+for the Nuclei header scan (DockerNucleiEngine takes an absolute Docker CLI path). Tests: SecurityTestsslTest (replays a real
 3.2.5 report); run :example-tests:securityTlsTest for engine/container changes. B5: no following symlinks, unbounded reads or secret values
 in diagnostics; leaks block upload even when ordinary findings are accepted.
 

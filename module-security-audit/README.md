@@ -1,9 +1,10 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, an explicit trusted process/CLI foundation, and four real engines: ZAP for the
+normalized security assessments, an explicit trusted process/CLI foundation, and five real engines: ZAP for the
 application layer (stage 4), Trivy for service images and repositories (stage 5), testssl.sh for network
-HTTPS endpoints (stage 6a) and Nmap for explicit TCP ports on network hosts (stage 6b)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+HTTPS endpoints (stage 6a), Nmap for explicit TCP ports on network hosts (stage 6b) and Nuclei's reviewed
+header policy for service pages (stage 7a)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
 only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
@@ -518,3 +519,49 @@ Acceptance against the real Nmap: `./gradlew :example-tests:nmapTest [-PnmapExec
 undeclared one a medium finding, a closed port is measured clean, and the job is MEASURED; an asset
 named `localhost` is refused and stays INCOMPLETE. Offline: `NmapAuditBridgeTest` (recorded Nmap
 7.993 XML, every report imported by the executor's importer) and `NmapAuditAdapterTest` (preparation).
+
+## Stage 7a: Nuclei header policy for service pages
+
+`NucleiAuditAdapter` checks SERVICES assets of kind `URL`. It does not drive Nuclei itself: it starts
+module-security's reviewed header scan as a process (`io.testforge.security.SecurityNucleiCli`), so the
+pinned image (Nuclei 3.11.1 by digest), the single hash-checked `http-missing-security-headers`
+template, the scoped read-only gateway and the redaction stay the ones module-security proves. There is
+no broad or default template set. The executor imports the report under engine `NUCLEI`.
+
+```java
+@Bean
+SecurityAuditAdapter nuclei() {
+    return new NucleiAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "3.11.1",                               // = the profile's NUCLEI version
+            Map.of("/", "home", "/health", "health"), // literal GET pages and their aliases
+            20,                                     // requests (at most 200, at least one per page)
+            5,                                      // requests per second (at most 10)
+            120);                                   // seconds (at most 600)
+}
+```
+
+```json
+{"allowedHosts":["orders.internal.test"],
+ "assets":[{"id":"orders","layer":"SERVICES","kind":"URL","location":"https://orders.internal.test/api"}],
+ "engines":[{"engine":"NUCLEI","enabled":true,"version":"3.11.1"}]}
+```
+
+- **Explicit pages only.** The asset URL is the service origin with an optional literal base path; the
+  adapter's pages (1 to 50, literal paths, no query) are resolved below it. Only anonymous GETs to
+  those pages pass the gateway; cookies and redirect locations never reach Nuclei. Credentials are
+  refused.
+- **Presence, not exploitability.** One coverage row per page (`nuclei-headers-v1`, target alias =
+  the page alias). A missing header rule is an `info` finding with alias `<page alias>-<matcher>`
+  (for example `home-content-security-policy`), OWASP API8:2023. Page aliases are at most 29
+  characters so every finding alias fits.
+- **Not clean unless measured.** A page that did not answer 2xx through the gateway, a failed,
+  timed-out or unreadable run, or a template whose hash differs leaves every page not_measured.
+
+Acceptance against the real image: `./gradlew :example-tests:securityNucleiTest` (`SecurityAuditNucleiIT`,
+tag `nuclei`; pull the pinned image first). On loopback, a service without security headers gets info
+findings on both pages, a hardened one is MEASURED with none, and a port with nothing listening stays
+INCOMPLETE. Offline: `SecurityNucleiCliTest` in module-security (the bridge) and `NucleiAuditAdapterTest`
+(preparation and aliases).

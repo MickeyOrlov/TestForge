@@ -1,7 +1,7 @@
 # Internal security audit aggregator
 
 Status: local development, not a released capability. Work proceeds one numbered
-stage at a time. Stages 1-6 are the current implementation boundary; later stages
+stage at a time. Stages 1-6 and 7a are the current implementation boundary; later stages
 are a roadmap, not features already available.
 
 ## Objective
@@ -133,7 +133,7 @@ scope must remain visible rather than silently disappear.
 | 4 | ZAP application adapter | Reuse reviewed existing integration; extend selected rules/scope only with acceptance evidence; auth failure and unvisited operations are incomplete; corrected/broken local API results are distinguishable; pin actual engine/rules | IMPLEMENTED LOCALLY: `ZapAuditAdapter` runs module-security's scan through `SecurityZapCli`; ZAP 2.17.0 by digest; `SecurityAuditZapIT` on the real image (broken/fixed/401/unanswered). Credentials deferred |
 | 5 | Trivy service adapter | Local image/repository scan, explicit scanners and database revision; known vulnerable/fixed fixtures; no implicit registry fetch outside scope; vulnerability/misconfiguration/secret evidence normalized without leaking secret values | IMPLEMENTED LOCALLY: `TrivyAuditAdapter` + `TrivyAuditBridge` on the project's Trivy 0.76.1 pin, offline, never pulling; `SecurityAuditTrivyIT` (broken/fixed repositories, current/end-of-life/absent images). Database age enforced, revision not yet recorded (stage 8 provenance); no registry credentials |
 | 6 | Nmap and testssl.sh network adapters | Explicit hosts/ports, runner vantage, hardened XML/JSON parsing, TLS endpoint checks; open ports remain inventory unless a declared exposure policy is violated; no guessed CVEs from banners alone | 6a IMPLEMENTED LOCALLY: `TestsslAuditAdapter` runs module-security's pinned testssl.sh 3.2.5 through `SecurityTestsslCli`; `SecurityAuditTestsslIT` (legacy/fixed TLS, closed port). 6b IMPLEMENTED LOCALLY: `NmapAuditAdapter`/`NmapAuditBridge` run native Nmap 7.993 as an unprivileged connect scan of literal IPs; open ports are info when declared exposed, medium otherwise; `SecurityAuditNmapIT` (declared/undeclared/closed loopback ports, refused DNS name) |
-| 7 | Nuclei and Schemathesis optional depth | Reviewed pinned templates, no default broad scan; existing fuzz integration reused; callbacks/mutations/extra requests are accounted for; false-positive controls and broken/fixed fixtures per check family | PLANNED |
+| 7 | Nuclei and Schemathesis optional depth | Reviewed pinned templates, no default broad scan; existing fuzz integration reused; callbacks/mutations/extra requests are accounted for; false-positive controls and broken/fixed fixtures per check family | 7a IMPLEMENTED LOCALLY: `NucleiAuditAdapter` runs module-security's pinned Nuclei 3.11.1 header policy (one hash-checked template, scoped GET gateway, explicit pages) through `SecurityNucleiCli`; `SecurityAuditNucleiIT` (bare/hardened services, closed port). 7b Schemathesis PLANNED |
 | 8 | History, triage and gate | Stable finding identity with provenance; accepted findings require reason/expiry; incomplete scans never resolve findings; severity/confidence/exposure remain separate; export to DefectDojo evaluated before building storage/UI | PLANNED |
 | 9 | Internal pilot and operational handoff | Run on at least two independently configured internal systems using published artifacts; measure setup time, coverage, detections, false positives, duration and maintenance effort; document unsupported cases and decide MVP boundary | PLANNED |
 

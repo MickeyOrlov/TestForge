@@ -51,6 +51,7 @@ class CodingRulesTest {
         noClasses().that().doNotHaveFullyQualifiedName("io.testforge.quality.QualityCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityZapCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityTestsslCli")
+                .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityNucleiCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.audit.TrivyAuditBridge")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.audit.NmapAuditBridge")
                 .should(GeneralCodingRules.ACCESS_STANDARD_STREAMS)

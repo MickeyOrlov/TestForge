@@ -203,12 +203,12 @@ tasks.register("securityScanTest", Test) {
 
 // Nuclei acceptance uses only an owned local HTTP fixture and a pre-pulled image.
 tasks.register("securityNucleiTest", Test) {
-    description = "Runs the pinned Nuclei header policy against an owned local sample"
+    description = "Runs the pinned Nuclei header policy, directly and through the security audit executor, against owned local samples"
     group = "verification"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "nuclei" }
-    filter { includeTestsMatching "*SecurityNucleiIT*" }
+    filter { includeTestsMatching "*SecurityNucleiIT*"; includeTestsMatching "*SecurityAuditNucleiIT*" }
     outputs.upToDateWhen { false }
 }
 

@@ -371,7 +371,8 @@ gate. Include `info` in `forge.security.fail-on` to enforce new header findings 
 The template and its MIT license are vendored unchanged from
 [ProjectDiscovery nuclei-templates v10.5.1](https://github.com/projectdiscovery/nuclei-templates/blob/79fb682760ab3d5b0e22afbb44709353cbebf023/http/misconfiguration/http-missing-security-headers.yaml).
 Provision the pinned image explicitly. The default build uses neither Docker nor Nuclei traffic
-for this block.
+for this block. module-security-audit runs the same scan as a process through `SecurityNucleiCli`;
+`DockerNucleiEngine` accepts an absolute Docker CLI path for callers without a PATH.
 
 ```bash
 docker pull projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb

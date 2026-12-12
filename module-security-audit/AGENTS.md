@@ -73,6 +73,13 @@ row per port; open ports are info if declared exposed by the adapter, else mediu
 mismatch, failed run or XML not matching the requested scan leaves every port not_measured.
 Acceptance is SecurityAuditNmapIT (nmapTest, tag nmap); NmapAuditBridgeTest runs recorded XML.
 
+Stage 7a: NucleiAuditAdapter starts module-security's SecurityNucleiCli for SERVICES URL
+assets (origin + optional literal base path); pages and their aliases are adapter config.
+Only the pinned image and its single hash-checked header template run, through the scoped
+GET gateway; no broad template set. Coverage per page, info findings aliased
+<page>-<matcher> (page alias <= 29 chars; MATCHERS mirrors module-security's list).
+Acceptance is SecurityAuditNucleiIT (securityNucleiTest, tag nuclei).
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.
