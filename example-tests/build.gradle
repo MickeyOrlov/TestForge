@@ -89,7 +89,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "trivy", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -264,6 +264,20 @@ tasks.register("trivyTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "trivy" }
     filter { includeTestsMatching "*SecurityAuditTrivyIT*" }
+    outputs.upToDateWhen { false }
+}
+
+// Stage 6b of module-security-audit: the native pinned Nmap on owned loopback ports.
+// -PnmapExecutable=/absolute/path selects it; otherwise the usual install locations are tried.
+tasks.register("nmapTest", Test) {
+    description = "Runs the native pinned Nmap through the security audit executor on owned loopback ports"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "nmap" }
+    filter { includeTestsMatching "*SecurityAuditNmapIT*" }
+    def nmap = providers.gradleProperty("nmapExecutable").orNull
+    if (nmap) systemProperty "testforge.nmap", nmap
     outputs.upToDateWhen { false }
 }
 

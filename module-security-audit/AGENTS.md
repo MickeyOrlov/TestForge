@@ -66,6 +66,13 @@ Single target alias endpoint; check names lower-cased by the CLI. Unexplained fa
 stay not_measured; WARN checks of a finished run are not_measured but findings stay.
 Acceptance is SecurityAuditTestsslIT (securityTlsTest, tag testssl, one JVM per class).
 
+Stage 6b: NmapAuditAdapter starts NmapAuditBridge (this module) for NETWORK HOST assets
+with explicit ports and a literal IP (DNS names refused). Native pinned Nmap, unprivileged
+connect scan only: no discovery, DNS, -sV, -O or NSE. Single target alias host; one coverage
+row per port; open ports are info if declared exposed by the adapter, else medium. Version
+mismatch, failed run or XML not matching the requested scan leaves every port not_measured.
+Acceptance is SecurityAuditNmapIT (nmapTest, tag nmap); NmapAuditBridgeTest runs recorded XML.
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.

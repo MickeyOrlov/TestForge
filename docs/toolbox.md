@@ -62,7 +62,7 @@ that adds, replaces or removes a tool updates its row here in the same commit.
 | Security issues visible in responses, no extra traffic | — | `module-security` passive checks | glue |
 | Security weaknesses in an API description (OWASP API Top 10), no traffic | Spectral + OWASP API Security ruleset | `tools/spectral`; `module-quality` `static-analysis` reads its SARIF | adapter |
 | Map an external web surface from a domain and reviewed origins | Subfinder, httpx, Katana | `tools/external-surface` | adapter |
-| Find exposed TCP ports on approved IP addresses | Nmap | `tools/external-surface` network inventory | adapter |
+| Find exposed TCP ports on approved IP addresses | Nmap | `tools/external-surface` network inventory; `module-security-audit` `NmapAuditAdapter` (declared exposure policy) | adapter |
 | Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker); `module-security-audit` runs the same scan as a process | adapter |
 | Vulnerable packages, misconfigurations and secrets in a service repository or image | Trivy | `module-security-audit` `TrivyAuditAdapter` (the `:licenseScan` pin, offline, never pulls) | adapter |
 | Check headers on selected anonymous pages | Nuclei | `module-security` (pinned signed HTTP template and scoped gateway) | adapter |

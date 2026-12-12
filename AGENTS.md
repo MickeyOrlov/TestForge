@@ -386,7 +386,9 @@ executor; `SecurityAuditZapIT` is the acceptance. For service repositories and i
 `TrivyAuditAdapter` (pinned Trivy pulled, a database directory filled beforehand); `SecurityAuditTrivyIT`
 (`:example-tests:trivyTest`) is the acceptance. For HTTPS endpoints register `TestsslAuditAdapter`
 (module-security on the classpath, pinned testssl.sh pulled); `SecurityAuditTestsslIT`
-(`:example-tests:securityTlsTest`) is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
+(`:example-tests:securityTlsTest`) is the acceptance. For TCP ports on literal IP addresses register
+`NmapAuditAdapter` (native Nmap 7.993 installed separately, declared exposed ports); `SecurityAuditNmapIT`
+(`:example-tests:nmapTest`) is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
 
 Front-end budgets: use the explicit `:example-tests:lighthouseTest` workflow in `tools/lighthouse/README.md`. Native Lighthouse CI owns assertions and reports; no browser or node tooling runs during the default build.
 

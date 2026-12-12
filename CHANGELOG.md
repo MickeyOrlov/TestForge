@@ -16,6 +16,13 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 6b: `NmapAuditAdapter` checks explicit TCP ports on literal
+  IP addresses with the native pinned Nmap 7.993 through `NmapAuditBridge`: unprivileged
+  connect scan, no discovery, DNS, service detection or scripts; DNS names are refused.
+  Open ports are info findings when the adapter declares them exposed and medium
+  (unhealthy) otherwise; a release mismatch, failed run or XML that does not match the
+  requested scan leaves every port not_measured. Accepted on owned loopback ports
+  (`SecurityAuditNmapIT`, `:example-tests:nmapTest`).
 - module-security-audit stage 6a: `TestsslAuditAdapter` checks network HTTPS endpoints
   with module-security's pinned testssl.sh 3.2.5 through the new `SecurityTestsslCli`
   bridge (private job on stdin, security v1 report on stdout). Only `https://host:port`

@@ -1,9 +1,9 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, an explicit trusted process/CLI foundation, and three real engines: ZAP for the
-application layer (stage 4), Trivy for service images and repositories (stage 5) and testssl.sh for network
-HTTPS endpoints (stage 6a)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+normalized security assessments, an explicit trusted process/CLI foundation, and four real engines: ZAP for the
+application layer (stage 4), Trivy for service images and repositories (stage 5), testssl.sh for network
+HTTPS endpoints (stage 6a) and Nmap for explicit TCP ports on network hosts (stage 6b)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
 only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
@@ -471,4 +471,50 @@ self-signed certificate: the broken one offers TLS 1.0/1.1 with RSA key exchange
 probe there); the fixed one offers TLS 1.2/1.3 with ECDHE, is MEASURED and reports none of them. Both
 report the untrusted chain. A port with nothing listening is INCOMPLETE with no findings; no observed
 value reaches the receipt and no container is left. Offline: `TestsslAuditAdapterTest` (preparation)
-and module-security's `SecurityTestsslCliTest` (the bridge). Nmap (the rest of stage 6) is next.
+and module-security's `SecurityTestsslCliTest` (the bridge).
+
+## Stage 6b: Nmap for explicit TCP ports on network hosts
+
+`NmapAuditAdapter` checks NETWORK assets of kind `HOST` with an explicit port list. It starts
+`NmapAuditBridge` (this module) as a process, which runs the native Nmap once as an unprivileged TCP
+connect scan: no host discovery, DNS, ARP, service or OS detection and no NSE scripts. Nmap is not
+bundled; install it separately (the project pins 7.993, as `tools/external-surface` does) and pass
+its absolute path. The executor imports the report under engine `NMAP`.
+
+```java
+@Bean
+SecurityAuditAdapter nmap() {
+    return new NmapAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security-audit among them
+            Path.of("/opt/homebrew/bin/nmap"),      // the executor clears PATH
+            "7.993",                                // = the profile's NMAP version and `nmap --version`
+            Set.of(443),                            // ports declared exposed on purpose
+            120);                                   // seconds per host (at most 600)
+}
+```
+
+```json
+{"allowedHosts":["192.0.2.10"],
+ "assets":[{"id":"edge-host","layer":"NETWORK","kind":"HOST","location":"192.0.2.10",
+            "ports":[22,443,8080]}],
+ "engines":[{"engine":"NMAP","enabled":true,"version":"7.993"}]}
+```
+
+- **Literal addresses only.** The location must be an IPv4 or IPv6 literal, so the address Nmap
+  connects to is the approved one; a DNS name, multicast, unspecified or broadcast address is refused.
+  Credentials are refused. Only the listed ports are touched (at most 100, the asset limit).
+- **Inventory, not guesses.** One target, `host`. Every requested port gets a coverage row
+  (`nmap-tcp-<port>`). An open port is a finding `nmap-open-tcp-<port>`: `info` when it is in the
+  adapter's declared exposed ports, `medium` (OWASP API8:2023, unhealthy) when it is not. Closed and
+  filtered ports are measured without a finding. No banner, service name or version is reported.
+- **Not clean unless measured.** A different Nmap release, a failed or timed-out run, XML that does
+  not describe exactly the requested scan (release, connect scan, port set, single address, finished
+  successfully) leaves every port not_measured. A port Nmap left as `open|filtered` or did not report
+  stays not_measured. Nmap's XML is parsed with document type declarations refused.
+
+Acceptance against the real Nmap: `./gradlew :example-tests:nmapTest [-PnmapExecutable=/abs/nmap]`
+(`SecurityAuditNmapIT`, tag `nmap`). On loopback, a declared listener is an info finding, an
+undeclared one a medium finding, a closed port is measured clean, and the job is MEASURED; an asset
+named `localhost` is refused and stays INCOMPLETE. Offline: `NmapAuditBridgeTest` (recorded Nmap
+7.993 XML, every report imported by the executor's importer) and `NmapAuditAdapterTest` (preparation).
