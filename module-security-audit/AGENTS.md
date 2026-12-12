@@ -60,6 +60,12 @@ Findings use the single target artifact; paths and secret text never reach the r
 Acceptance is SecurityAuditTrivyIT (trivyTest, tag trivy); TrivyAuditBridgeTest runs
 recorded output through the real importer.
 
+Stage 6a: TestsslAuditAdapter starts module-security's SecurityTestsslCli (its pinned
+testssl.sh image and fixed policy) for NETWORK https URLs reduced to https://host:port.
+Single target alias endpoint; check names lower-cased by the CLI. Unexplained failures
+stay not_measured; WARN checks of a finished run are not_measured but findings stay.
+Acceptance is SecurityAuditTestsslIT (securityTlsTest, tag testssl, one JVM per class).
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.

@@ -176,9 +176,13 @@ Each testssl.sh check id becomes `testssl-<id>`: measured coverage, plus a findi
 testssl.sh's own severity when it rates the check LOW, MEDIUM, HIGH or CRITICAL.
 Evidence is `testssl.sh rated <id> <severity>` with its CVE/CWE identifiers;
 testssl.sh's finding text — certificate names and dates, offered ciphers — never enters
-the report. A non-zero exit, a FATAL or `scanProblem` entry, an unknown entry shape, a
-timeout or a failed cleanup adds no finding and leaves `tls-testssl` not_measured, so
-`assertAcceptable()` cannot pass on a scan that did not finish. A finding is resolved
+the report. A FATAL or `scanProblem` entry, an unknown entry shape, a timeout, a failed
+cleanup or a non-zero exit testssl.sh does not explain adds no finding and leaves
+`tls-testssl` not_measured, so `assertAcceptable()` cannot pass on a scan that did not
+finish. When testssl.sh finishes (its closing `scanTime` entry is there) but exits non-zero
+because it could not perform some checks (rated WARN), the findings stay and those checks
+and `tls-testssl` are not_measured: the gate still stays closed. module-security-audit
+runs the same assessment as a process through `SecurityTestsslCli`. A finding is resolved
 only when a later complete scan measured the same id again. Projects can replace the
 `TestsslEngine` bean. Real container acceptance: `./gradlew :example-tests:securityTlsTest`
 (pull the pinned image first).

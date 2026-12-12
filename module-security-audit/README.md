@@ -1,8 +1,9 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, an explicit trusted process/CLI foundation, and two real engines: ZAP for the
-application layer (stage 4) and Trivy for service images and repositories (stage 5)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+normalized security assessments, an explicit trusted process/CLI foundation, and three real engines: ZAP for the
+application layer (stage 4), Trivy for service images and repositories (stage 5) and testssl.sh for network
+HTTPS endpoints (stage 6a)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
 only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
@@ -418,3 +419,56 @@ the fixed one none of them. A current alpine is measured, alpine 3.10 (end of li
 that is not there are INCOMPLETE, no token or path reaches the report, and no scan container is
 left behind. Offline: `TrivyAuditBridgeTest` (recorded Trivy output, every report imported by the
 executor's importer) and `TrivyAuditAdapterTest` (preparation).
+
+## Stage 6a: testssl.sh for network HTTPS endpoints
+
+`TestsslAuditAdapter` checks NETWORK assets of kind `URL` with an `https://` location. Like the
+ZAP adapter it does not drive the tool itself: it starts module-security's reviewed TLS
+assessment as a process (`io.testforge.security.SecurityTestsslCli`), so the pinned image
+(`ghcr.io/testssl/testssl.sh` 3.2.5 by digest), the fixed policy (`--protocols --std --fs
+--server-defaults --vulnerable`, `--nodns min`, no `--phone-out`) and the redaction stay the
+ones module-security already proves. The executor imports the report under engine `TESTSSL`.
+
+```java
+@Bean
+SecurityAuditAdapter testssl() {
+    return new TestsslAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "3.2.5",                                // = the profile's TESTSSL version
+            Set.of(),                               // host names the container maps to the Docker host
+            600);                                   // seconds per endpoint (at most 1800)
+}
+```
+
+```json
+{"allowedHosts":["edge.example.test"],
+ "assets":[{"id":"edge-tls","layer":"NETWORK","kind":"URL","location":"https://edge.example.test:8443"}],
+ "engines":[{"engine":"TESTSSL","enabled":true,"version":"3.2.5"}]}
+```
+
+- **Endpoint only.** The location is reduced to `https://host:port` (443 when omitted); its
+  path never reaches the scan. testssl.sh sends vulnerability probes, so the host must be in the
+  profile's allowlist like every target. Credentials are refused.
+- **What the report carries.** One target, `endpoint`. Each testssl.sh check id becomes a
+  lower-case check (`testssl-tls1-1`, `testssl-cert-chain-of-trust`): measured coverage, plus a
+  finding with testssl.sh's own severity when it rates the check LOW or worse. Only identifiers
+  and CVE/CWE references are kept; certificate names, offered ciphers and other observed values
+  never are.
+- **Not clean unless measured.** An unreachable endpoint, a timeout, a `scanProblem`, an unknown
+  entry shape or a non-zero exit testssl.sh does not explain leaves `tls-testssl` not_measured
+  with no findings. When testssl.sh finishes but could not perform some checks (it exits
+  non-zero and rates them WARN, as its fallback-SCSV probe does against a legacy server), the
+  findings stay, those checks and `tls-testssl` are not_measured and the job is INCOMPLETE.
+- **Local endpoints.** For an endpoint served on the scanning machine, list its host name in
+  `hostAliases`: the container resolves it to the Docker host (host networking on Linux).
+
+Acceptance against the real pinned image: `./gradlew :example-tests:securityTlsTest`
+(`SecurityAuditTestsslIT`, tag `testssl`; pull the image first). Two owned loopback servers share a
+self-signed certificate: the broken one offers TLS 1.0/1.1 with RSA key exchange only and reports
+`testssl-tls1`, `testssl-tls1-1` and `testssl-fs` (INCOMPLETE: testssl.sh cannot run its downgrade
+probe there); the fixed one offers TLS 1.2/1.3 with ECDHE, is MEASURED and reports none of them. Both
+report the untrusted chain. A port with nothing listening is INCOMPLETE with no findings; no observed
+value reaches the receipt and no container is left. Offline: `TestsslAuditAdapterTest` (preparation)
+and module-security's `SecurityTestsslCliTest` (the bridge). Nmap (the rest of stage 6) is next.

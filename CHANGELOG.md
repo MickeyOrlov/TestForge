@@ -6,10 +6,23 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+### Changed
+- module-security testssl.sh: a run that finished but could not perform some checks
+  (non-zero exit, WARN entries, closing `scanTime` present) now keeps its findings; those
+  checks and `tls-testssl` stay not_measured, so the gate stays closed. Previously the
+  whole report was dropped. `DockerTestsslEngine` accepts an absolute Docker CLI path.
+
 ### Security
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 6a: `TestsslAuditAdapter` checks network HTTPS endpoints
+  with module-security's pinned testssl.sh 3.2.5 through the new `SecurityTestsslCli`
+  bridge (private job on stdin, security v1 report on stdout). Only `https://host:port`
+  is scanned; findings keep identifiers, never observed values. Accepted on owned
+  loopback servers: legacy TLS 1.0/1.1 without forward secrecy versus TLS 1.2/1.3 with
+  ECDHE, and a closed port that stays INCOMPLETE (`SecurityAuditTestsslIT`,
+  `:example-tests:securityTlsTest`, now one JVM per test class).
 - module-security-audit stage 5: `TrivyAuditAdapter` scans service repositories
   (vulnerable dependencies, misconfigurations, secrets) and images by digest (packages,
   secrets) with the project's pinned Trivy 0.76.1 through `TrivyAuditBridge`, offline:

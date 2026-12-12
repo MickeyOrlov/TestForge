@@ -216,11 +216,14 @@ tasks.register("securityNucleiTest", Test) {
 // tls.testforge.test resolves to loopback for this JVM only, so the owned server's certificate name
 // matches for both the JDK checks and the container.
 tasks.register("securityTlsTest", Test) {
-    description = "Runs the pinned testssl.sh container against an owned local HTTPS server"
+    description = "Runs the pinned testssl.sh container against owned local HTTPS servers"
     group = "verification"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "testssl" }
+    // SecurityAuditTestsslIT re-enables the JDK's legacy TLS protocols for its broken fixture; one
+    // JVM per class keeps that out of the other testssl.sh test.
+    forkEvery = 1
     def hosts = layout.buildDirectory.file("testssl/hosts")
     doFirst {
         def file = hosts.get().asFile

@@ -129,6 +129,39 @@ class SecurityTestsslTest {
     }
 
     @Test
+    void aFinishedRunWithChecksItCouldNotPerformKeepsItsFindingsButStaysUnmeasured() throws Exception {
+        JsonNode report =
+                mapper.readTree(
+                        "[{\"id\":\"engine_problem\",\"severity\":\"WARN\",\"finding\":\"x\"},"
+                                + "{\"id\":\"TLS1\",\"severity\":\"LOW\",\"finding\":\"offered\"},"
+                                + "{\"id\":\"fallback_SCSV\",\"severity\":\"WARN\","
+                                + "\"finding\":\"Check failed, look at /tmp/testssl.x/y.txt\"},"
+                                + "{\"id\":\"scanTime\",\"severity\":\"INFO\",\"finding\":\"62\"}]");
+        var collector =
+                check(
+                        properties(true, true),
+                        new Replay(new TestsslEngine.Result(report, TestsslEngine.Phase.EXECUTION, 1)));
+        assertThat(collector.findings())
+                .extracting(f -> f.check() + " " + f.severity())
+                .containsExactly("testssl-TLS1 " + Severity.LOW);
+        assertThat(collector.coverage())
+                .anyMatch(c -> c.check().equals("testssl-TLS1") && c.status().equals("measured"))
+                .anyMatch(c -> c.check().equals("testssl-fallback_SCSV")
+                        && c.status().equals("not_measured")
+                        && !c.reason().contains("/tmp"))
+                .anyMatch(c -> c.check().equals("tls-testssl") && c.status().equals("not_measured"));
+        // without the closing scanTime entry the run may have stopped part-way: nothing is kept
+        JsonNode cut = mapper.readTree(
+                "[{\"id\":\"TLS1\",\"severity\":\"LOW\",\"finding\":\"offered\"},"
+                        + "{\"id\":\"fallback_SCSV\",\"severity\":\"WARN\",\"finding\":\"x\"}]");
+        var stopped =
+                check(
+                        properties(true, true),
+                        new Replay(new TestsslEngine.Result(cut, TestsslEngine.Phase.EXECUTION, 1)));
+        assertThat(stopped.findings()).noneMatch(f -> f.check().startsWith("testssl-"));
+    }
+
+    @Test
     void testsslIsOffByDefaultAndNeedsAnExplicitTestEnvironment() throws Exception {
         var never = new Replay(null);
         check(properties(false, false), never);

@@ -66,7 +66,7 @@ that adds, replaces or removes a tool updates its row here in the same commit.
 | Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker); `module-security-audit` runs the same scan as a process | adapter |
 | Vulnerable packages, misconfigurations and secrets in a service repository or image | Trivy | `module-security-audit` `TrivyAuditAdapter` (the `:licenseScan` pin, offline, never pulls) | adapter |
 | Check headers on selected anonymous pages | Nuclei | `module-security` (pinned signed HTTP template and scoped gateway) | adapter |
-| TLS: legacy protocols, weak ciphers, known TLS vulnerabilities, certificate | testssl.sh | `module-security` transport (pinned container) | adapter |
+| TLS: legacy protocols, weak ciphers, known TLS vulnerabilities, certificate | testssl.sh | `module-security` transport (pinned container); `module-security-audit` `TestsslAuditAdapter` runs the same assessment as a process | adapter |
 | This run's own credentials leaking into artifacts, archives included | — | `module-security` pre-upload scan | glue — [decided](toolbox-decisions.md#2-artifact-secret-scan-vs-gitleaks) |
 | Credentials of a known shape (cloud keys, vendor tokens) in artifacts | gitleaks | `module-quality` `static-analysis` reads its SARIF | reader |
 | Vulnerable dependencies; static analysis of the product | Trivy, Grype, Semgrep, CodeQL, SpotBugs | `module-quality` `static-analysis` reads their SARIF | reader |

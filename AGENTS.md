@@ -384,7 +384,9 @@ measured security evidence. For a real application-layer scan register `ZapAudit
 (module-security on the classpath, pinned ZAP image pulled, an alias per operation) and run the
 executor; `SecurityAuditZapIT` is the acceptance. For service repositories and images register
 `TrivyAuditAdapter` (pinned Trivy pulled, a database directory filled beforehand); `SecurityAuditTrivyIT`
-(`:example-tests:trivyTest`) is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
+(`:example-tests:trivyTest`) is the acceptance. For HTTPS endpoints register `TestsslAuditAdapter`
+(module-security on the classpath, pinned testssl.sh pulled); `SecurityAuditTestsslIT`
+(`:example-tests:securityTlsTest`) is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
 
 Front-end budgets: use the explicit `:example-tests:lighthouseTest` workflow in `tools/lighthouse/README.md`. Native Lighthouse CI owns assertions and reports; no browser or node tooling runs during the default build.
 
