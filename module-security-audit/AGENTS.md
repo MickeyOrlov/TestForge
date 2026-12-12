@@ -80,6 +80,12 @@ GET gateway; no broad template set. Coverage per page, info findings aliased
 <page>-<matcher> (page alias <= 29 chars; MATCHERS mirrors module-security's list).
 Acceptance is SecurityAuditNucleiIT (securityNucleiTest, tag nuclei).
 
+Stage 7b: SchemathesisAuditAdapter starts module-api-fuzz's ApiFuzzAuditCli for APPLICATION
+URL assets with a local OpenAPI; read-only operation aliases, examples, seed and the CLI path
+are adapter config. Exact release required; coverage per operation from finished scenarios;
+low findings schemathesis-<check>, no messages. Acceptance is SecurityAuditSchemathesisIT
+(schemathesisAuditTest, tag schemathesis).
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.

@@ -1,10 +1,10 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, an explicit trusted process/CLI foundation, and five real engines: ZAP for the
+normalized security assessments, an explicit trusted process/CLI foundation, and six real engines: ZAP for the
 application layer (stage 4), Trivy for service images and repositories (stage 5), testssl.sh for network
-HTTPS endpoints (stage 6a), Nmap for explicit TCP ports on network hosts (stage 6b) and Nuclei's reviewed
-header policy for service pages (stage 7a)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+HTTPS endpoints (stage 6a), Nmap for explicit TCP ports on network hosts (stage 6b), Nuclei's reviewed
+header policy for service pages (stage 7a) and Schemathesis fuzzing of read-only API operations (stage 7b)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
 only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
@@ -565,3 +565,47 @@ tag `nuclei`; pull the pinned image first). On loopback, a service without secur
 findings on both pages, a hardened one is MEASURED with none, and a port with nothing listening stays
 INCOMPLETE. Offline: `SecurityNucleiCliTest` in module-security (the bridge) and `NucleiAuditAdapterTest`
 (preparation and aliases).
+
+## Stage 7b: Schemathesis for read-only API operations
+
+`SchemathesisAuditAdapter` fuzzes APPLICATION assets of kind `URL` that carry a local OpenAPI document.
+It does not drive Schemathesis itself: it starts module-api-fuzz's fuzz run as a process
+(`io.testforge.api.fuzz.ApiFuzzAuditCli`), so the generated method policy, the command, the NDJSON
+ingestion and the redaction stay the ones module-api-fuzz proves. The CLI is not bundled; install it
+separately (see module-api-fuzz's README: `uv tool install schemathesis==4.24.3 --exclude-newer
+2026-07-26T00:00:00Z`) and pass its absolute path. The executor imports the report under engine
+`SCHEMATHESIS`.
+
+```java
+@Bean
+SecurityAuditAdapter schemathesis() {
+    return new SchemathesisAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                     // absolute entries, module-api-fuzz among them
+            Path.of("/home/ci/.local/bin/st"),        // the executor clears PATH
+            "4.24.3",                                 // = the profile's SCHEMATHESIS version and `st --version`
+            Map.of("GET /items/{id}", "item-read",    // every read-only operation of the document
+                   "GET /health", "health"),
+            25,                                       // examples per operation (at most 1000)
+            424242,                                   // fixed seed: a finding can be reproduced
+            300);                                     // seconds (at most 3600)
+}
+```
+
+- **Read-only only.** GET, HEAD and OPTIONS; module-api-fuzz's generated `schemathesis.toml` also
+  suppresses the unexpected methods Schemathesis would otherwise send in its coverage phase.
+  Credentials are refused. Requests go straight to the service, so its host must be in the profile's
+  allowlist; the volume is bounded by operations × examples and the time budget.
+- **Defects, not exploits.** One coverage row `schemathesis-api-fuzz` per operation alias. Each failing
+  check on an operation is a `low` finding `schemathesis-<check>` (for example
+  `schemathesis-not-a-server-error`). Failure messages, generated requests and responses are never
+  reported; reproduce from the seed.
+- **Not clean unless measured.** An operation Schemathesis finished no scenario for stays not_measured.
+  A different release, a failed, timed-out or errored run, or a finding on an operation without an alias
+  leaves every operation not_measured. Give an alias to every read-only operation of the document.
+
+Acceptance against the real CLI: `./gradlew :example-tests:schemathesisAuditTest
+[-PschemathesisExecutable=/abs/st]` (`SecurityAuditSchemathesisIT`, tag `schemathesis`). On loopback, a
+service whose `/api/report` returns 500 gets `low` findings on that operation only, the fixed service is
+MEASURED with none, and a port with nothing listening stays INCOMPLETE. Offline: `ApiFuzzAuditCliTest` in
+module-api-fuzz (the bridge) and `SchemathesisAuditAdapterTest` (preparation).

@@ -7,6 +7,9 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Changed
+- module-api-fuzz: installation now pins dependencies with `--exclude-newer 2026-07-26`;
+  a plain `uv tool install schemathesis==4.24.3` resolves `jsonschema-rs` 0.65.0, which
+  breaks every fuzzing scenario.
 - module-security testssl.sh: a run that finished but could not perform some checks
   (non-zero exit, WARN entries, closing `scanTime` present) now keeps its findings; those
   checks and `tls-testssl` stay not_measured, so the gate stays closed. Previously the
@@ -16,6 +19,13 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 7b: `SchemathesisAuditAdapter` fuzzes read-only operations of
+  application URLs with a local OpenAPI through module-api-fuzz's new `ApiFuzzAuditCli`
+  bridge (Schemathesis 4.24.3, GET/HEAD/OPTIONS only, fixed seed, credentials refused).
+  Coverage per operation from finished scenarios; each failing check is a low finding
+  without messages; a release mismatch or failed run leaves every operation not_measured.
+  Accepted on owned loopback services (`SecurityAuditSchemathesisIT`,
+  `:example-tests:schemathesisAuditTest`).
 - module-security-audit stage 7a: `NucleiAuditAdapter` checks explicit GET pages of
   service URLs with module-security's pinned Nuclei 3.11.1 header policy through the new
   `SecurityNucleiCli` bridge: one hash-checked template, the scoped read-only gateway, no

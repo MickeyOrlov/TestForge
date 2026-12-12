@@ -21,11 +21,17 @@ Schemathesis is **not** a Gradle/build dependency and is never installed by `./g
 For local use or in a reproducible CI script, install it via `uv`:
 
 ```bash
-uv tool install schemathesis==4.24.3
-# or run directly: uvx schemathesis==4.24.3
+uv tool install schemathesis==4.24.3 --exclude-newer 2026-07-26T00:00:00Z
+# or run directly: uvx --exclude-newer 2026-07-26T00:00:00Z schemathesis==4.24.3
 ```
 
-Note: The executable installed is `st`.
+Note: The executable installed is `st`. Keep `--exclude-newer`: 4.24.3 accepts any newer
+`jsonschema-rs`, and 0.65.0 (December 2026) removed an API it calls, so a plain install now
+errors in every fuzzing scenario (`'CanonicalSchema' object has no attribute 'is_satisfiable'`).
+The cutoff resolves the dependencies as they were at the 4.24.3 release (`jsonschema-rs` 0.49.1).
+
+`io.testforge.api.fuzz.ApiFuzzAuditCli` runs this module's fuzz run as a process for
+module-security-audit's Schemathesis engine (private job on stdin, security v1 report on stdout).
 
 ## Configuration
 

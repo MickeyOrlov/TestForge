@@ -89,7 +89,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "browser", "live-api", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -278,6 +278,19 @@ tasks.register("nmapTest", Test) {
     filter { includeTestsMatching "*SecurityAuditNmapIT*" }
     def nmap = providers.gradleProperty("nmapExecutable").orNull
     if (nmap) systemProperty "testforge.nmap", nmap
+    outputs.upToDateWhen { false }
+}
+
+// Stage 7b of module-security-audit: the Schemathesis CLI (installed separately) on owned loopback services.
+tasks.register("schemathesisAuditTest", Test) {
+    description = "Runs the Schemathesis CLI through the security audit executor against owned loopback services"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "schemathesis" }
+    filter { includeTestsMatching "*SecurityAuditSchemathesisIT*" }
+    def st = providers.gradleProperty("schemathesisExecutable").orNull
+    if (st) systemProperty "testforge.schemathesis", st
     outputs.upToDateWhen { false }
 }
 

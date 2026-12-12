@@ -24,6 +24,11 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
   holds the same groups without messages; `module-quality` reads its
   `groups[specId, key, accepted]` and `outcome`.
 
+`ApiFuzzAuditCli` is the security-audit bridge: stdin job, stdout security v1 report only
+(CodingRulesTest exemption). It runs `ApiFuzzRunner` unchanged, safe methods only, requires the
+exact release, reports per-operation coverage from `ScenarioFinished` labels and low findings
+without messages. `ApiFuzzAuditCliTest` covers it.
+
 ## Tests
 
 Own: 13 tests incl. `FuzzSafetyPolicyTest`, `SchemathesisCommandTest`, `NdjsonReportParserTest`; `RealSchemathesis*` need the CLI installed. Example: `ApiFuzzExampleTest`.
