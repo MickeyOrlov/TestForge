@@ -380,7 +380,19 @@ Read module-security/README.md for applicability and coverage limits.
 Security audit adoption: add module-security-audit for private system profiles and
 explicit plan generation. Enable forge.security-audit.enabled, parse a JSON profile
 with SecurityAuditProfiles, then call SecurityAuditPlanner.plan. Plans are not
-measured security evidence. Ordered implementation: docs/security-audit-roadmap.md.
+measured security evidence. For a real application-layer scan register `ZapAuditAdapter`
+(module-security on the classpath, pinned ZAP image pulled, an alias per operation) and run the
+executor; `SecurityAuditZapIT` is the acceptance. For service repositories and images register
+`TrivyAuditAdapter` (pinned Trivy pulled, a database directory filled beforehand); `SecurityAuditTrivyIT`
+(`:example-tests:trivyTest`) is the acceptance. For HTTPS endpoints register `TestsslAuditAdapter`
+(module-security on the classpath, pinned testssl.sh pulled); `SecurityAuditTestsslIT`
+(`:example-tests:securityTlsTest`) is the acceptance. For TCP ports on literal IP addresses register
+`NmapAuditAdapter` (native Nmap 7.993 installed separately, declared exposed ports); `SecurityAuditNmapIT`
+(`:example-tests:nmapTest`) is the acceptance. For header checks on service pages register
+`NucleiAuditAdapter` (module-security on the classpath, pinned Nuclei image pulled); `SecurityAuditNucleiIT`
+(`:example-tests:securityNucleiTest`) is the acceptance. For fuzzing read-only API operations register
+`SchemathesisAuditAdapter` (module-api-fuzz on the classpath, Schemathesis 4.24.3 installed separately);
+`SecurityAuditSchemathesisIT` (`:example-tests:schemathesisAuditTest`) is the acceptance. Ordered implementation: docs/security-audit-roadmap.md.
 
 Front-end budgets: use the explicit `:example-tests:lighthouseTest` workflow in `tools/lighthouse/README.md`. Native Lighthouse CI owns assertions and reports; no browser or node tooling runs during the default build.
 

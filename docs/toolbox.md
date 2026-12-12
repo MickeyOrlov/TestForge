@@ -57,15 +57,16 @@ that adds, replaces or removes a tool updates its row here in the same commit.
 | Find defects across an API: chains, 500s, schema violations | EvoMaster, Schemathesis | `module-quality` reads their reports | reader |
 | A deterministic, safe, diffable pass over an API's reads | — | `module-api-explorer` walker (frozen) | glue — [decided](toolbox-decisions.md#3-module-api-explorer-walker-vs-evomaster) |
 | Which role gets into which operation | — | `module-api-explorer` access matrix | glue |
-| Schema-aware fuzzing | Schemathesis | `module-api-fuzz` | adapter |
+| Schema-aware fuzzing | Schemathesis | `module-api-fuzz`; `module-security-audit` `SchemathesisAuditAdapter` runs the same fuzz run as a process | adapter |
 | Black-box fuzzing with request chains, generated tests | EvoMaster | `module-quality` reads its WFC `report.json` | reader |
 | Security issues visible in responses, no extra traffic | — | `module-security` passive checks | glue |
 | Security weaknesses in an API description (OWASP API Top 10), no traffic | Spectral + OWASP API Security ruleset | `tools/spectral`; `module-quality` `static-analysis` reads its SARIF | adapter |
 | Map an external web surface from a domain and reviewed origins | Subfinder, httpx, Katana | `tools/external-surface` | adapter |
-| Find exposed TCP ports on approved IP addresses | Nmap | `tools/external-surface` network inventory | adapter |
-| Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker) | adapter |
-| Check headers on selected anonymous pages | Nuclei | `module-security` (pinned signed HTTP template and scoped gateway) | adapter |
-| TLS: legacy protocols, weak ciphers, known TLS vulnerabilities, certificate | testssl.sh | `module-security` transport (pinned container) | adapter |
+| Find exposed TCP ports on approved IP addresses | Nmap | `tools/external-surface` network inventory; `module-security-audit` `NmapAuditAdapter` (declared exposure policy) | adapter |
+| Active web / API security scan | OWASP ZAP | `module-security` (scoped ZAP, Docker); `module-security-audit` runs the same scan as a process | adapter |
+| Vulnerable packages, misconfigurations and secrets in a service repository or image | Trivy | `module-security-audit` `TrivyAuditAdapter` (the `:licenseScan` pin, offline, never pulls) | adapter |
+| Check headers on selected anonymous pages | Nuclei | `module-security` (pinned signed HTTP template and scoped gateway); `module-security-audit` `NucleiAuditAdapter` runs the same scan as a process | adapter |
+| TLS: legacy protocols, weak ciphers, known TLS vulnerabilities, certificate | testssl.sh | `module-security` transport (pinned container); `module-security-audit` `TestsslAuditAdapter` runs the same assessment as a process | adapter |
 | This run's own credentials leaking into artifacts, archives included | — | `module-security` pre-upload scan | glue — [decided](toolbox-decisions.md#2-artifact-secret-scan-vs-gitleaks) |
 | Credentials of a known shape (cloud keys, vendor tokens) in artifacts | gitleaks | `module-quality` `static-analysis` reads its SARIF | reader |
 | Vulnerable dependencies; static analysis of the product | Trivy, Grype, Semgrep, CodeQL, SpotBugs | `module-quality` `static-analysis` reads their SARIF | reader |

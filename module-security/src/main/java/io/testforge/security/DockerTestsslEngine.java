@@ -21,6 +21,22 @@ public class DockerTestsslEngine implements TestsslEngine {
     static final List<String> POLICY =
             List.of("--protocols", "--std", "--fs", "--server-defaults", "--vulnerable");
 
+    private final String docker;
+
+    public DockerTestsslEngine() {
+        this("docker");
+    }
+
+    /**
+     * @param docker the Docker CLI; an absolute path when the caller runs without a PATH, as the
+     *     security-audit executor does
+     */
+    public DockerTestsslEngine(String docker) {
+        if (docker == null || docker.isBlank())
+            throw new IllegalArgumentException("Docker CLI must be named");
+        this.docker = docker;
+    }
+
     @Override
     public Result execute(Path dir, String hostPort, SecurityTransportProperties.Testssl p) {
         String name = "testforge-testssl-" + UUID.randomUUID();
@@ -33,7 +49,7 @@ public class DockerTestsslEngine implements TestsslEngine {
         } finally {
             cleaned =
                     BoundedCommand.run(
-                            List.of("docker", "rm", "-f", name), Duration.ofSeconds(10));
+                            List.of(docker, "rm", "-f", name), Duration.ofSeconds(10));
         }
         return cleaned.success() ? result : new Result(null, Phase.CLEANUP, cleaned.exitCode());
     }
@@ -44,7 +60,7 @@ public class DockerTestsslEngine implements TestsslEngine {
         var args =
                 new ArrayList<>(
                         List.of(
-                                "docker",
+                                docker,
                                 "run",
                                 "--name",
                                 name,

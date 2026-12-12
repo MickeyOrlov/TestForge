@@ -1,8 +1,11 @@
 # module-security-audit
 
 An opt-in internal aggregator foundation. Current capability: **profile planning and import/aggregation of existing
-normalized security assessments, and explicit trusted process/CLI foundation**. No scanner is installed or launched; no target,
-DNS or local input file is accessed. A runnable plan is not a security verdict.
+normalized security assessments, an explicit trusted process/CLI foundation, and six real engines: ZAP for the
+application layer (stage 4), Trivy for service images and repositories (stage 5), testssl.sh for network
+HTTPS endpoints (stage 6a), Nmap for explicit TCP ports on network hosts (stage 6b), Nuclei's reviewed
+header policy for service pages (stage 7a) and Schemathesis fuzzing of read-only API operations (stage 7b)**. Planning installs and launches nothing and accesses no target, DNS or local input file;
+only an explicit run with a registered adapter does. A runnable plan is not a security verdict.
 Full staged design: [security-audit-roadmap.md](../docs/security-audit-roadmap.md).
 
 ```yaml
@@ -107,7 +110,8 @@ JAR consumer for executable usage.
 `SecurityAuditImports.securityReport(asset, version, bytes, targetAliases)` accepts
 **module-security's existing `security-findings.json` formatVersion 1**. It assigns
 engine TESTFORGE, not ZAP. Other adapters can submit already-normalized v1 data
-through `normalizedReport`; parsing raw ZAP/Trivy/Nmap output is later work.
+through `normalizedReport`. The importer never parses raw scanner output: an adapter's own
+process normalizes it first (stage 5's `TrivyAuditBridge` does that for Trivy).
 There is no dependency on module-security/http/auth: this is a file-contract bridge.
 
 ```java
@@ -291,10 +295,317 @@ Examples/tests: SecurityAuditExecutionExampleTest uses an owned Java subprocess,
 SecurityAuditExecutorTest exercises timeout/cancel/children/floods/secrets/late
 preparation, and SecurityAuditCliTest checks dry run and exit semantics. The
 published standalone consumer exercises CLI without security/http modules.
-Real ZAP acceptance remains the next stage.
+Real ZAP acceptance is stage 4, below.
 
 The portable process layer also does not stop daemon-managed resources such as
 Docker containers simply by killing a CLI. A real adapter must prove cleanup of
 its external resources; that lifecycle is part of scanner-specific acceptance.
 Gradle JavaExec reports a failed task for child exit 2/3; exact 0/2/3 codes apply
 to the Java CLI entry point, while Gradle itself uses its standard failure code.
+
+## Stage 4: ZAP for the application layer
+
+`ZapAuditAdapter` is the first real engine. It does not drive ZAP itself: it starts
+module-security's reviewed active scan as a process (`io.testforge.security.SecurityZapCli`)
+on the application's own classpath. The scoped read-only gateway, the digest-pinned
+`zaproxy/zap-stable` image (ZAP **2.17.0**), the reviewed rules (CRLF 40003, reflected XSS
+40012, plus ZAP's passive checks) and the redaction stay the ones module-security proves;
+that process prints a security v1 report, which the executor imports under engine `ZAP`.
+This module still compiles against `core` only; the application that registers the
+adapter must have module-security on its classpath.
+
+```java
+@Bean
+SecurityAuditAdapter zap() {
+    return new ZapAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "2.17.0",                               // = the profile's ZAP engine version
+            Map.of("GET /search", "search", "GET /owners/{id}", "owner-read"),
+            300, 10, 240);                          // requests, requests/s, seconds per asset
+}
+```
+
+```json
+{"assets":[{"id":"api","layer":"APPLICATION","kind":"URL",
+            "location":"http://127.0.0.1:8080","openApi":"/absolute/openapi.json"}],
+ "engines":[{"engine":"ZAP","enabled":true,"version":"2.17.0"}]}
+```
+
+- **Every scanned operation needs an explicit alias** (`"GET /path" -> alias`): aliases are
+  trusted configuration, never derived from target data. Two fixed rows are mapped for you:
+  requests the gateway kept out of scope (`outside-scope`) and a scan that did not complete
+  as a whole (`scan-run`). An unmapped target makes the job INVALID_OUTPUT, not a pass.
+- **Read-only.** Only GET/HEAD/OPTIONS operations are scanned; others are dropped before
+  ZAP sees the document, and the gateway refuses writes.
+- **Not clean unless measured.** An operation that never answered successfully (404, 401,
+  5xx) is `not_measured`, so the job is INCOMPLETE. A locked API — every request 401 —
+  produces no findings and no measured coverage: INCOMPLETE, never healthy.
+- **No credentials in version 1.** An asset with `credentialRef` is refused (ADAPTER_FAILED)
+  rather than scanned anonymously; role-based scans remain module-security's `active.role`.
+- **Docker.** The image must already be pulled (`--pull=never`); the process runs with a
+  cleared environment, so the Docker CLI is an absolute path and the daemon is the default
+  socket. Each scan's container is removed unconditionally; the run reserves 60 s of the
+  overall budget for that cleanup.
+
+Acceptance against the real pinned image, three owned loopback APIs (one reflects a query
+parameter into HTML, one escapes it, one answers 401 to everything) and an operation that
+never answers: `./gradlew :example-tests:securityScanTest` (`SecurityAuditZapIT`, tag
+`containers`, about 40 s once the image is present). The broken API reports `zap-40012` on
+`search`, the fixed one does not, every job is INCOMPLETE because of the unanswered operation
+or the lock, and the scan never sends a write. Offline: `ZapAuditAdapterTest` (preparation)
+and module-security's `SecurityZapCliTest` (the bridge).
+
+## Stage 5: Trivy for service images and repositories
+
+`TrivyAuditAdapter` scans SERVICES assets of kind `REPOSITORY` (a local directory: vulnerable
+dependencies, misconfigurations, secrets) and `IMAGE` (a registry reference with a digest:
+vulnerable packages and secrets). It starts `TrivyAuditBridge`, a process of this module, which
+runs the pinned Trivy image once and prints a security v1 report; the executor imports it under
+engine `TRIVY`. The pin is the one the root `:licenseScan` already uses: Trivy **0.76.1**,
+`ghcr.io/aquasecurity/trivy@sha256:790fd66d…`.
+
+```java
+@Bean
+SecurityAuditAdapter trivy() {
+    return new TrivyAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security-audit among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+            "0.76.1",                               // = the profile's TRIVY version and Trivy's own report
+            Path.of("/var/cache/trivy"),            // holds db/trivy.db, filled beforehand
+            72,                                     // the database may be at most this many hours old
+            Set.of("critical", "high"),             // severities that make the result unhealthy
+            240);                                   // seconds per asset
+}
+```
+
+```json
+{"allowedHosts":["docker.io"],
+ "assets":[{"id":"orders-repo","layer":"SERVICES","kind":"REPOSITORY","location":"/abs/orders"},
+           {"id":"orders-image","layer":"SERVICES","kind":"IMAGE",
+            "location":"docker.io/acme/orders@sha256:<64 hex>"}],
+ "engines":[{"engine":"TRIVY","enabled":true,"version":"0.76.1"}]}
+```
+
+- **Offline by construction.** Trivy runs with `--network none`, a read-only root, no
+  capabilities, user 65534 and `--skip-db-update`: it cannot fetch a database, a check bundle
+  or an image. The database directory is mounted read-only; fill it outside the audit with
+  `trivy image --download-db-only` (about 2 GB on disk).
+- **Never pulls.** An image is scanned only if the local Docker daemon already holds it under
+  that digest (`docker save` into the job's private directory, then `--input`). An image that
+  is not there is `not_measured`, not pulled and not passed.
+- **Not clean unless measured.** A missing database or one older than the limit, an
+  end-of-life distribution (Trivy's advisories for it are no longer complete), a failed or
+  timed-out scan, a Trivy release other than the pin, or more than 5000 findings leave the
+  scanner `not_measured` and the job INCOMPLETE. A repository without dependency manifests or
+  configuration files is `not_applicable` for those scanners, not measured.
+- **What the report carries.** One target, `artifact`. Findings are keyed by what was found:
+  `trivy-<advisory>-<package>`, `trivy-config-<check>`, `trivy-secret-<rule>`. The same
+  advisory in one package found twice is one finding with the worse severity. File paths,
+  package locations and matched secret text never reach the report; a secret finding always
+  makes the job unhealthy. The database revision is enforced by age but not recorded: the v1
+  format has no field for it (finding provenance is stage 8).
+- **No credentials.** An asset with `credentialRef` is refused: nothing here signs in to a
+  registry. Each scan container is removed unconditionally; 60 s of the run stay reserved.
+
+Acceptance against the real pinned image: `./gradlew :example-tests:trivyTest`
+(`SecurityAuditTrivyIT`, tag `trivy`; the image must be pulled; the test fills
+`example-tests/build/trivy-cache` once and pulls two public alpine images by digest). Two owned
+repositories differ by a vulnerable Django, a root Dockerfile and a token in a script: the broken
+one reports `trivy-cve-2019-14234-django`, `trivy-config-ds-0002` and `trivy-secret-github-pat`,
+the fixed one none of them. A current alpine is measured, alpine 3.10 (end of life) and an image
+that is not there are INCOMPLETE, no token or path reaches the report, and no scan container is
+left behind. Offline: `TrivyAuditBridgeTest` (recorded Trivy output, every report imported by the
+executor's importer) and `TrivyAuditAdapterTest` (preparation).
+
+## Stage 6a: testssl.sh for network HTTPS endpoints
+
+`TestsslAuditAdapter` checks NETWORK assets of kind `URL` with an `https://` location. Like the
+ZAP adapter it does not drive the tool itself: it starts module-security's reviewed TLS
+assessment as a process (`io.testforge.security.SecurityTestsslCli`), so the pinned image
+(`ghcr.io/testssl/testssl.sh` 3.2.5 by digest), the fixed policy (`--protocols --std --fs
+--server-defaults --vulnerable`, `--nodns min`, no `--phone-out`) and the redaction stay the
+ones module-security already proves. The executor imports the report under engine `TESTSSL`.
+
+```java
+@Bean
+SecurityAuditAdapter testssl() {
+    return new TestsslAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "3.2.5",                                // = the profile's TESTSSL version
+            Set.of(),                               // host names the container maps to the Docker host
+            600);                                   // seconds per endpoint (at most 1800)
+}
+```
+
+```json
+{"allowedHosts":["edge.example.test"],
+ "assets":[{"id":"edge-tls","layer":"NETWORK","kind":"URL","location":"https://edge.example.test:8443"}],
+ "engines":[{"engine":"TESTSSL","enabled":true,"version":"3.2.5"}]}
+```
+
+- **Endpoint only.** The location is reduced to `https://host:port` (443 when omitted); its
+  path never reaches the scan. testssl.sh sends vulnerability probes, so the host must be in the
+  profile's allowlist like every target. Credentials are refused.
+- **What the report carries.** One target, `endpoint`. Each testssl.sh check id becomes a
+  lower-case check (`testssl-tls1-1`, `testssl-cert-chain-of-trust`): measured coverage, plus a
+  finding with testssl.sh's own severity when it rates the check LOW or worse. Only identifiers
+  and CVE/CWE references are kept; certificate names, offered ciphers and other observed values
+  never are.
+- **Not clean unless measured.** An unreachable endpoint, a timeout, a `scanProblem`, an unknown
+  entry shape or a non-zero exit testssl.sh does not explain leaves `tls-testssl` not_measured
+  with no findings. When testssl.sh finishes but could not perform some checks (it exits
+  non-zero and rates them WARN, as its fallback-SCSV probe does against a legacy server), the
+  findings stay, those checks and `tls-testssl` are not_measured and the job is INCOMPLETE.
+- **Local endpoints.** For an endpoint served on the scanning machine, list its host name in
+  `hostAliases`: the container resolves it to the Docker host (host networking on Linux).
+
+Acceptance against the real pinned image: `./gradlew :example-tests:securityTlsTest`
+(`SecurityAuditTestsslIT`, tag `testssl`; pull the image first). Two owned loopback servers share a
+self-signed certificate: the broken one offers TLS 1.0/1.1 with RSA key exchange only and reports
+`testssl-tls1`, `testssl-tls1-1` and `testssl-fs` (INCOMPLETE: testssl.sh cannot run its downgrade
+probe there); the fixed one offers TLS 1.2/1.3 with ECDHE, is MEASURED and reports none of them. Both
+report the untrusted chain. A port with nothing listening is INCOMPLETE with no findings; no observed
+value reaches the receipt and no container is left. Offline: `TestsslAuditAdapterTest` (preparation)
+and module-security's `SecurityTestsslCliTest` (the bridge).
+
+## Stage 6b: Nmap for explicit TCP ports on network hosts
+
+`NmapAuditAdapter` checks NETWORK assets of kind `HOST` with an explicit port list. It starts
+`NmapAuditBridge` (this module) as a process, which runs the native Nmap once as an unprivileged TCP
+connect scan: no host discovery, DNS, ARP, service or OS detection and no NSE scripts. Nmap is not
+bundled; install it separately (the project pins 7.993, as `tools/external-surface` does) and pass
+its absolute path. The executor imports the report under engine `NMAP`.
+
+```java
+@Bean
+SecurityAuditAdapter nmap() {
+    return new NmapAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security-audit among them
+            Path.of("/opt/homebrew/bin/nmap"),      // the executor clears PATH
+            "7.993",                                // = the profile's NMAP version and `nmap --version`
+            Set.of(443),                            // ports declared exposed on purpose
+            120);                                   // seconds per host (at most 600)
+}
+```
+
+```json
+{"allowedHosts":["192.0.2.10"],
+ "assets":[{"id":"edge-host","layer":"NETWORK","kind":"HOST","location":"192.0.2.10",
+            "ports":[22,443,8080]}],
+ "engines":[{"engine":"NMAP","enabled":true,"version":"7.993"}]}
+```
+
+- **Literal addresses only.** The location must be an IPv4 or IPv6 literal, so the address Nmap
+  connects to is the approved one; a DNS name, multicast, unspecified or broadcast address is refused.
+  Credentials are refused. Only the listed ports are touched (at most 100, the asset limit).
+- **Inventory, not guesses.** One target, `host`. Every requested port gets a coverage row
+  (`nmap-tcp-<port>`). An open port is a finding `nmap-open-tcp-<port>`: `info` when it is in the
+  adapter's declared exposed ports, `medium` (OWASP API8:2023, unhealthy) when it is not. Closed and
+  filtered ports are measured without a finding. No banner, service name or version is reported.
+- **Not clean unless measured.** A different Nmap release, a failed or timed-out run, XML that does
+  not describe exactly the requested scan (release, connect scan, port set, single address, finished
+  successfully) leaves every port not_measured. A port Nmap left as `open|filtered` or did not report
+  stays not_measured. Nmap's XML is parsed with document type declarations refused.
+
+Acceptance against the real Nmap: `./gradlew :example-tests:nmapTest [-PnmapExecutable=/abs/nmap]`
+(`SecurityAuditNmapIT`, tag `nmap`). On loopback, a declared listener is an info finding, an
+undeclared one a medium finding, a closed port is measured clean, and the job is MEASURED; an asset
+named `localhost` is refused and stays INCOMPLETE. Offline: `NmapAuditBridgeTest` (recorded Nmap
+7.993 XML, every report imported by the executor's importer) and `NmapAuditAdapterTest` (preparation).
+
+## Stage 7a: Nuclei header policy for service pages
+
+`NucleiAuditAdapter` checks SERVICES assets of kind `URL`. It does not drive Nuclei itself: it starts
+module-security's reviewed header scan as a process (`io.testforge.security.SecurityNucleiCli`), so the
+pinned image (Nuclei 3.11.1 by digest), the single hash-checked `http-missing-security-headers`
+template, the scoped read-only gateway and the redaction stay the ones module-security proves. There is
+no broad or default template set. The executor imports the report under engine `NUCLEI`.
+
+```java
+@Bean
+SecurityAuditAdapter nuclei() {
+    return new NucleiAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                   // absolute entries, module-security among them
+            Path.of("/usr/local/bin/docker"),       // the executor clears PATH
+            "3.11.1",                               // = the profile's NUCLEI version
+            Map.of("/", "home", "/health", "health"), // literal GET pages and their aliases
+            20,                                     // requests (at most 200, at least one per page)
+            5,                                      // requests per second (at most 10)
+            120);                                   // seconds (at most 600)
+}
+```
+
+```json
+{"allowedHosts":["orders.internal.test"],
+ "assets":[{"id":"orders","layer":"SERVICES","kind":"URL","location":"https://orders.internal.test/api"}],
+ "engines":[{"engine":"NUCLEI","enabled":true,"version":"3.11.1"}]}
+```
+
+- **Explicit pages only.** The asset URL is the service origin with an optional literal base path; the
+  adapter's pages (1 to 50, literal paths, no query) are resolved below it. Only anonymous GETs to
+  those pages pass the gateway; cookies and redirect locations never reach Nuclei. Credentials are
+  refused.
+- **Presence, not exploitability.** One coverage row per page (`nuclei-headers-v1`, target alias =
+  the page alias). A missing header rule is an `info` finding with alias `<page alias>-<matcher>`
+  (for example `home-content-security-policy`), OWASP API8:2023. Page aliases are at most 29
+  characters so every finding alias fits.
+- **Not clean unless measured.** A page that did not answer 2xx through the gateway, a failed,
+  timed-out or unreadable run, or a template whose hash differs leaves every page not_measured.
+
+Acceptance against the real image: `./gradlew :example-tests:securityNucleiTest` (`SecurityAuditNucleiIT`,
+tag `nuclei`; pull the pinned image first). On loopback, a service without security headers gets info
+findings on both pages, a hardened one is MEASURED with none, and a port with nothing listening stays
+INCOMPLETE. Offline: `SecurityNucleiCliTest` in module-security (the bridge) and `NucleiAuditAdapterTest`
+(preparation and aliases).
+
+## Stage 7b: Schemathesis for read-only API operations
+
+`SchemathesisAuditAdapter` fuzzes APPLICATION assets of kind `URL` that carry a local OpenAPI document.
+It does not drive Schemathesis itself: it starts module-api-fuzz's fuzz run as a process
+(`io.testforge.api.fuzz.ApiFuzzAuditCli`), so the generated method policy, the command, the NDJSON
+ingestion and the redaction stay the ones module-api-fuzz proves. The CLI is not bundled; install it
+separately (see module-api-fuzz's README: `uv tool install schemathesis==4.24.3 --exclude-newer
+2026-07-26T00:00:00Z`) and pass its absolute path. The executor imports the report under engine
+`SCHEMATHESIS`.
+
+```java
+@Bean
+SecurityAuditAdapter schemathesis() {
+    return new SchemathesisAuditAdapter(
+            Path.of(System.getProperty("java.home"), "bin", "java"),
+            applicationClasspath,                     // absolute entries, module-api-fuzz among them
+            Path.of("/home/ci/.local/bin/st"),        // the executor clears PATH
+            "4.24.3",                                 // = the profile's SCHEMATHESIS version and `st --version`
+            Map.of("GET /items/{id}", "item-read",    // every read-only operation of the document
+                   "GET /health", "health"),
+            25,                                       // examples per operation (at most 1000)
+            424242,                                   // fixed seed: a finding can be reproduced
+            300);                                     // seconds (at most 3600)
+}
+```
+
+- **Read-only only.** GET, HEAD and OPTIONS; module-api-fuzz's generated `schemathesis.toml` also
+  suppresses the unexpected methods Schemathesis would otherwise send in its coverage phase.
+  Credentials are refused. Requests go straight to the service, so its host must be in the profile's
+  allowlist; the volume is bounded by operations × examples and the time budget.
+- **Defects, not exploits.** One coverage row `schemathesis-api-fuzz` per operation alias. Each failing
+  check on an operation is a `low` finding `schemathesis-<check>` (for example
+  `schemathesis-not-a-server-error`). Failure messages, generated requests and responses are never
+  reported; reproduce from the seed.
+- **Not clean unless measured.** An operation Schemathesis finished no scenario for stays not_measured.
+  A different release, a failed, timed-out or errored run, or a finding on an operation without an alias
+  leaves every operation not_measured. Give an alias to every read-only operation of the document.
+
+Acceptance against the real CLI: `./gradlew :example-tests:schemathesisAuditTest
+[-PschemathesisExecutable=/abs/st]` (`SecurityAuditSchemathesisIT`, tag `schemathesis`). On loopback, a
+service whose `/api/report` returns 500 gets `low` findings on that operation only, the fixed service is
+MEASURED with none, and a port with nothing listening stays INCOMPLETE. Offline: `ApiFuzzAuditCliTest` in
+module-api-fuzz (the bridge) and `SchemathesisAuditAdapterTest` (preparation).

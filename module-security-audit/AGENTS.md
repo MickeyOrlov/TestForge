@@ -44,6 +44,48 @@ changes and verify it against actual serialized reports. Tests: ResultsTest,
 ResultsExampleTest and published standalone consumer. Scanner execution is still
 stage 3+, not a consequence of report aggregation.
 
+Stage 4: ZapAuditAdapter reuses module-security's reviewed scan through the process
+bridge io.testforge.security.SecurityZapCli (stdin job, stdout security v1), never a
+compile dependency or a second ZAP integration. Operation aliases are explicit trusted
+configuration; the fixed rows outside-scope and scan-run are the only implicit ones.
+Credentialed assets are refused until a reviewed credential path exists. Acceptance is
+SecurityAuditZapIT on the real pinned image (securityScanTest); ZapAuditAdapterTest is
+preparation only.
+
+Stage 5: TrivyAuditAdapter starts TrivyAuditBridge (this module; stdin job, stdout
+security v1) which runs the project's pinned Trivy (the :licenseScan digest) with no
+network, read-only root and database, never pulling an image. Stale database, end of
+life distribution, absent image, failed scan or foreign version stay not_measured.
+Findings use the single target artifact; paths and secret text never reach the report.
+Acceptance is SecurityAuditTrivyIT (trivyTest, tag trivy); TrivyAuditBridgeTest runs
+recorded output through the real importer.
+
+Stage 6a: TestsslAuditAdapter starts module-security's SecurityTestsslCli (its pinned
+testssl.sh image and fixed policy) for NETWORK https URLs reduced to https://host:port.
+Single target alias endpoint; check names lower-cased by the CLI. Unexplained failures
+stay not_measured; WARN checks of a finished run are not_measured but findings stay.
+Acceptance is SecurityAuditTestsslIT (securityTlsTest, tag testssl, one JVM per class).
+
+Stage 6b: NmapAuditAdapter starts NmapAuditBridge (this module) for NETWORK HOST assets
+with explicit ports and a literal IP (DNS names refused). Native pinned Nmap, unprivileged
+connect scan only: no discovery, DNS, -sV, -O or NSE. Single target alias host; one coverage
+row per port; open ports are info if declared exposed by the adapter, else medium. Version
+mismatch, failed run or XML not matching the requested scan leaves every port not_measured.
+Acceptance is SecurityAuditNmapIT (nmapTest, tag nmap); NmapAuditBridgeTest runs recorded XML.
+
+Stage 7a: NucleiAuditAdapter starts module-security's SecurityNucleiCli for SERVICES URL
+assets (origin + optional literal base path); pages and their aliases are adapter config.
+Only the pinned image and its single hash-checked header template run, through the scoped
+GET gateway; no broad template set. Coverage per page, info findings aliased
+<page>-<matcher> (page alias <= 29 chars; MATCHERS mirrors module-security's list).
+Acceptance is SecurityAuditNucleiIT (securityNucleiTest, tag nuclei).
+
+Stage 7b: SchemathesisAuditAdapter starts module-api-fuzz's ApiFuzzAuditCli for APPLICATION
+URL assets with a local OpenAPI; read-only operation aliases, examples, seed and the CLI path
+are adapter config. Exact release required; coverage per operation from finished scenarios;
+low findings schemathesis-<check>, no messages. Acceptance is SecurityAuditSchemathesisIT
+(schemathesisAuditTest, tag schemathesis).
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.

@@ -176,9 +176,13 @@ Each testssl.sh check id becomes `testssl-<id>`: measured coverage, plus a findi
 testssl.sh's own severity when it rates the check LOW, MEDIUM, HIGH or CRITICAL.
 Evidence is `testssl.sh rated <id> <severity>` with its CVE/CWE identifiers;
 testssl.sh's finding text — certificate names and dates, offered ciphers — never enters
-the report. A non-zero exit, a FATAL or `scanProblem` entry, an unknown entry shape, a
-timeout or a failed cleanup adds no finding and leaves `tls-testssl` not_measured, so
-`assertAcceptable()` cannot pass on a scan that did not finish. A finding is resolved
+the report. A FATAL or `scanProblem` entry, an unknown entry shape, a timeout, a failed
+cleanup or a non-zero exit testssl.sh does not explain adds no finding and leaves
+`tls-testssl` not_measured, so `assertAcceptable()` cannot pass on a scan that did not
+finish. When testssl.sh finishes (its closing `scanTime` entry is there) but exits non-zero
+because it could not perform some checks (rated WARN), the findings stay and those checks
+and `tls-testssl` are not_measured: the gate still stays closed. module-security-audit
+runs the same assessment as a process through `SecurityTestsslCli`. A finding is resolved
 only when a later complete scan measured the same id again. Projects can replace the
 `TestsslEngine` bean. Real container acceptance: `./gradlew :example-tests:securityTlsTest`
 (pull the pinned image first).
@@ -308,6 +312,17 @@ security in the quality gate rejects incomplete evidence. Current artifact
 secret leaks always stay `new`, make `healthy` false, and cannot be promoted into
 a security baseline, regardless of accepted findings or severity thresholds.
 
+
+### The same scan as a command
+
+`io.testforge.security.SecurityZapCli` runs this scan for module-security-audit's ZAP
+engine: one job as JSON on stdin (`target`, `allowedHost`, `openApi` as an absolute local
+OpenAPI 3.0 path, `docker` as the absolute Docker CLI, `maxRequests`,
+`maxRequestsPerSecond`, `timeBudgetSeconds`), the security v1 report on stdout and nothing
+else — library logging is moved to stderr. Exit 0 with a report (an incomplete scan is a
+report with not_measured coverage), 2 on an invalid job, 3 when no report could be made.
+It has no options of its own; use it through `ZapAuditAdapter`, not by hand.
+
 ## Nuclei header policy
 
 Use a dedicated test profile to run the pinned [Nuclei](https://github.com/projectdiscovery/nuclei)
@@ -356,7 +371,8 @@ gate. Include `info` in `forge.security.fail-on` to enforce new header findings 
 The template and its MIT license are vendored unchanged from
 [ProjectDiscovery nuclei-templates v10.5.1](https://github.com/projectdiscovery/nuclei-templates/blob/79fb682760ab3d5b0e22afbb44709353cbebf023/http/misconfiguration/http-missing-security-headers.yaml).
 Provision the pinned image explicitly. The default build uses neither Docker nor Nuclei traffic
-for this block.
+for this block. module-security-audit runs the same scan as a process through `SecurityNucleiCli`;
+`DockerNucleiEngine` accepts an absolute Docker CLI path for callers without a PATH.
 
 ```bash
 docker pull projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb

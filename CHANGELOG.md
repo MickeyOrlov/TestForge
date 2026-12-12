@@ -6,10 +6,61 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+### Changed
+- module-api-fuzz: installation now pins dependencies with `--exclude-newer 2026-07-26`;
+  a plain `uv tool install schemathesis==4.24.3` resolves `jsonschema-rs` 0.65.0, which
+  breaks every fuzzing scenario.
+- module-security testssl.sh: a run that finished but could not perform some checks
+  (non-zero exit, WARN entries, closing `scanTime` present) now keeps its findings; those
+  checks and `tls-testssl` stay not_measured, so the gate stays closed. Previously the
+  whole report was dropped. `DockerTestsslEngine` accepts an absolute Docker CLI path.
+
 ### Security
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 7b: `SchemathesisAuditAdapter` fuzzes read-only operations of
+  application URLs with a local OpenAPI through module-api-fuzz's new `ApiFuzzAuditCli`
+  bridge (Schemathesis 4.24.3, GET/HEAD/OPTIONS only, fixed seed, credentials refused).
+  Coverage per operation from finished scenarios; each failing check is a low finding
+  without messages; a release mismatch or failed run leaves every operation not_measured.
+  Accepted on owned loopback services (`SecurityAuditSchemathesisIT`,
+  `:example-tests:schemathesisAuditTest`).
+- module-security-audit stage 7a: `NucleiAuditAdapter` checks explicit GET pages of
+  service URLs with module-security's pinned Nuclei 3.11.1 header policy through the new
+  `SecurityNucleiCli` bridge: one hash-checked template, the scoped read-only gateway, no
+  broad template set, credentials refused. Missing headers are info findings per page;
+  a page that did not answer or a failed run stays not_measured. `DockerNucleiEngine`
+  accepts an absolute Docker CLI path. Accepted on owned loopback services
+  (`SecurityAuditNucleiIT`, `:example-tests:securityNucleiTest`).
+- module-security-audit stage 6b: `NmapAuditAdapter` checks explicit TCP ports on literal
+  IP addresses with the native pinned Nmap 7.993 through `NmapAuditBridge`: unprivileged
+  connect scan, no discovery, DNS, service detection or scripts; DNS names are refused.
+  Open ports are info findings when the adapter declares them exposed and medium
+  (unhealthy) otherwise; a release mismatch, failed run or XML that does not match the
+  requested scan leaves every port not_measured. Accepted on owned loopback ports
+  (`SecurityAuditNmapIT`, `:example-tests:nmapTest`).
+- module-security-audit stage 6a: `TestsslAuditAdapter` checks network HTTPS endpoints
+  with module-security's pinned testssl.sh 3.2.5 through the new `SecurityTestsslCli`
+  bridge (private job on stdin, security v1 report on stdout). Only `https://host:port`
+  is scanned; findings keep identifiers, never observed values. Accepted on owned
+  loopback servers: legacy TLS 1.0/1.1 without forward secrecy versus TLS 1.2/1.3 with
+  ECDHE, and a closed port that stays INCOMPLETE (`SecurityAuditTestsslIT`,
+  `:example-tests:securityTlsTest`, now one JVM per test class).
+- module-security-audit stage 5: `TrivyAuditAdapter` scans service repositories
+  (vulnerable dependencies, misconfigurations, secrets) and images by digest (packages,
+  secrets) with the project's pinned Trivy 0.76.1 through `TrivyAuditBridge`, offline:
+  no network, read-only database, an image only if the daemon already holds it. Stale
+  database, end-of-life distribution, absent image or failed scan stay INCOMPLETE; no
+  path or secret text reaches the report. Accepted on owned broken/fixed repositories and
+  current/end-of-life/absent images (`SecurityAuditTrivyIT`, `:example-tests:trivyTest`).
+- module-security-audit stage 4: `ZapAuditAdapter`, the first real engine. It starts
+  module-security's reviewed active scan as a process (`SecurityZapCli`: private job on
+  stdin, security v1 report on stdout) and imports it under engine ZAP; the audit module
+  still depends on core only. Accepted on the real digest-pinned ZAP 2.17.0 against owned
+  broken/fixed/locked APIs (`SecurityAuditZapIT`). Unanswered operations and locked APIs
+  stay INCOMPLETE; assets with credentials are refused in this version.
+  `DockerZapEngine` takes an explicit Docker CLI path.
 - Explicit audit adapter/process foundation and file-output plan/run CLI: private
   cwd/environment, stdin credentials, bounded output/preparation, shared timeout,
   cancellation, observed-child cleanup and execution receipts. No scanner adapters

@@ -28,7 +28,10 @@ Update README/examples/CHANGELOG with behavior changes. Keep the module removabl
 B4: never weaken global JDK TLS settings or treat a locally-disabled algorithm
 as server rejection. testssl.sh: pinned digest, no pull, fixed policy, `--nodns min`,
 no `--phone-out`; keep only id/severity/CVE/CWE, never its finding text; an incomplete
-scan adds no finding and stays not_measured. Tests: SecurityTestsslTest (replays a real
+scan adds no finding and stays not_measured (a finished run with WARN checks keeps its
+findings, those checks and tls-testssl not_measured). SecurityTestsslCli is the
+security-audit bridge (stdout = report only, CodingRulesTest exemption); SecurityNucleiCli is the same
+for the Nuclei header scan (DockerNucleiEngine takes an absolute Docker CLI path). Tests: SecurityTestsslTest (replays a real
 3.2.5 report); run :example-tests:securityTlsTest for engine/container changes. B5: no following symlinks, unbounded reads or secret values
 in diagnostics; leaks block upload even when ordinary findings are accepted.
 
@@ -96,3 +99,7 @@ old Step constructors and absent-feature snapshot shapes. Policy preflight must
 check header declaration and binding availability. Tests: BusinessIdempotencyTest,
 BusinessIdempotencyExampleTest and published consumer. Sequential results never
 claim concurrent-race, key-expiry or durable-delivery coverage.
+
+`SecurityZapCli` is the process bridge module-security-audit's ZAP engine starts: stdin job,
+stdout security v1 report only, exempt from the standard-stream rule by name. It reuses
+SecurityActiveRunner unchanged; never give it options of its own or a second scan path.

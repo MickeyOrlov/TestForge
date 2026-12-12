@@ -61,6 +61,11 @@ class ApiFuzzRunnerTest {
             return this;
         }
 
+        public FakeProcessRunner withVersionResult(ProcessResult result) {
+            this.versionResult = result;
+            return this;
+        }
+
         public FakeProcessRunner withVersionException(Exception e) {
             this.versionException = e;
             return this;

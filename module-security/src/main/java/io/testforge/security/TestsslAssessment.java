@@ -19,7 +19,9 @@ import java.util.stream.Stream;
  * Only the id, severity, CVE and CWE identifiers are kept — testssl.sh's {@code finding} text holds
  * observed values (certificate names and dates, offered ciphers) and never enters the report. A
  * run that did not complete — non-zero exit, FATAL / {@code scanProblem}, an unknown shape — adds
- * no finding and leaves {@code tls-testssl} not_measured, which keeps the gate closed.
+ * no finding and leaves {@code tls-testssl} not_measured, which keeps the gate closed. A run that
+ * finished but could not perform some checks (testssl.sh exits non-zero and rates them WARN) keeps
+ * its findings; those checks and {@code tls-testssl} stay not_measured, so the gate stays closed too.
  */
 final class TestsslAssessment {
     static final String CHECK = "tls-testssl";
@@ -42,7 +44,8 @@ final class TestsslAssessment {
 
     void apply(String target, TestsslEngine.Result result) {
         List<JsonNode> entries = complete(result);
-        if (entries == null) {
+        List<JsonNode> partial = entries == null ? partial(result) : null;
+        if (entries == null && partial == null) {
             collector.covered(
                     CHECK,
                     target,
@@ -55,29 +58,72 @@ final class TestsslAssessment {
                             + ")");
             return;
         }
-        for (JsonNode entry : entries) {
+        int failed = 0;
+        for (JsonNode entry : entries != null ? entries : partial) {
             String id = entry.get("id").asText();
             if (META.contains(id)) continue;
             String check = "testssl-" + id;
+            if (entry.get("severity").asText().equals("WARN")) {
+                // testssl.sh could not run this one check; its text names a local debug file
+                failed++;
+                collector.covered(
+                        check, target, null, "not_measured", "testssl.sh could not complete this check");
+                continue;
+            }
             collector.covered(check, target, null, "measured", null);
             Severity severity = RATED.get(entry.get("severity").asText());
             if (severity != null)
                 collector.finding(
                         check, severity, target, evidence(id, severity, entry), "API8:2023");
         }
-        collector.covered(
-                CHECK,
-                target,
-                null,
-                "measured",
-                "testssl.sh " + String.join(" ", DockerTestsslEngine.POLICY));
+        if (failed > 0 || partial != null)
+            collector.covered(
+                    CHECK,
+                    target,
+                    null,
+                    "not_measured",
+                    "testssl.sh could not complete "
+                            + failed
+                            + " check(s) (exit "
+                            + result.exitCode()
+                            + "); the others are reported");
+        else
+            collector.covered(
+                    CHECK,
+                    target,
+                    null,
+                    "measured",
+                    "testssl.sh " + String.join(" ", DockerTestsslEngine.POLICY));
     }
 
     /** The entries when the run completed and every entry has the known shape, otherwise null. */
     static List<JsonNode> complete(TestsslEngine.Result result) {
+        if (result == null || result.exitCode() != 0) return null;
+        return entries(result);
+    }
+
+    /**
+     * The entries of a run that finished but reported checks it could not perform: testssl.sh exits
+     * non-zero, its closing {@code scanTime} entry is present, there is no {@code scanProblem}, and at
+     * least one target check is WARN. Anything else that exits non-zero stays unexplained: null.
+     */
+    static List<JsonNode> partial(TestsslEngine.Result result) {
         if (result == null
-                || result.exitCode() != 0
-                || result.report() == null
+                || result.phase() != TestsslEngine.Phase.EXECUTION
+                || result.exitCode() <= 0) return null;
+        List<JsonNode> entries = entries(result);
+        if (entries == null) return null;
+        boolean finished = false, warned = false;
+        for (JsonNode entry : entries) {
+            String id = entry.get("id").asText();
+            finished |= id.equals("scanTime");
+            warned |= !META.contains(id) && entry.get("severity").asText().equals("WARN");
+        }
+        return finished && warned ? entries : null;
+    }
+
+    private static List<JsonNode> entries(TestsslEngine.Result result) {
+        if (result.report() == null
                 || !result.report().isArray()
                 || result.report().isEmpty()
                 || result.report().size() > MAX_ENTRIES) return null;

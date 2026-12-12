@@ -89,7 +89,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "mail", "testssl", "nuclei", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "browser", "live-api", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -194,18 +194,21 @@ tasks.register("securityScanTest", Test) {
         includeEngines "junit-jupiter"
         includeTags "containers"
     }
-    filter { includeTestsMatching "*SecurityZapIT*" }
+    filter {
+        includeTestsMatching "*SecurityZapIT*"
+        includeTestsMatching "*SecurityAuditZapIT*"
+    }
     shouldRunAfter tasks.named("test")
 }
 
 // Nuclei acceptance uses only an owned local HTTP fixture and a pre-pulled image.
 tasks.register("securityNucleiTest", Test) {
-    description = "Runs the pinned Nuclei header policy against an owned local sample"
+    description = "Runs the pinned Nuclei header policy, directly and through the security audit executor, against owned local samples"
     group = "verification"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "nuclei" }
-    filter { includeTestsMatching "*SecurityNucleiIT*" }
+    filter { includeTestsMatching "*SecurityNucleiIT*"; includeTestsMatching "*SecurityAuditNucleiIT*" }
     outputs.upToDateWhen { false }
 }
 
@@ -213,11 +216,14 @@ tasks.register("securityNucleiTest", Test) {
 // tls.testforge.test resolves to loopback for this JVM only, so the owned server's certificate name
 // matches for both the JDK checks and the container.
 tasks.register("securityTlsTest", Test) {
-    description = "Runs the pinned testssl.sh container against an owned local HTTPS server"
+    description = "Runs the pinned testssl.sh container against owned local HTTPS servers"
     group = "verification"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "testssl" }
+    // SecurityAuditTestsslIT re-enables the JDK's legacy TLS protocols for its broken fixture; one
+    // JVM per class keeps that out of the other testssl.sh test.
+    forkEvery = 1
     def hosts = layout.buildDirectory.file("testssl/hosts")
     doFirst {
         def file = hosts.get().asFile
@@ -246,6 +252,45 @@ tasks.register("a11yTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "browser" }
     filter { includeTestsMatching "*A11yAxeIT*" }
+    outputs.upToDateWhen { false }
+}
+
+// Stage 5 of module-security-audit: the pinned Trivy image (pulled beforehand) on owned fixtures.
+// The test fills build/trivy-cache with the vulnerability database once (about 2 GB).
+tasks.register("trivyTest", Test) {
+    description = "Runs the pinned Trivy image through the security audit executor on owned fixtures"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "trivy" }
+    filter { includeTestsMatching "*SecurityAuditTrivyIT*" }
+    outputs.upToDateWhen { false }
+}
+
+// Stage 6b of module-security-audit: the native pinned Nmap on owned loopback ports.
+// -PnmapExecutable=/absolute/path selects it; otherwise the usual install locations are tried.
+tasks.register("nmapTest", Test) {
+    description = "Runs the native pinned Nmap through the security audit executor on owned loopback ports"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "nmap" }
+    filter { includeTestsMatching "*SecurityAuditNmapIT*" }
+    def nmap = providers.gradleProperty("nmapExecutable").orNull
+    if (nmap) systemProperty "testforge.nmap", nmap
+    outputs.upToDateWhen { false }
+}
+
+// Stage 7b of module-security-audit: the Schemathesis CLI (installed separately) on owned loopback services.
+tasks.register("schemathesisAuditTest", Test) {
+    description = "Runs the Schemathesis CLI through the security audit executor against owned loopback services"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "schemathesis" }
+    filter { includeTestsMatching "*SecurityAuditSchemathesisIT*" }
+    def st = providers.gradleProperty("schemathesisExecutable").orNull
+    if (st) systemProperty "testforge.schemathesis", st
     outputs.upToDateWhen { false }
 }
 
