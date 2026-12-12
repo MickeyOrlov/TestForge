@@ -658,11 +658,18 @@ The report `defectdojo-*/defectdojo-findings.json` is uploaded by you (UI or `im
 `reimport-scan` API with scan type "Generic Findings Import"):
 
 - Test Type `TestForge Security Audit`; one finding per ledger entry, open and resolved.
-- `unique_id_from_tool` is the ledger key, so a reimport into the same test matches by identity,
-  not by title. Configure deduplication on unique id for this Test Type.
+- `unique_id_from_tool` is the ledger key. DefectDojo's default reimport matching for this parser
+  hashes title and description, so both carry only identity (asset, engine, check, target, key) and
+  never change between runs; no DefectDojo configuration is needed.
 - Open entries are `active`; resolved ones `is_mitigated` with `mitigated` = resolution time; an
-  open entry with a current acceptance is `risk_accepted`, inactive, with the reason and expiry in
-  its description. Severity is capitalised (`High`); `date` is the first-seen day.
+  open entry with a current acceptance is `risk_accepted`, inactive, with "Risk accepted until
+  <date>: <reason>" as `mitigation`. Severity is capitalised (`High`); `date` is the first-seen day.
+- Verified against DefectDojo 3.6.1 (local Docker Compose): import, then reimport into the same
+  test created no duplicates, closed the resolved finding with its resolution time, marked the
+  accepted one risk accepted, and reactivated a resolved finding reported again.
+- Limits of reimport, as DefectDojo behaves: it updates statuses, not texts, so a `mitigation` added
+  later does not reach an existing finding; and it never lifts risk acceptance. Once a finding is
+  risk accepted in DefectDojo, its expiry is managed there.
 - Only aliases, engine, check, severity, provenance and times are exported — never hosts, URLs,
   evidence or credentials — and only fields the parser knows (it rejects unknown keys).
 - The export runs nothing and fails (exit 3) when the history file does not exist, so an unwritten

@@ -36,7 +36,7 @@ class SecurityAuditDefectDojoTest {
             Set.of(
                     "title", "severity", "description", "date", "unique_id_from_tool",
                     "vuln_id_from_tool", "service", "active", "verified", "risk_accepted",
-                    "is_mitigated", "mitigated", "dynamic_finding", "tags");
+                    "is_mitigated", "mitigated", "mitigation", "dynamic_finding", "tags");
 
     /** high and low open on day one; on day two a measured run no longer reports the low one. */
     private static Ledger ledger() {
@@ -77,7 +77,7 @@ class SecurityAuditDefectDojoTest {
         assertThat(high.path("is_mitigated").asBoolean()).isFalse();
         assertThat(high.has("mitigated")).isFalse();
         assertThat(high.path("description").asText())
-                .contains("Engine version: 2.17.0", "Ledger key: " + HIGH, "First seen: " + T1);
+                .isEqualTo("Asset: orders-api\nEngine: ZAP\nCheck: zap-1\nTarget: item-read\nLedger key: " + HIGH);
 
         JsonNode low = findings.get(LOW);
         assertThat(low.path("severity").asText()).isEqualTo("Low");
@@ -97,15 +97,32 @@ class SecurityAuditDefectDojoTest {
         var findings = byKey(SecurityAuditDefectDojo.export(ledger(), triage, TODAY));
         assertThat(findings.get(HIGH).path("risk_accepted").asBoolean()).isTrue();
         assertThat(findings.get(HIGH).path("active").asBoolean()).isFalse();
-        assertThat(findings.get(HIGH).path("description").asText())
-                .contains("Accepted until: 2027-01-31", "Acceptance reason: compensating WAF rule");
+        assertThat(findings.get(HIGH).path("mitigation").asText())
+                .isEqualTo("Risk accepted until 2027-01-31: compensating WAF rule");
         assertThat(findings.get(LOW).path("risk_accepted").asBoolean()).as("not open").isFalse();
 
         var expired = new Triage(1, List.of(new Acceptance(HIGH, "old", "2026-12-11")));
         JsonNode high = byKey(SecurityAuditDefectDojo.export(ledger(), expired, TODAY)).get(HIGH);
         assertThat(high.path("risk_accepted").asBoolean()).isFalse();
         assertThat(high.path("active").asBoolean()).isTrue();
-        assertThat(high.path("description").asText()).doesNotContain("Accepted");
+        assertThat(high.has("mitigation")).isFalse();
+    }
+
+    @Test
+    void titleAndDescriptionStayTheSameFromRunToRun() {
+        // DefectDojo's default reimport matching hashes them: a change would duplicate the finding
+        var before = byKey(SecurityAuditDefectDojo.export(ledger(), Triage.none(), TODAY)).get(LOW);
+        Ledger reopened =
+                SecurityAuditHistory.update(
+                        ledger(),
+                        report(job("orders-api", Engine.ZAP, "2.18.0", Status.MEASURED,
+                                finding("zap-1", "item-read", "high"), finding("zap-2", "health", "low"))),
+                        T2.plusSeconds(86400));
+        var triage = new Triage(1, List.of(new Acceptance(LOW, "reason", "2027-01-31")));
+        var after = byKey(SecurityAuditDefectDojo.export(reopened, triage, TODAY)).get(LOW);
+        assertThat(after.path("risk_accepted").asBoolean()).isTrue();
+        assertThat(after.path("title")).isEqualTo(before.path("title"));
+        assertThat(after.path("description")).isEqualTo(before.path("description"));
     }
 
     @Test

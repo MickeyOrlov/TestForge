@@ -23,7 +23,9 @@ semantic versioning for its git tags.
   writes the ledger as a DefectDojo Generic Findings Import report
   (`defectdojo-*/defectdojo-findings.json`): ledger key as `unique_id_from_tool`, resolved
   findings as mitigated, current acceptances as risk accepted; aliases only, no hosts or
-  evidence. DefectDojo stays optional; nothing is uploaded.
+  evidence; title and description stay identical across runs so DefectDojo's default reimport
+  updates findings instead of duplicating them (verified on DefectDojo 3.6.1). DefectDojo stays
+  optional; nothing is uploaded.
 - module-security-audit stage 8a: finding history and gate. `SecurityAuditHistory` keeps a
   local ledger keyed by asset, engine, check and target with provenance and first/last
   seen; only a complete (MEASURED) job resolves a finding, and resolved findings reopen.

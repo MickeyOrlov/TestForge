@@ -18,10 +18,13 @@ import java.util.Objects;
  * check, severity, provenance and times — never hosts, URLs, evidence or credentials. Only fields the
  * parser knows are emitted, because it rejects unknown keys.
  *
- * <p>Each entry's ledger key is its {@code unique_id_from_tool}, so a reimport into the same test
- * matches findings by identity instead of by title. Resolved entries are exported as mitigated, so a
- * reimport closes them; an open entry covered by a current acceptance is exported as risk accepted and
- * inactive, with the reason and expiry in its description.
+ * <p>Each entry's ledger key is its {@code unique_id_from_tool}. DefectDojo's default matching for
+ * this parser hashes title and description, so both hold only an entry's identity — asset, engine,
+ * check, target and key — and never change between runs: a reimport into the same test updates a
+ * finding instead of creating a second one, with or without deduplication on the unique id. State is
+ * carried by flags and dates only. Resolved entries are exported as mitigated, so a reimport closes
+ * them; an open entry covered by a current acceptance is exported as risk accepted and inactive, with
+ * the reason and expiry as its {@code mitigation}.
  */
 public final class SecurityAuditDefectDojo {
     /** Test Type the findings are imported under; DefectDojo appends its parser name. */
@@ -48,7 +51,11 @@ public final class SecurityAuditDefectDojo {
             ObjectNode finding = findings.addObject();
             finding.put("title", title(entry));
             finding.put("severity", severity(entry.severity()));
-            finding.put("description", description(entry, accepted ? acceptance : null));
+            finding.put("description", description(entry));
+            if (accepted)
+                finding.put(
+                        "mitigation",
+                        "Risk accepted until " + acceptance.expires() + ": " + acceptance.reason());
             finding.put("date", SecurityAuditHistory.instant(entry.firstSeen()).toString().substring(0, 10));
             finding.put("unique_id_from_tool", entry.key());
             finding.put("vuln_id_from_tool", entry.check());
@@ -77,31 +84,14 @@ public final class SecurityAuditDefectDojo {
         return severity.substring(0, 1).toUpperCase(Locale.ROOT) + severity.substring(1);
     }
 
-    private static String description(
-            SecurityAuditHistory.Entry entry, SecurityAuditGate.Acceptance acceptance) {
+    /** Identity only: anything that changes between runs here would split one finding into two. */
+    private static String description(SecurityAuditHistory.Entry entry) {
         var text = new StringBuilder();
         line(text, "Asset", entry.asset());
         line(text, "Engine", entry.engine().name());
         line(text, "Check", entry.check());
         line(text, "Target", entry.target());
-        line(text, "State", entry.state().name());
-        line(text, "First seen", entry.firstSeen());
-        line(text, "Last seen", entry.lastSeen());
-        if (entry.resolvedAt() != null) line(text, "Resolved", entry.resolvedAt());
-        line(text, "Reopened", Integer.toString(entry.reopened()));
-        if (entry.confidence() != null) line(text, "Confidence", entry.confidence());
-        if (entry.exposure() != null) line(text, "Exposure", entry.exposure());
-        if (entry.provenance() != null) {
-            if (entry.provenance().engineVersion() != null)
-                line(text, "Engine version", entry.provenance().engineVersion());
-            if (entry.provenance().sourceVersion() != null)
-                line(text, "Source version", entry.provenance().sourceVersion());
-        }
         line(text, "Ledger key", entry.key());
-        if (acceptance != null) {
-            line(text, "Accepted until", acceptance.expires());
-            line(text, "Acceptance reason", acceptance.reason());
-        }
         return text.toString().stripTrailing();
     }
 

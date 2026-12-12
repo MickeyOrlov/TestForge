@@ -93,7 +93,9 @@ and stale listed; incomplete jobs fail). CLI run --history [--triage]. No databa
 
 Stage 8b: SecurityAuditDefectDojo writes the ledger as DefectDojo Generic Findings Import JSON
 (CLI export --history [--triage]; runs nothing; missing history = exit 3). unique_id_from_tool =
-ledger key; resolved = is_mitigated; current acceptance = risk_accepted. Emit only parser-known
+ledger key; resolved = is_mitigated; current acceptance = risk_accepted + mitigation text. Title and
+description hold identity only (DefectDojo's default reimport hashes them; anything volatile there
+duplicates findings — verified on 3.6.1). Reimport never lifts risk acceptance. Emit only parser-known
 keys (unknown keys fail the import), booleans as JSON booleans, aliases only, no hosts/evidence.
 TestForge never uploads; the ledger stays the source of truth.
 
