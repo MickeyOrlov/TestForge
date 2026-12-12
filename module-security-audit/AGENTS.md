@@ -89,8 +89,13 @@ low findings schemathesis-<check>, no messages. Acceptance is SecurityAuditSchem
 Stage 8a: SecurityAuditHistory (ledger file; key = sha256 of asset/engine/check/target,
 first 32 hex; only a MEASURED job resolves; confidence/exposure never derived from severity)
 and SecurityAuditGate (fail-on severities; acceptances need reason + expiry <= 1 year; expired
-and stale listed; incomplete jobs fail). CLI run --history [--triage]. No database or UI;
-DefectDojo export is 8b.
+and stale listed; incomplete jobs fail). CLI run --history [--triage]. No database or UI.
+
+Stage 8b: SecurityAuditDefectDojo writes the ledger as DefectDojo Generic Findings Import JSON
+(CLI export --history [--triage]; runs nothing; missing history = exit 3). unique_id_from_tool =
+ledger key; resolved = is_mitigated; current acceptance = risk_accepted. Emit only parser-known
+keys (unknown keys fail the import), booleans as JSON booleans, aliases only, no hosts/evidence.
+TestForge never uploads; the ledger stays the source of truth.
 
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.

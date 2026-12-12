@@ -246,6 +246,47 @@ class SecurityAuditCliTest {
         assertThat(calls).hasValue(0);
     }
 
+    @Test
+    void exportWritesTheHistoryAsADefectDojoImportWithoutRunningAnything() throws Exception {
+        Path history = dir.resolve("state/history.json");
+        assertThat(cli("VULN", new AtomicInteger()).execute("run", "--enable-run", "--profile", profile.toString(),
+                        "--output", dir.resolve("r1").toString(), "--history", history.toString()))
+                .isEqualTo(2);
+
+        var calls = new AtomicInteger();
+        assertThat(cli("OK", calls).execute("export", "--profile", profile.toString(),
+                        "--output", dir.resolve("e1").toString(), "--history", history.toString()))
+                .isZero();
+        assertThat(calls).as("export runs no engine").hasValue(0);
+        Path file;
+        try (var files = Files.walk(dir.resolve("e1"))) {
+            file = files.filter(f -> f.getFileName().toString().equals("defectdojo-findings.json"))
+                    .findFirst()
+                    .orElseThrow();
+        }
+        var report = new ObjectMapper().readTree(Files.readAllBytes(file));
+        assertThat(report.path("findings")).hasSize(1);
+        assertThat(report.path("findings").get(0).path("unique_id_from_tool").asText())
+                .isEqualTo(SecurityAuditHistory.key(
+                        "api", SecurityAuditProfile.Engine.TESTFORGE, "fixture-rule", "fixture"));
+        assertThat(report.path("findings").get(0).path("severity").asText()).isEqualTo("High");
+        assertThat(Files.readString(file)).doesNotContain("127.0.0.1", profile.toString());
+
+        assertThat(cli("OK", calls).execute("export", "--profile", profile.toString(),
+                        "--output", dir.resolve("e2").toString(), "--history", dir.resolve("missing.json").toString()))
+                .as("a history that was never written is not a clean export")
+                .isEqualTo(3);
+        assertThat(cli("OK", calls).execute("export", "--profile", profile.toString(),
+                        "--output", dir.resolve("e3").toString()))
+                .as("export needs a history")
+                .isEqualTo(3);
+        assertThat(cli("OK", calls).execute("export", "--enable-run", "--profile", profile.toString(),
+                        "--output", dir.resolve("e4").toString(), "--history", history.toString()))
+                .as("export never runs")
+                .isEqualTo(3);
+        assertThat(calls).hasValue(0);
+    }
+
     private static com.fasterxml.jackson.databind.JsonNode gateVerdict(Path output) throws Exception {
         try (var files = Files.walk(output)) {
             Path file =

@@ -19,6 +19,11 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 8b: `SecurityAuditCli export --history ... [--triage ...]`
+  writes the ledger as a DefectDojo Generic Findings Import report
+  (`defectdojo-*/defectdojo-findings.json`): ledger key as `unique_id_from_tool`, resolved
+  findings as mitigated, current acceptances as risk accepted; aliases only, no hosts or
+  evidence. DefectDojo stays optional; nothing is uploaded.
 - module-security-audit stage 8a: finding history and gate. `SecurityAuditHistory` keeps a
   local ledger keyed by asset, engine, check and target with provenance and first/last
   seen; only a complete (MEASURED) job resolves a finding, and resolved findings reopen.

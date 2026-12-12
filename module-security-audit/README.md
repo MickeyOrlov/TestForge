@@ -641,3 +641,33 @@ run --enable-run --profile audit/profile.json --output build/security-audit \
 
 Tests: `SecurityAuditHistoryTest`, `SecurityAuditGateTest`, `SecurityAuditCliTest`
 (`historyAndTriageTurnARunIntoAGateVerdict`).
+
+## Stage 8b: DefectDojo export
+
+TestForge does not build its own finding store or UI. For long-lived management across teams,
+import the ledger into a self-hosted DefectDojo through its community **Generic Findings Import**
+parser; no paid connector and no network call from TestForge.
+
+```bash
+# SecurityAuditCli (or the securityAudit task with -PauditCommand=export -PauditHistory=...)
+export --profile audit/profile.json --output build/security-audit \
+    --history audit/history.json --triage audit/triage.json
+```
+
+The report `defectdojo-*/defectdojo-findings.json` is uploaded by you (UI or `import-scan` /
+`reimport-scan` API with scan type "Generic Findings Import"):
+
+- Test Type `TestForge Security Audit`; one finding per ledger entry, open and resolved.
+- `unique_id_from_tool` is the ledger key, so a reimport into the same test matches by identity,
+  not by title. Configure deduplication on unique id for this Test Type.
+- Open entries are `active`; resolved ones `is_mitigated` with `mitigated` = resolution time; an
+  open entry with a current acceptance is `risk_accepted`, inactive, with the reason and expiry in
+  its description. Severity is capitalised (`High`); `date` is the first-seen day.
+- Only aliases, engine, check, severity, provenance and times are exported — never hosts, URLs,
+  evidence or credentials — and only fields the parser knows (it rejects unknown keys).
+- The export runs nothing and fails (exit 3) when the history file does not exist, so an unwritten
+  history never looks like a clean system. The ledger and gate stay the source of truth;
+  acceptances made in DefectDojo do not flow back.
+
+Tests: `SecurityAuditDefectDojoTest`, `SecurityAuditCliTest`
+(`exportWritesTheHistoryAsADefectDojoImportWithoutRunningAnything`).

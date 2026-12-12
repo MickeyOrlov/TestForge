@@ -10,7 +10,7 @@ dependencies {
 
 tasks.register("securityAudit", JavaExec) {
     group = "verification"
-    description = "Explicit file-output audit plan/run command; no scanner adapters bundled yet"
+    description = "Explicit file-output audit plan/run/export command; no scanner adapters bundled yet"
     dependsOn tasks.named("classes")
     classpath = sourceSets.main.runtimeClasspath
     mainClass = "io.testforge.security.audit.SecurityAuditCli"
