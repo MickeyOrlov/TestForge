@@ -21,5 +21,9 @@ tasks.register("securityAudit", JavaExec) {
         args = [providers.gradleProperty("auditCommand").getOrElse("plan"),
                 "--profile", project.file(profile).absolutePath, "--output", project.file(output).absolutePath]
         if (providers.gradleProperty("auditRun").getOrElse("false") == "true") args += "--enable-run"
+        def history = providers.gradleProperty("auditHistory").orNull
+        def triage = providers.gradleProperty("auditTriage").orNull
+        if (history) args += ["--history", project.file(history).absolutePath]
+        if (triage) args += ["--triage", project.file(triage).absolutePath]
     }
 }

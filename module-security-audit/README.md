@@ -609,3 +609,35 @@ Acceptance against the real CLI: `./gradlew :example-tests:schemathesisAuditTest
 service whose `/api/report` returns 500 gets `low` findings on that operation only, the fixed service is
 MEASURED with none, and a port with nothing listening stays INCOMPLETE. Offline: `ApiFuzzAuditCliTest` in
 module-api-fuzz (the bridge) and `SchemathesisAuditAdapterTest` (preparation).
+
+## Stage 8a: finding history, triage and gate
+
+A local ledger file carries findings from run to run; a triage file accepts risks; the gate decides.
+No database, server or UI.
+
+```bash
+# SecurityAuditCli (or the securityAudit task with -PauditHistory=... -PauditTriage=...)
+run --enable-run --profile audit/profile.json --output build/security-audit \
+    --history audit/history.json --triage audit/triage.json
+```
+
+```json
+{"formatVersion":1,"accepted":[
+  {"key":"<32 hex from the ledger>","reason":"compensating WAF rule, SEC-12","expires":"2027-03-01"}]}
+```
+
+- **Identity.** A finding's `key` is a hash of asset alias, engine, check and target alias only; the
+  same issue from two engines stays two findings, each with its engine release, first/last seen and
+  reopen count. Severity is the engine's; `confidence` and `exposure` are separate and stay `null`
+  until a source supplies them.
+- **Resolution.** An open finding absent from a run is RESOLVED only if that run's job for the same
+  asset and engine was MEASURED. Incomplete, blocked, disabled or missing jobs change nothing; a
+  resolved finding reported again reopens.
+- **Gate.** Open findings of severity critical, high or medium block unless a current acceptance
+  covers them. Acceptances need a reason (at most 500 characters) and an expiry at most a year ahead;
+  expired ones cover nothing and are listed, and acceptances of findings that are no longer open are
+  listed as stale. Any incomplete or blocked job fails the gate. The verdict is written as
+  `gate-*/security-audit-gate.json`; exit codes: 0 passed, 2 open findings block, 3 not measured.
+
+Tests: `SecurityAuditHistoryTest`, `SecurityAuditGateTest`, `SecurityAuditCliTest`
+(`historyAndTriageTurnARunIntoAGateVerdict`).

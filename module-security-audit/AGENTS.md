@@ -86,6 +86,12 @@ are adapter config. Exact release required; coverage per operation from finished
 low findings schemathesis-<check>, no messages. Acceptance is SecurityAuditSchemathesisIT
 (schemathesisAuditTest, tag schemathesis).
 
+Stage 8a: SecurityAuditHistory (ledger file; key = sha256 of asset/engine/check/target,
+first 32 hex; only a MEASURED job resolves; confidence/exposure never derived from severity)
+and SecurityAuditGate (fail-on severities; acceptances need reason + expiry <= 1 year; expired
+and stale listed; incomplete jobs fail). CLI run --history [--triage]. No database or UI;
+DefectDojo export is 8b.
+
 Stage 3: SecurityAuditExecutor/Adapter/Command and SecurityAuditCli. Additional
 execution opt-in; no bundled engines or adapter discovery from profile/CLI.
 Trusted adapter preparation is bounded/interruptible and may not launch anything.
