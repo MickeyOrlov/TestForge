@@ -1,7 +1,7 @@
 # Internal security audit aggregator
 
 Status: local development, not a released capability. Work proceeds one numbered
-stage at a time. Stages 1-7 are the current implementation boundary; later stages
+stage at a time. Stages 1-8 are the current implementation boundary; later stages
 are a roadmap, not features already available.
 
 ## Objective
@@ -64,8 +64,9 @@ format is defined. Do not count a planned job as measured security coverage.
 
 For internal use, start with a library plus a thin command-line entry point.
 Do not build a web UI, account management or ticketing system in the MVP.
-Evaluate self-hosted DefectDojo for long-lived finding management. Its community
-report imports are a possible destination; paid connectors are not assumed.
+Self-hosted DefectDojo is the optional long-lived finding store (evaluated in stage 8b):
+TestForge writes its community Generic Findings Import format and never uploads; paid
+connectors are not assumed. The local ledger and gate remain the source of truth.
 
 ## Architecture and contracts
 
@@ -134,7 +135,7 @@ scope must remain visible rather than silently disappear.
 | 5 | Trivy service adapter | Local image/repository scan, explicit scanners and database revision; known vulnerable/fixed fixtures; no implicit registry fetch outside scope; vulnerability/misconfiguration/secret evidence normalized without leaking secret values | IMPLEMENTED LOCALLY: `TrivyAuditAdapter` + `TrivyAuditBridge` on the project's Trivy 0.76.1 pin, offline, never pulling; `SecurityAuditTrivyIT` (broken/fixed repositories, current/end-of-life/absent images). Database age enforced, revision not yet recorded (stage 8 provenance); no registry credentials |
 | 6 | Nmap and testssl.sh network adapters | Explicit hosts/ports, runner vantage, hardened XML/JSON parsing, TLS endpoint checks; open ports remain inventory unless a declared exposure policy is violated; no guessed CVEs from banners alone | 6a IMPLEMENTED LOCALLY: `TestsslAuditAdapter` runs module-security's pinned testssl.sh 3.2.5 through `SecurityTestsslCli`; `SecurityAuditTestsslIT` (legacy/fixed TLS, closed port). 6b IMPLEMENTED LOCALLY: `NmapAuditAdapter`/`NmapAuditBridge` run native Nmap 7.993 as an unprivileged connect scan of literal IPs; open ports are info when declared exposed, medium otherwise; `SecurityAuditNmapIT` (declared/undeclared/closed loopback ports, refused DNS name) |
 | 7 | Nuclei and Schemathesis optional depth | Reviewed pinned templates, no default broad scan; existing fuzz integration reused; callbacks/mutations/extra requests are accounted for; false-positive controls and broken/fixed fixtures per check family | 7a IMPLEMENTED LOCALLY: `NucleiAuditAdapter` runs module-security's pinned Nuclei 3.11.1 header policy (one hash-checked template, scoped GET gateway, explicit pages) through `SecurityNucleiCli`; `SecurityAuditNucleiIT` (bare/hardened services, closed port). 7b IMPLEMENTED LOCALLY: `SchemathesisAuditAdapter` runs module-api-fuzz's fuzz run through `ApiFuzzAuditCli` (Schemathesis 4.24.3, read-only methods, fixed seed, per-operation coverage, low findings); `SecurityAuditSchemathesisIT` (broken/fixed services, closed port) |
-| 8 | History, triage and gate | Stable finding identity with provenance; accepted findings require reason/expiry; incomplete scans never resolve findings; severity/confidence/exposure remain separate; export to DefectDojo evaluated before building storage/UI | PLANNED |
+| 8 | History, triage and gate | Stable finding identity with provenance; accepted findings require reason/expiry; incomplete scans never resolve findings; severity/confidence/exposure remain separate; export to DefectDojo evaluated before building storage/UI | 8a IMPLEMENTED LOCALLY: `SecurityAuditHistory` ledger file (key = hash of asset/engine/check/target, provenance, first/last seen, reopen count; only a MEASURED job resolves), `SecurityAuditGate` (fail-on severities, acceptances need reason + expiry within a year, expired/stale listed, incomplete jobs fail); CLI `run --history [--triage]`. 8b IMPLEMENTED LOCALLY: DefectDojo evaluated as the optional long-lived store; `SecurityAuditDefectDojo` + CLI `export --history [--triage]` write a Generic Findings Import report (ledger key as `unique_id_from_tool`, resolved as mitigated, current acceptances as risk accepted, aliases only); no upload, own storage or UI |
 | 9 | Internal pilot and operational handoff | Run on at least two independently configured internal systems using published artifacts; measure setup time, coverage, detections, false positives, duration and maintenance effort; document unsupported cases and decide MVP boundary | PLANNED |
 
 Each stage updates this table, README, tests and CHANGELOG. No claim about later

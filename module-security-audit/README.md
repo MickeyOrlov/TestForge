@@ -609,3 +609,72 @@ Acceptance against the real CLI: `./gradlew :example-tests:schemathesisAuditTest
 service whose `/api/report` returns 500 gets `low` findings on that operation only, the fixed service is
 MEASURED with none, and a port with nothing listening stays INCOMPLETE. Offline: `ApiFuzzAuditCliTest` in
 module-api-fuzz (the bridge) and `SchemathesisAuditAdapterTest` (preparation).
+
+## Stage 8a: finding history, triage and gate
+
+A local ledger file carries findings from run to run; a triage file accepts risks; the gate decides.
+No database, server or UI.
+
+```bash
+# SecurityAuditCli (or the securityAudit task with -PauditHistory=... -PauditTriage=...)
+run --enable-run --profile audit/profile.json --output build/security-audit \
+    --history audit/history.json --triage audit/triage.json
+```
+
+```json
+{"formatVersion":1,"accepted":[
+  {"key":"<32 hex from the ledger>","reason":"compensating WAF rule, SEC-12","expires":"2027-03-01"}]}
+```
+
+- **Identity.** A finding's `key` is a hash of asset alias, engine, check and target alias only; the
+  same issue from two engines stays two findings, each with its engine release, first/last seen and
+  reopen count. Severity is the engine's; `confidence` and `exposure` are separate and stay `null`
+  until a source supplies them.
+- **Resolution.** An open finding absent from a run is RESOLVED only if that run's job for the same
+  asset and engine was MEASURED. Incomplete, blocked, disabled or missing jobs change nothing; a
+  resolved finding reported again reopens.
+- **Gate.** Open findings of severity critical, high or medium block unless a current acceptance
+  covers them. Acceptances need a reason (at most 500 characters) and an expiry at most a year ahead;
+  expired ones cover nothing and are listed, and acceptances of findings that are no longer open are
+  listed as stale. Any incomplete or blocked job fails the gate. The verdict is written as
+  `gate-*/security-audit-gate.json`; exit codes: 0 passed, 2 open findings block, 3 not measured.
+
+Tests: `SecurityAuditHistoryTest`, `SecurityAuditGateTest`, `SecurityAuditCliTest`
+(`historyAndTriageTurnARunIntoAGateVerdict`).
+
+## Stage 8b: DefectDojo export
+
+TestForge does not build its own finding store or UI. For long-lived management across teams,
+import the ledger into a self-hosted DefectDojo through its community **Generic Findings Import**
+parser; no paid connector and no network call from TestForge.
+
+```bash
+# SecurityAuditCli (or the securityAudit task with -PauditCommand=export -PauditHistory=...)
+export --profile audit/profile.json --output build/security-audit \
+    --history audit/history.json --triage audit/triage.json
+```
+
+The report `defectdojo-*/defectdojo-findings.json` is uploaded by you (UI or `import-scan` /
+`reimport-scan` API with scan type "Generic Findings Import"):
+
+- Test Type `TestForge Security Audit`; one finding per ledger entry, open and resolved.
+- `unique_id_from_tool` is the ledger key. DefectDojo's default reimport matching for this parser
+  hashes title and description, so both carry only identity (asset, engine, check, target, key) and
+  never change between runs; no DefectDojo configuration is needed.
+- Open entries are `active`; resolved ones `is_mitigated` with `mitigated` = resolution time; an
+  open entry with a current acceptance is `risk_accepted`, inactive, with "Risk accepted until
+  <date>: <reason>" as `mitigation`. Severity is capitalised (`High`); `date` is the first-seen day.
+- Verified against DefectDojo 3.6.1 (local Docker Compose): import, then reimport into the same
+  test created no duplicates, closed the resolved finding with its resolution time, marked the
+  accepted one risk accepted, and reactivated a resolved finding reported again.
+- Limits of reimport, as DefectDojo behaves: it updates statuses, not texts, so a `mitigation` added
+  later does not reach an existing finding; and it never lifts risk acceptance. Once a finding is
+  risk accepted in DefectDojo, its expiry is managed there.
+- Only aliases, engine, check, severity, provenance and times are exported — never hosts, URLs,
+  evidence or credentials — and only fields the parser knows (it rejects unknown keys).
+- The export runs nothing and fails (exit 3) when the history file does not exist, so an unwritten
+  history never looks like a clean system. The ledger and gate stay the source of truth;
+  acceptances made in DefectDojo do not flow back.
+
+Tests: `SecurityAuditDefectDojoTest`, `SecurityAuditCliTest`
+(`exportWritesTheHistoryAsADefectDojoImportWithoutRunningAnything`).

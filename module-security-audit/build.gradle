@@ -10,7 +10,7 @@ dependencies {
 
 tasks.register("securityAudit", JavaExec) {
     group = "verification"
-    description = "Explicit file-output audit plan/run command; no scanner adapters bundled yet"
+    description = "Explicit file-output audit plan/run/export command; no scanner adapters bundled yet"
     dependsOn tasks.named("classes")
     classpath = sourceSets.main.runtimeClasspath
     mainClass = "io.testforge.security.audit.SecurityAuditCli"
@@ -21,5 +21,9 @@ tasks.register("securityAudit", JavaExec) {
         args = [providers.gradleProperty("auditCommand").getOrElse("plan"),
                 "--profile", project.file(profile).absolutePath, "--output", project.file(output).absolutePath]
         if (providers.gradleProperty("auditRun").getOrElse("false") == "true") args += "--enable-run"
+        def history = providers.gradleProperty("auditHistory").orNull
+        def triage = providers.gradleProperty("auditTriage").orNull
+        if (history) args += ["--history", project.file(history).absolutePath]
+        if (triage) args += ["--triage", project.file(triage).absolutePath]
     }
 }
