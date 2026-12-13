@@ -79,35 +79,47 @@ expected k6 version; version changes still need the native compatibility checks.
 One p95 over a whole run says nothing about where a system stops scaling. A **capacity
 staircase** offers increasing arrival rates, holds each one, and reads every step on its own.
 k6 still schedules the arrivals and measures; TestForge reads k6's per-step sub-metrics and
-names the **knee**: the last step at which that step and every lower one held the service level.
+names the **sustained rate**: the last step at which that step and every lower one held the
+service level. The limit itself lies between the sustained rate and the first step that did not
+hold (`breakingRate`); add steps between them to narrow it. This is a staircase reading, not a
+curve fit: TestForge does not look for an inflection ("knee") in the latency curve.
 
 ```yaml
 forge:
   load:
     script: ./load/capacity.js          # start from docs/examples/load-capacity.js
-    environment:
-      "[CAPACITY_RATES]": "25,50,100,200"
-      "[CAPACITY_HOLD_SECONDS]": "25"
     policy:
       fail-on-dropped-iterations: false # a stress run is expected to run out of VUs
     capacity:
       enabled: true
       scenario: capacity                # the k6 scenario whose steps are read
-      step-hold: 25s                    # = CAPACITY_HOLD_SECONDS
+      rates: 25,50,100,200              # iterations/s, strictly increasing
+      step-hold: 25s                    # whole seconds each step holds its rate
       max-p95-millis: 500
       max-error-rate: 0.01              # default
       min-delivered: 0.95               # default: share of the offered iterations completed
+      required-rate: 100                # optional: below it, the run fails like a threshold
 ```
+
+The plan lives only here. The runner passes it to the script as `TESTFORGE_LOAD_STEP_RATES`
+(`25,50,100,200`) and `TESTFORGE_LOAD_STEP_HOLD_SECONDS` (`25`), so the schedule k6 runs and the
+hold TestForge divides by cannot disagree. The summary must contain exactly the planned steps: a
+missing or an unplanned step is INVALID_RESULT.
+
+With `required-rate`, a run whose sustained rate stays below it ends THRESHOLDS_FAILED, like a
+native threshold — the Gradle job, CI and module-quality's load dimension see it without code. Or
+read the report yourself:
 
 ```java
 LoadReport report = load.run();               // the staircase is meant to break; read it
-assertThat(report.capacity().kneeRate()).isGreaterThanOrEqualTo(100.0);
+assertThat(report.capacity().sustainedRate()).isGreaterThanOrEqualTo(100.0);
 ```
 
 The script contract, all of it native k6 ([docs/examples/load-capacity.js](../docs/examples/load-capacity.js)):
 
 - an **open model** (`ramping-arrival-rate`): arrivals do not wait for responses, so a slow
   system is not quietly offered less load;
+- the steps and their hold come from `TESTFORGE_LOAD_STEP_RATES` / `TESTFORGE_LOAD_STEP_HOLD_SECONDS`;
 - each sample taken while a step holds carries the tag `step:<rate>` (`exec.vu.metrics.tags`),
   ramps carry `step:ramp` and belong to no step;
 - one no-op threshold per step on `iterations`, `http_reqs`, `http_req_duration` and
@@ -116,15 +128,17 @@ The script contract, all of it native k6 ([docs/examples/load-capacity.js](../do
 
 `report.md` gains a table per step — offered/s, delivered/s (k6's completed iterations over the
 hold), the delivered share, successful requests/s, p95, p99, errors, and why a step did not
-hold (`under-delivered`, `p95 above limit`, `errors above limit`) — and the verdict in words.
-When every step held, it says the staircase ran out before the system did: the capacity is at
-least the top step, not that step. When k6 dropped iterations, the report says so: an
+hold (`under-delivered`, `p95 above limit`, `errors above limit`, `no samples`) — and the verdict
+in words. When every step held, it says the staircase ran out before the system did: the capacity
+is at least the top step, not that step. When k6 dropped iterations, the report says so: an
 under-delivered step was offered less than its nominal rate, and its latency is a lower bound.
 
-The reading is off by default. Enabled, a summary without a single step, or a step without its
-`iterations` sub-metric, is INVALID_RESULT: a tag typo must not read as a capacity. A failed
-native threshold still fails the run; the capacity is written either way. Only step rates and
-k6's numbers go into `report.json` (`capacity.steps[]`, `kneeRate`, `breakingRate`).
+The reading is off by default. Enabled, a summary without every planned step, or a step without
+its `iterations` sub-metric, is INVALID_RESULT: a tag typo must not read as a capacity. A planned
+step that no sample reached is not a typo but a step that did not hold (`no samples`); it is
+exempt from `fail-on-empty-thresholds`. A failed native threshold still fails the run; the
+capacity is written either way. Only step rates and k6's numbers go into `report.json`
+(`capacity.steps[]`, `sustainedRate`, `breakingRate`, `requiredRate`, `requiredMet`).
 
 ## Optional API research workflow
 

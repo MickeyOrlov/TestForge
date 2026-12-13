@@ -133,6 +133,17 @@ public final class LoadRunner {
                             detail = metrics.thresholds() == 0 ? "k6 completed; no native thresholds configured"
                                     : "k6 completed and all native thresholds passed";
                         }
+                        if (capacity != null && Boolean.FALSE.equals(capacity.requiredMet())) {
+                            String below = "the service level held only up to " + (capacity.sustainedRate() == null
+                                    ? "no step" : number(capacity.sustainedRate()) + "/s") + ", below the required "
+                                    + number(capacity.requiredRate()) + "/s";
+                            if (outcome == LoadReport.Outcome.PASSED) {
+                                outcome = LoadReport.Outcome.THRESHOLDS_FAILED;
+                                detail = "Capacity: " + below;
+                            } else if (outcome == LoadReport.Outcome.THRESHOLDS_FAILED) {
+                                detail += "; capacity: " + below;
+                            }
+                        }
                     } catch (LoadException | IOException e) {
                         outcome = LoadReport.Outcome.INVALID_RESULT;
                         // A parse error can quote a secret-bearing value; never persist its message/cause.
@@ -190,6 +201,11 @@ public final class LoadRunner {
         environment.put("K6_WEB_DASHBOARD_OPEN", "false");
         environment.put("K6_WEB_DASHBOARD_EXPORT", properties.htmlReport() ? html.toAbsolutePath().toString() : "");
         environment.put("K6_NO_USAGE_REPORT", "true");
+        CapacityProperties capacity = properties.capacity();
+        if (capacity.enabled()) {
+            environment.put(CapacityProperties.RATES_VARIABLE, capacity.ratesVariable());
+            environment.put(CapacityProperties.HOLD_VARIABLE, capacity.holdVariable());
+        }
         PrometheusProperties prometheus = properties.prometheus();
         if (prometheus.enabled()) {
             environment.put("K6_PROMETHEUS_RW_SERVER_URL", prometheus.remoteWriteUrl());
@@ -234,23 +250,29 @@ public final class LoadRunner {
         return removed;
     }
 
-    /** The staircase as a table, the knee in words, and what the generator said about itself. */
+    /** The staircase as a table, the sustained rate in words, and what the generator said about itself. */
     static String capacityMarkdown(LoadReport.Capacity capacity, long dropped) {
         StringBuilder text = new StringBuilder("\n## Capacity").append(capacity.scenario() == null ? ""
                 : " — scenario " + capacity.scenario()).append("\n\n");
         String level = "p95 ≤ " + number(capacity.maxP95Millis()) + " ms, errors ≤ " + percent(capacity.maxErrorRate())
                 + ", at least " + percent(capacity.minDelivered()) + " of the offered iterations delivered";
-        if (capacity.kneeRate() == null) {
+        if (capacity.sustainedRate() == null) {
             text.append("No step held the service level (").append(level).append("); the first step, ")
-                    .append(number(capacity.breakingRate())).append("/s, already failed it.\n");
+                    .append(number(capacity.breakingRate())).append("/s, already failed it. The limit is below ")
+                    .append(number(capacity.breakingRate())).append("/s; start the staircase lower.\n");
         } else if (capacity.breakingRate() == null) {
             text.append("Every step held the service level (").append(level).append(") up to ")
-                    .append(number(capacity.kneeRate())).append("/s: the staircase ran out before the system did. "
-                            + "The capacity is at least that rate; this run did not find the limit.\n");
+                    .append(number(capacity.sustainedRate())).append("/s: the staircase ran out before the system "
+                            + "did. The capacity is at least that rate; this run did not find the limit.\n");
         } else {
             text.append("Held the service level (").append(level).append(") up to **")
-                    .append(number(capacity.kneeRate())).append("/s**; ").append(number(capacity.breakingRate()))
-                    .append("/s was the first step that did not.\n");
+                    .append(number(capacity.sustainedRate())).append("/s**; ")
+                    .append(number(capacity.breakingRate())).append("/s was the first step that did not. The limit "
+                            + "lies between the two: steps between them would narrow it.\n");
+        }
+        if (capacity.requiredRate() != null) {
+            text.append("\nRequired: at least ").append(number(capacity.requiredRate())).append("/s — ")
+                    .append(capacity.requiredMet() ? "met" : "**not met**").append(".\n");
         }
         text.append("\n| Offered/s | Delivered/s | Delivered | OK requests/s | p95 ms | p99 ms | Errors | Held |\n")
                 .append("|---:|---:|---:|---:|---:|---:|---:|---|\n");

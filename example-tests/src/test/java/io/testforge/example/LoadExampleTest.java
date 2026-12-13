@@ -76,11 +76,13 @@ class LoadExampleTest {
                         // a stress run drops arrivals on purpose; the report marks those steps instead
                         "forge.load.policy.fail-on-dropped-iterations=false",
                         "forge.load.capacity.enabled=true", "forge.load.capacity.scenario=capacity",
-                        "forge.load.capacity.step-hold=20s", "forge.load.capacity.max-p95-millis=500")
+                        "forge.load.capacity.rates=10,20,40", "forge.load.capacity.step-hold=20s",
+                        "forge.load.capacity.max-p95-millis=500", "forge.load.capacity.required-rate=20")
                 .run(context -> {
                     LoadReport report = context.getBean(LoadRunner.class).run();
-                    assertThat(report.capacity().kneeRate()).isEqualTo(20.0);
+                    assertThat(report.capacity().sustainedRate()).isEqualTo(20.0);
                     assertThat(report.capacity().breakingRate()).isEqualTo(40.0);
+                    assertThat(report.capacity().requiredMet()).isTrue();
                     assertThat(report.capacity().steps().get(2).reasons())
                             .containsExactly("under-delivered", "p95 above limit", "errors above limit");
                     assertThat(Files.readString(Path.of(report.directory()).resolve("report.md")))

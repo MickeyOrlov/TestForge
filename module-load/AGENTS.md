@@ -29,8 +29,11 @@ native summary ingestion, CI verdict and run-scoped evidence. No load engine or 
   free-text system tags; custom script tags still require review. Never average worker p95 gauges.
   Optional metrics delivery does not change native threshold verdicts. observabilityTest checks delivery.
 - Capacity reading (`forge.load.capacity`) is off by default and only reads per-step sub-metrics the
-  script exports (`step:<rate>` tag); it never schedules steps. Enabled without a readable step, the
-  run is INVALID_RESULT. Only numeric step rates and k6's values reach the report.
+  script exports (`step:<rate>` tag); k6 schedules the steps. The plan (`rates`, `step-hold`) lives only
+  in the properties and reaches the script as `TESTFORGE_LOAD_STEP_RATES` / `_HOLD_SECONDS`; the summary
+  must hold exactly the planned steps, else INVALID_RESULT. A planned step no sample reached is a failed
+  step ("no samples"), not an empty-threshold typo. `required-rate` not reached turns PASSED into
+  THRESHOLDS_FAILED. Only numeric step rates and k6's values reach the report; messages never quote it.
 - Native k6 runs require a separate job/profile. Default build uses stubs plus local child-JVM tests.
 
 ## Tests

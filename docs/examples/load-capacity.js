@@ -10,14 +10,18 @@ import { check } from 'k6';
 // rate holds are tagged step:<rate>; samples on a ramp are tagged step:ramp and belong to no step.
 // k6 exports a sub-metric only when a threshold names it, so every step gets four no-op thresholds.
 // The service level is not a threshold here: TestForge reads it from forge.load.capacity
-// (max-p95-millis, max-error-rate, min-delivered) and names the last step that held it.
+// (max-p95-millis, max-error-rate, min-delivered, required-rate) and names the last step that held it.
 //
-// Parameters (forge.load.environment): CAPACITY_RATES "10,20,40,80" iterations/s,
-// CAPACITY_RAMP_SECONDS 5, CAPACITY_HOLD_SECONDS 25 (= forge.load.capacity.step-hold),
-// CAPACITY_PATH "/health", CAPACITY_MAX_VUS 300.
-const rates = (__ENV.CAPACITY_RATES || '10,20,40,80').split(',').map(Number);
+// The step plan comes from forge.load.capacity alone: TestForge passes rates and step-hold as
+// TESTFORGE_LOAD_STEP_RATES ("25,50,100") and TESTFORGE_LOAD_STEP_HOLD_SECONDS ("25"), so the
+// schedule and the arithmetic cannot disagree. Script parameters (forge.load.environment):
+// CAPACITY_RAMP_SECONDS 5, CAPACITY_PATH "/health", CAPACITY_MAX_VUS 300.
+if (!__ENV.TESTFORGE_LOAD_STEP_RATES || !__ENV.TESTFORGE_LOAD_STEP_HOLD_SECONDS) {
+  throw new Error('Run through forge.load.capacity: it passes the step rates and hold');
+}
+const rates = __ENV.TESTFORGE_LOAD_STEP_RATES.split(',').map(Number);
 const ramp = Number(__ENV.CAPACITY_RAMP_SECONDS || 5);
-const hold = Number(__ENV.CAPACITY_HOLD_SECONDS || 25);
+const hold = Number(__ENV.TESTFORGE_LOAD_STEP_HOLD_SECONDS);
 const SCENARIO = 'capacity';
 
 const thresholds = {};

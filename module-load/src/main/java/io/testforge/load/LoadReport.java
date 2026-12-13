@@ -38,14 +38,18 @@ public record LoadReport(int formatVersion, String runId, Outcome outcome, Strin
     }
 
     /**
-     * A staircase read step by step ({@code forge.load.capacity}); null when that reading is off.
+     * A staircase read step by step ({@code forge.load.capacity}); null when that reading is off. The limit
+     * lies between {@code sustainedRate} and {@code breakingRate}: finer steps between them narrow it.
      *
-     * @param kneeRate     the highest offered rate at which this step and every lower one held the service
-     *                     level; null when the first step already failed
-     * @param breakingRate the first offered rate that did not hold it; null when the staircase ran out first
+     * @param sustainedRate the highest offered rate at which this step and every lower one held the service
+     *                      level; null when the first step already failed
+     * @param breakingRate  the first offered rate that did not hold it; null when the staircase ran out first
+     * @param requiredRate  the configured minimum sustained rate, or null
+     * @param requiredMet   whether the sustained rate reached it; null without a required rate
      */
     public record Capacity(String scenario, double stepHoldSeconds, double maxP95Millis, double maxErrorRate,
-                           double minDelivered, List<Step> steps, Double kneeRate, Double breakingRate) {
+                           double minDelivered, List<Step> steps, Double sustainedRate, Double breakingRate,
+                           Double requiredRate, Boolean requiredMet) {
     }
 
     /**

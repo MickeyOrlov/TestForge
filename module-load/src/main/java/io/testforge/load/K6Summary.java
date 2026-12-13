@@ -54,7 +54,9 @@ final class K6Summary {
             if (!metric.has("thresholds")) {
                 continue;
             }
-            boolean noSamples = entry.getKey().contains("{") && empty(metric);
+            // An empty staircase step is reported as "no samples" by the capacity reading, not as a typo.
+            boolean noSamples = entry.getKey().contains("{") && empty(metric)
+                    && !(capacity.enabled() && K6Steps.stepOf(entry.getKey(), capacity) != null);
             JsonNode limits = metric.path("thresholds");
             if (!limits.isObject()) {
                 throw new LoadException("Unsupported k6 summary: thresholds must be an object");
