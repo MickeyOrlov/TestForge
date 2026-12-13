@@ -342,8 +342,9 @@ SecurityAuditAdapter zap() {
 - **Not clean unless measured.** An operation that never answered successfully (404, 401,
   5xx) is `not_measured`, so the job is INCOMPLETE. A locked API — every request 401 —
   produces no findings and no measured coverage: INCOMPLETE, never healthy.
-- **No credentials in version 1.** An asset with `credentialRef` is refused (ADAPTER_FAILED)
-  rather than scanned anonymously; role-based scans remain module-security's `active.role`.
+- **Credentials only with a configured placement.** An asset with `credentialRef` is scanned
+  signed in when the adapter has a `SecurityAuditCredentials.Placement`, and refused
+  (ADAPTER_FAILED) otherwise rather than scanned anonymously. See "Authenticated scans" below.
 - **Docker.** The image must already be pulled (`--pull=never`); the process runs with a
   cleared environment, so the Docker CLI is an absolute path and the daemon is the default
   socket. Each scan's container is removed unconditionally; the run reserves 60 s of the
@@ -354,8 +355,10 @@ parameter into HTML, one escapes it, one answers 401 to everything) and an opera
 never answers: `./gradlew :example-tests:securityScanTest` (`SecurityAuditZapIT`, tag
 `containers`, about 40 s once the image is present). The broken API reports `zap-40012` on
 `search`, the fixed one does not, every job is INCOMPLETE because of the unanswered operation
-or the lock, and the scan never sends a write. Offline: `ZapAuditAdapterTest` (preparation)
-and module-security's `SecurityZapCliTest` (the bridge).
+or the lock, and the scan never sends a write. A second scenario signs in to a guarded API with a
+Bearer token: MEASURED with the defect found, while the same API scanned anonymously stays
+INCOMPLETE. Offline: `ZapAuditAdapterTest` (preparation) and module-security's `SecurityZapCliTest`
+(the bridge).
 
 ## Stage 5: Trivy for service images and repositories
 
@@ -554,8 +557,9 @@ SecurityAuditAdapter nuclei() {
 
 - **Explicit pages only.** The asset URL is the service origin with an optional literal base path; the
   adapter's pages (1 to 50, literal paths, no query) are resolved below it. Only anonymous GETs to
-  those pages pass the gateway; cookies and redirect locations never reach Nuclei. Credentials are
-  refused.
+  those pages pass the gateway; cookies and redirect locations never reach Nuclei. With a configured
+  `SecurityAuditCredentials.Placement`, an asset's credential is added by the gateway; without one, an
+  asset with `credentialRef` is refused.
 - **Presence, not exploitability.** One coverage row per page (`nuclei-headers-v1`, target alias =
   the page alias). A missing header rule is an `info` finding with alias `<page alias>-<matcher>`
   (for example `home-content-security-policy`), OWASP API8:2023. Page aliases are at most 29
@@ -566,8 +570,9 @@ SecurityAuditAdapter nuclei() {
 Acceptance against the real image: `./gradlew :example-tests:securityNucleiTest` (`SecurityAuditNucleiIT`,
 tag `nuclei`; pull the pinned image first). On loopback, a service without security headers gets info
 findings on both pages, a hardened one is MEASURED with none, and a port with nothing listening stays
-INCOMPLETE. Offline: `SecurityNucleiCliTest` in module-security (the bridge) and `NucleiAuditAdapterTest`
-(preparation and aliases).
+INCOMPLETE; pages behind a session cookie are MEASURED signed in and INCOMPLETE anonymously. Offline:
+`SecurityNucleiCliTest` in module-security (the bridge) and `NucleiAuditAdapterTest` (preparation and
+aliases).
 
 ## Stage 7b: Schemathesis for read-only API operations
 
@@ -652,6 +657,58 @@ invite scanning (rest.vulnweb.com with ZAP and Nuclei, scanme.nmap.org with Nmap
 system's report, ledger, gate verdict, DefectDojo export and summary to
 `example-tests/build/security-audit-pilot/`. It reaches the internet and is never part of a build
 (tag `pilot`). Results, the defect it found and the MVP boundary: `docs/security-audit-pilot.md`.
+
+## Authenticated scans (ZAP and Nuclei)
+
+The pilot's main gap: an API behind authentication could only be reported INCOMPLETE. ZAP and Nuclei
+now scan signed in. The profile still holds no secret, only a reference:
+
+```json
+{"id":"orders-api","layer":"APPLICATION","kind":"URL","location":"https://orders.test.internal",
+ "openApi":"/absolute/openapi.json","credentialRef":"orders-reader"}
+```
+
+The application decides where the credential goes and where it comes from:
+
+```java
+@Bean
+SecurityAuditAdapter zap() {
+    return new ZapAuditAdapter(java, classpath, docker, "2.17.0", operations, 300, 10, 240,
+            SecurityAuditCredentials.Placement.header("Authorization", "Bearer"));
+    // or Placement.header("X-Api-Key", null), Placement.cookie(), Placement.query("api_key")
+}
+
+@Bean
+SecurityAuditExecutionContext.Secrets auditSecrets() {
+    // orders-reader -> environment variable TESTFORGE_AUDIT_CREDENTIAL_ORDERS_READER
+    return SecurityAuditCredentials.environment();
+}
+```
+
+- **The scanner never holds the credential.** The value travels in the bridge's private stdin job;
+  module-security's scoped gateway adds it to each request it forwards to the target, and drops any
+  `Authorization`, `Cookie` or `X-Api-Key` header the scanner sends. The scanner's files, the report
+  and the ledger never contain it; the executor fails the attempt (SECRET_LEAK) if the value appears
+  in the bridge's arguments or output, for example when the service echoes it back.
+- **Static credentials only.** A token, API key, Basic value (`Placement.header("Authorization",
+  "Basic")` with the Base64 pair) or session cookie that stays valid for the scan. No login flow and
+  no refresh: a credential that expires mid-scan turns the remaining operations into 401, and they
+  stay not_measured. The value is 8 to 4096 printable ASCII characters without spaces; a cookie is
+  the whole `name=value` pair.
+- **One identity per asset.** The coverage rows carry the reference as their role; the imported report
+  drops it. To compare roles, declare one asset per role on the same URL.
+- **Not clean unless measured, signed in too.** A rejected credential behaves like the locked API:
+  401 everywhere, nothing measured, INCOMPLETE.
+- **Read-only, as before.** Signing in widens what a GET can reach, not what the scan may do: writes
+  stay refused by the gateway.
+- The resolver is yours to replace: any `Secrets` bean (a vault client, a file outside the
+  repository) works; `environment()` is the CI default. Scanner processes start with an emptied
+  environment, so they never inherit the variable.
+
+Acceptance: `SecurityAuditZapIT` (Bearer header) and `SecurityAuditNucleiIT` (session cookie), each
+scanning one guarded loopback service signed in and anonymously. Offline: `SecurityAuditCredentialsTest`,
+the adapter tests and module-security's bridge tests (a scanner forging its own `Authorization` header
+is overridden; cookie and query placements).
 
 ## Stage 8b: DefectDojo export
 

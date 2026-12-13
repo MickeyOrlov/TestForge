@@ -48,7 +48,9 @@ Stage 4: ZapAuditAdapter reuses module-security's reviewed scan through the proc
 bridge io.testforge.security.SecurityZapCli (stdin job, stdout security v1), never a
 compile dependency or a second ZAP integration. Operation aliases are explicit trusted
 configuration; the fixed rows outside-scope and scan-run are the only implicit ones.
-Credentialed assets are refused until a reviewed credential path exists. Acceptance is
+A credentialed asset is scanned only with an adapter-configured
+SecurityAuditCredentials.Placement, else refused; the value goes in the stdin job and only
+module-security's gateway sends it (never the scanner, report or ledger). Acceptance is
 SecurityAuditZapIT on the real pinned image (securityScanTest); ZapAuditAdapterTest is
 preparation only.
 
@@ -80,6 +82,7 @@ assets (origin + optional literal base path); pages and their aliases are adapte
 Only the pinned image and its single hash-checked header template run, through the scoped
 GET gateway; no broad template set. Coverage per page, info findings aliased
 <page>-<matcher> (page alias <= 29 chars; MATCHERS mirrors module-security's list).
+Credentials follow the stage 4 rule (Placement, gateway-only).
 Acceptance is SecurityAuditNucleiIT (securityNucleiTest, tag nuclei).
 
 Stage 7b: SchemathesisAuditAdapter starts module-api-fuzz's ApiFuzzAuditCli for APPLICATION

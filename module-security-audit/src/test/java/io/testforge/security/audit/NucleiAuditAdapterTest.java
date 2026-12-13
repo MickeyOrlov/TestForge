@@ -114,7 +114,34 @@ class NucleiAuditAdapterTest {
                                                                 Layer.SERVICES,
                                                                 "orders-token"),
                                                         900)))
-                .hasMessageContaining("credentials");
+                .hasMessageContaining("credential placement");
+    }
+
+    @Test
+    void anAssetCredentialTravelsOnlyInThePrivateJobAtTheConfiguredPlacement() throws Exception {
+        var adapter =
+                new NucleiAuditAdapter(
+                        JAVA,
+                        CLASSPATH,
+                        DOCKER,
+                        "3.11.1",
+                        Map.of("/", "home"),
+                        50,
+                        5,
+                        300,
+                        SecurityAuditCredentials.Placement.cookie());
+        try (var context =
+                context(service("http://orders.example.test", Layer.SERVICES, "orders-session"), 900)) {
+            context.install(
+                    "session=synthetic-42".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            try (var command = adapter.prepare(context)) {
+                var job = new com.fasterxml.jackson.databind.ObjectMapper().readTree(command.input());
+                assertThat(job.path("role").asText()).isEqualTo("orders-session");
+                assertThat(job.path("credential").toString())
+                        .isEqualTo("{\"kind\":\"cookie\",\"value\":\"session=synthetic-42\"}");
+                assertThat(command.arguments()).noneMatch(a -> a.contains("synthetic-42"));
+            }
+        }
     }
 
     @Test

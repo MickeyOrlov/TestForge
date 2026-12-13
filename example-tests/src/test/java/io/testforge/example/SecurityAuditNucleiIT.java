@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 
 import io.testforge.security.audit.NucleiAuditAdapter;
+import io.testforge.security.audit.SecurityAuditCredentials;
 import io.testforge.security.audit.SecurityAuditExecution;
+import io.testforge.security.audit.SecurityAuditExecutionContext;
 import io.testforge.security.audit.SecurityAuditExecutor;
 import io.testforge.security.audit.SecurityAuditProfile.Engine;
 import io.testforge.security.audit.SecurityAuditProfiles;
@@ -194,6 +196,106 @@ class SecurityAuditNucleiIT {
         assertThat(requests)
                 .as("only the configured anonymous GET pages reach the services")
                 .allMatch(r -> r.matches("(bare|hardened) GET /(health)?"));
+        assertThat(leftoverContainers()).as("every Nuclei container is removed").isEmpty();
+    }
+
+    @Test
+    void withAnAssetCredentialTheRealNucleiChecksPagesBehindASessionCookie() throws Exception {
+        Path dir = temp.toRealPath();
+        String session = "session=synthetic-audit-session-42";
+        var cookies = new CopyOnWriteArrayList<String>();
+        var guarded = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        guarded.createContext(
+                "/",
+                exchange -> {
+                    String cookie = String.valueOf(exchange.getRequestHeaders().getFirst("Cookie"));
+                    cookies.add(cookie);
+                    exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                    exchange.sendResponseHeaders(cookie.equals(session) ? 200 : 401, -1);
+                    exchange.close();
+                });
+        guarded.start();
+        try {
+            int port = guarded.getAddress().getPort();
+            var profile =
+                    SecurityAuditProfiles.parse(
+                            """
+                            {"id":"nuclei-auth-acceptance","environment":"LOCAL","allowedHosts":["127.0.0.1"],
+                             "assets":[
+                              {"id":"signed-in","layer":"SERVICES","kind":"URL",
+                               "location":"http://127.0.0.1:%1$d","credentialRef":"web-session"},
+                              {"id":"anonymous","layer":"SERVICES","kind":"URL",
+                               "location":"http://127.0.0.1:%1$d"}],
+                             "engines":[{"engine":"NUCLEI","enabled":true,"version":"%2$s"}],
+                             "budget":{"maxRequests":1000,"timeoutSeconds":900,"maxConcurrent":1}}
+                            """
+                                    .formatted(port, VERSION));
+            var adapter =
+                    new NucleiAuditAdapter(
+                            Path.of(System.getProperty("java.home"), "bin", "java").toRealPath(),
+                            Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
+                                    .map(p -> Path.of(p).toAbsolutePath())
+                                    .toList(),
+                            docker(),
+                            VERSION,
+                            Map.of("/", "home", "/account", "account"),
+                            20,
+                            5,
+                            120,
+                            SecurityAuditCredentials.Placement.cookie());
+            SecurityAuditExecutionContext.Secrets secrets =
+                    reference -> session.getBytes(StandardCharsets.UTF_8);
+            new ApplicationContextRunner()
+                    .withConfiguration(
+                            AutoConfigurations.of(TestForgeSecurityAuditAutoConfiguration.class))
+                    .withBean("nucleiAdapter", NucleiAuditAdapter.class, () -> adapter)
+                    .withBean(SecurityAuditExecutionContext.Secrets.class, () -> secrets)
+                    .withPropertyValues(
+                            "forge.security-audit.enabled=true",
+                            "forge.security-audit.execution.enabled=true",
+                            "forge.security-audit.timeout-seconds=900",
+                            "forge.security-audit.execution.work-dir=" + dir.resolve("work"),
+                            "forge.security-audit.results.output-dir=" + dir.resolve("reports"))
+                    .run(
+                            c -> {
+                                assertThat(c).hasNotFailed();
+                                SecurityAuditExecution receipt =
+                                        c.getBean(SecurityAuditExecutor.class).run(profile);
+                                JsonNode report = new ObjectMapper().valueToTree(receipt);
+                                Path evidence = Path.of("build/security-audit-nuclei-auth-it.json");
+                                Files.createDirectories(evidence.getParent());
+                                Files.writeString(evidence, report.toPrettyString());
+                                assertThat(receipt.attempts())
+                                        .hasSize(2)
+                                        .allSatisfy(a -> assertThat(a.cleanupComplete()).isTrue());
+                                Map<String, JsonNode> jobs = new LinkedHashMap<>();
+                                report.path("assessment").path("jobs").forEach(job -> {
+                                    if (job.path("engine").asText().equals("NUCLEI"))
+                                        jobs.put(job.path("asset").asText(), job);
+                                });
+                                JsonNode signedIn = jobs.get("signed-in");
+                                assertThat(signedIn.path("status").asText()).isEqualTo("MEASURED");
+                                assertThat(coverage(signedIn))
+                                        .containsExactlyInAnyOrder(
+                                                "nuclei-headers-v1 home measured",
+                                                "nuclei-headers-v1 account measured");
+                                assertThat(findings(signedIn))
+                                        .contains(
+                                                "nuclei-headers-v1 account-content-security-policy"
+                                                        + " info");
+                                JsonNode anonymous = jobs.get("anonymous");
+                                assertThat(anonymous.path("status").asText()).isEqualTo("INCOMPLETE");
+                                assertThat(findings(anonymous)).isEmpty();
+                                assertThat(report.toString()).doesNotContain("synthetic-audit-session");
+                            });
+        } finally {
+            guarded.stop(0);
+        }
+        assertThat(cookies)
+                .as("the service saw only the real session or none")
+                .isNotEmpty()
+                .allMatch(c -> c.equals(session) || c.equals("null"))
+                .contains(session, "null");
         assertThat(leftoverContainers()).as("every Nuclei container is removed").isEmpty();
     }
 

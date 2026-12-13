@@ -1,7 +1,5 @@
 package io.testforge.security.audit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import io.testforge.security.audit.SecurityAuditProfile.Asset;
 import io.testforge.security.audit.SecurityAuditProfile.Engine;
 import io.testforge.security.audit.SecurityAuditProfile.Layer;
@@ -25,9 +23,11 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Trusted application configuration, never profile data: the Java and Docker executables, the
  * classpath holding module-security, the pinned ZAP release and an explicit alias for every operation
- * the asset's OpenAPI document declares ({@code "GET /owners/{id}" -> "owner-read"}). Version 1 scans
- * without credentials: an asset with a credential reference is refused rather than scanned
- * anonymously. Auth failures and operations that never answered successfully stay not_measured.
+ * the asset's OpenAPI document declares ({@code "GET /owners/{id}" -> "owner-read"}), and optionally a
+ * {@link SecurityAuditCredentials.Placement}. An asset with a credential reference is scanned with that
+ * credential, which only module-security's gateway sends; without a configured placement it is refused
+ * rather than scanned anonymously. Auth failures and operations that never answered successfully stay
+ * not_measured.
  */
 public final class ZapAuditAdapter implements SecurityAuditAdapter {
     static final String BRIDGE = "io.testforge.security.SecurityZapCli";
@@ -45,6 +45,7 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
     private final int maxRequests;
     private final int maxRequestsPerSecond;
     private final int timeBudgetSeconds;
+    private final SecurityAuditCredentials.Placement credentials;
 
     /**
      * @param version the ZAP release inside module-security's pinned image (2.17.0 for its default
@@ -59,6 +60,33 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
             int maxRequests,
             int maxRequestsPerSecond,
             int timeBudgetSeconds) {
+        this(
+                java,
+                classpath,
+                docker,
+                version,
+                operationAliases,
+                maxRequests,
+                maxRequestsPerSecond,
+                timeBudgetSeconds,
+                null);
+    }
+
+    /**
+     * @param credentials where an asset's resolved credential goes on every scanned request; {@code
+     *     null} refuses assets that declare one
+     */
+    public ZapAuditAdapter(
+            Path java,
+            List<Path> classpath,
+            Path docker,
+            String version,
+            Map<String, String> operationAliases,
+            int maxRequests,
+            int maxRequestsPerSecond,
+            int timeBudgetSeconds,
+            SecurityAuditCredentials.Placement credentials) {
+        this.credentials = credentials;
         this.java = AuditBridgeCommands.executable(java, "ZAP");
         this.docker = AuditBridgeCommands.executable(docker, "ZAP");
         this.classpath = AuditBridgeCommands.classpath(classpath, "ZAP");
@@ -109,9 +137,9 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
                 || asset.kind() != TargetKind.URL
                 || asset.openApi() == null)
             throw SecurityAuditProfile.invalid("ZAP scans application URLs with a local OpenAPI");
-        if (asset.credentialRef() != null)
+        if (asset.credentialRef() != null && credentials == null)
             throw SecurityAuditProfile.invalid(
-                    "ZAP adapter v1 does not scan with credentials; refusing an anonymous scan");
+                    "ZAP adapter has no credential placement; refusing an anonymous scan");
         URI target = SecurityAuditTargets.url(asset.location());
         Path openApi = Path.of(asset.openApi()).toAbsolutePath().normalize();
         if (!Files.isRegularFile(openApi))
@@ -127,7 +155,7 @@ public final class ZapAuditAdapter implements SecurityAuditAdapter {
         job.put("maxRequests", maxRequests);
         job.put("maxRequestsPerSecond", maxRequestsPerSecond);
         job.put("timeBudgetSeconds", (int) budget);
-        byte[] input = new ObjectMapper().writeValueAsBytes(job);
+        byte[] input = SecurityAuditCredentials.jobFor(context, job, credentials);
         return new SecurityAuditCommand(
                 java,
                 AuditBridgeCommands.javaArguments(context.directory(), classpath, BRIDGE),

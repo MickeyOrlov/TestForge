@@ -65,9 +65,12 @@ All were removed after the pilot.
 
 ## Unsupported cases and MVP boundary
 
-- **Authenticated scanning** is the main gap: ZAP and Nuclei refuse credentials, so any API behind
-  authentication is reported INCOMPLETE. Credential support for ZAP is the first candidate after
-  the MVP.
+- **Authenticated scanning** was the main gap: ZAP and Nuclei refused credentials, so any API
+  behind authentication was reported INCOMPLETE. Closed after the pilot for static credentials
+  (token, API key, Basic value or session cookie from a `credentialRef`, sent only by the gateway;
+  module-security-audit README, "Authenticated scans"). Still unsupported: login flows and token
+  refresh during a scan. rest.vulnweb.com publishes no test account, so the signed-in scan was
+  verified on owned loopback services, not on the pilot system.
 - **Reachability is per runner.** Network results describe what this runner can reach. A host that
   is unreachable is now reported INCOMPLETE instead of clean, but the audit cannot tell a firewall
   from an outage.

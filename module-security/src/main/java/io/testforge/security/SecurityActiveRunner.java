@@ -27,6 +27,7 @@ public class SecurityActiveRunner {
     private final ZapEngine engine;
     private final TokenProvider tokens;
     private final AuthProperties auth;
+    private final java.util.function.Supplier<SecurityScanGateway.Credential> bridgeCredential;
     private final ObjectMapper mapper = io.swagger.v3.core.util.Json.mapper();
 
     public SecurityActiveRunner(
@@ -40,6 +41,24 @@ public class SecurityActiveRunner {
         this.engine = e;
         this.tokens = t;
         this.auth = a;
+        this.bridgeCredential = null;
+    }
+
+    /**
+     * The process bridge's runner: the credential comes from the bridge's private job instead of
+     * module-auth, and {@code p.role()} only labels the coverage rows.
+     */
+    SecurityActiveRunner(
+            SecurityActiveProperties p,
+            SecurityCollector c,
+            ZapEngine e,
+            java.util.function.Supplier<SecurityScanGateway.Credential> credential) {
+        this.p = p;
+        this.collector = c;
+        this.engine = e;
+        this.tokens = null;
+        this.auth = null;
+        this.bridgeCredential = java.util.Objects.requireNonNull(credential);
     }
 
     public void scan(OpenAPI document, String target) {
@@ -52,7 +71,8 @@ public class SecurityActiveRunner {
         if (document.getOpenapi() == null || !document.getOpenapi().startsWith("3.0."))
             throw new IllegalArgumentException(
                     "initial active scanner integration accepts parsed OpenAPI 3.0 documents only");
-        if (p.role() != null
+        if (bridgeCredential == null
+                && p.role() != null
                 && !p.role().isBlank()
                 && (tokens == null || auth == null || !tokens.roles().contains(p.role())))
             throw new IllegalStateException("active.role requires a configured module-auth role");
@@ -349,6 +369,7 @@ public class SecurityActiveRunner {
     }
 
     private SecurityScanGateway.Credential credential() {
+        if (bridgeCredential != null) return bridgeCredential.get();
         if (p.role() == null || p.role().isBlank())
             return SecurityScanGateway.Credential.anonymous();
         if (tokens == null || auth == null)
