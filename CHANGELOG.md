@@ -6,6 +6,11 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+### Fixed
+- module-security-audit: the Nmap bridge no longer reads an unreachable host as clean. When every
+  requested port is filtered, or a declared exposed port does not accept a connection, those ports
+  stay not measured and the job is incomplete (found by the stage 9 pilot).
+
 ### Changed
 - module-api-fuzz: installation now pins dependencies with `--exclude-newer 2026-07-26`;
   a plain `uv tool install schemathesis==4.24.3` resolves `jsonschema-rs` 0.65.0, which
@@ -19,6 +24,9 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit stage 9 pilot: `securityAuditPilot` (example-tests, tag `pilot`) runs the
+  audit against rest.vulnweb.com (ZAP, Nuclei) and scanme.nmap.org (Nmap); results and the MVP
+  boundary in `docs/security-audit-pilot.md`.
 - module-security-audit stage 8b: `SecurityAuditCli export --history ... [--triage ...]`
   writes the ledger as a DefectDojo Generic Findings Import report
   (`defectdojo-*/defectdojo-findings.json`): ledger key as `unique_id_from_tool`, resolved

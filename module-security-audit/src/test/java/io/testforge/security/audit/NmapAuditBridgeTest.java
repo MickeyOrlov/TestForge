@@ -188,6 +188,50 @@ class NmapAuditBridgeTest {
     }
 
     @Test
+    void aHostWhereEveryPortIsFilteredIsNotReadAsClosed() throws Exception {
+        // the stage 9 pilot: an unreachable public host answered nothing on any port
+        String silent =
+                xml(
+                        "7.993",
+                        4,
+                        "22,80,9929,31337",
+                        "45.33.32.156",
+                        """
+                        <extraports state="filtered" count="4"><extrareasons reason="no-response" count="4" proto="tcp" ports="22,80,9929,31337"/></extraports>
+                        """);
+        JsonNode report =
+                run(job("45.33.32.156", "[22,80,9929,31337]", "[]"), nmapPrints(silent)).imported();
+        assertThat(rows(report))
+                .containsExactly(
+                        "nmap-tcp-22 not_measured",
+                        "nmap-tcp-80 not_measured",
+                        "nmap-tcp-9929 not_measured",
+                        "nmap-tcp-31337 not_measured");
+        assertThat(report.path("coverage").get(0).path("reason").asText())
+                .contains("host may be unreachable");
+        assertThat(report.path("measured").asBoolean()).isFalse();
+        assertThat(report.path("healthy").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aDeclaredExposedPortThatRefusesIsNotMeasured() throws Exception {
+        // 18082 is declared exposed but refused the connection; the refusal shows the host was reached,
+        // so the undeclared ports stay measured
+        JsonNode report =
+                run(job("127.0.0.1", "[18080,18081,18082,18083]", "[18080,18081,18082]"), nmapPrints(RECORDED))
+                        .imported();
+        assertThat(rows(report))
+                .containsExactly(
+                        "nmap-tcp-18080 measured",
+                        "nmap-tcp-18081 measured",
+                        "nmap-tcp-18082 not_measured",
+                        "nmap-tcp-18083 measured");
+        assertThat(report.path("coverage").get(2).path("reason").asText())
+                .isEqualTo("declared exposed but did not accept a connection from this runner");
+        assertThat(report.path("complete").asBoolean()).isFalse();
+    }
+
+    @Test
     void xmlThatDoesNotDescribeTheRequestedScanLeavesEveryPortUnmeasured() throws Exception {
         String job = job("127.0.0.1", "[18080,18081,18082,18083]", "[]");
         for (String bad :

@@ -44,8 +44,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
  * detection and NSE scripts are all off: a port's state is the only thing observed.
  *
  * <p>Every requested port gets a coverage row; a port whose state Nmap left ambiguous or did not report
- * stays not_measured. An open port declared exposed is an info finding, any other open port a medium
- * one. Nmap's XML is parsed with document type declarations refused (its own bare one is removed
+ * stays not_measured. A port declared exposed that did not accept a connection stays not_measured too:
+ * the declaration and what this runner sees disagree. When every port is filtered — no connection and
+ * no refusal — nothing shows the host was reached from this runner, so every port stays not_measured
+ * rather than reading as closed. An open port declared exposed is an info finding, any other open port
+ * a medium one. Nmap's XML is parsed with document type declarations refused (its own bare one is removed
  * first) and must describe exactly the scan that was asked for, or every port stays not_measured.
  *
  * <p>Exit codes: 0 a report was printed (a failed scan prints an incomplete one), 2 the job is
@@ -291,16 +294,25 @@ public final class NmapAuditBridge {
         ObjectNode report = mapper().createObjectNode();
         var rows = mapper().createArrayNode();
         boolean measured = false, complete = true;
+        boolean unreached =
+                failure == null
+                        && job.ports().stream().allMatch(p -> "filtered".equals(states.get(p)));
         for (int port : job.ports()) {
             String state = failure == null ? states.get(port) : null;
             String reason =
                     failure != null
                             ? failure
-                            : state == null
-                                    ? "Nmap did not report this port's state"
-                                    : state.equals("open|filtered")
-                                            ? "Nmap could not tell open from filtered"
-                                            : null;
+                            : unreached
+                                    ? "no port answered; the host may be unreachable from this runner"
+                                    : state == null
+                                            ? "Nmap did not report this port's state"
+                                            : state.equals("open|filtered")
+                                                    ? "Nmap could not tell open from filtered"
+                                                    : job.exposedPorts().contains(port)
+                                                                    && !state.equals("open")
+                                                            ? "declared exposed but did not accept a"
+                                                                    + " connection from this runner"
+                                                            : null;
             ObjectNode row = rows.addObject().put("check", "nmap-tcp-" + port).put("target", TARGET);
             row.putNull("role");
             row.put("status", reason == null ? "measured" : "not_measured");

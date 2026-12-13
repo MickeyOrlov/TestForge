@@ -89,7 +89,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "pilot", "browser", "live-api", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -291,6 +291,21 @@ tasks.register("schemathesisAuditTest", Test) {
     filter { includeTestsMatching "*SecurityAuditSchemathesisIT*" }
     def st = providers.gradleProperty("schemathesisExecutable").orNull
     if (st) systemProperty "testforge.schemathesis", st
+    outputs.upToDateWhen { false }
+}
+
+// Stage 9 of module-security-audit: the pilot against public systems whose owners invite scanning
+// (rest.vulnweb.com, scanme.nmap.org). Reaches the internet; never part of a build. Needs Docker
+// (ZAP, Nuclei images) and Nmap 7.993 (-PnmapExecutable or the usual install locations).
+tasks.register("securityAuditPilot", Test) {
+    description = "Runs the security audit pilot against invited public test systems (internet access)"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "pilot" }
+    filter { includeTestsMatching "*SecurityAuditPilotIT*" }
+    def nmap = providers.gradleProperty("nmapExecutable").orNull
+    if (nmap) systemProperty "testforge.nmap", nmap
     outputs.upToDateWhen { false }
 }
 
