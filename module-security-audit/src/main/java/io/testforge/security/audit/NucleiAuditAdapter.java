@@ -1,7 +1,5 @@
 package io.testforge.security.audit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import io.testforge.security.audit.SecurityAuditProfile.Asset;
 import io.testforge.security.audit.SecurityAuditProfile.Engine;
 import io.testforge.security.audit.SecurityAuditProfile.Layer;
@@ -29,7 +27,9 @@ import java.util.concurrent.TimeUnit;
  * to check with an alias each ({@code "/health" -> "health"}) and the request budgets. The asset's URL
  * is the service origin with an optional literal base path; the pages are resolved below it. Nuclei
  * sends requests to the service, so the asset must sit in the profile's explicit allowlist like every
- * other target; credentials are refused. Pages that did not answer 2xx through the gateway, and runs
+ * other target. An asset with a credential reference is checked with that credential, which only the
+ * gateway sends, when a {@link SecurityAuditCredentials.Placement} is configured, and refused otherwise
+ * rather than checked anonymously. Pages that did not answer 2xx through the gateway, and runs
  * that failed, stay not_measured. A matched header rule is an info finding: the policy reports presence,
  * not exploitability.
  */
@@ -68,6 +68,7 @@ public final class NucleiAuditAdapter implements SecurityAuditAdapter {
     private final int maxRequests;
     private final int maxRequestsPerSecond;
     private final int timeBudgetSeconds;
+    private final SecurityAuditCredentials.Placement credentials;
 
     /**
      * @param version the Nuclei release inside module-security's pinned image (3.11.1 for its default
@@ -84,6 +85,33 @@ public final class NucleiAuditAdapter implements SecurityAuditAdapter {
             int maxRequests,
             int maxRequestsPerSecond,
             int timeBudgetSeconds) {
+        this(
+                java,
+                classpath,
+                docker,
+                version,
+                pageAliases,
+                maxRequests,
+                maxRequestsPerSecond,
+                timeBudgetSeconds,
+                null);
+    }
+
+    /**
+     * @param credentials where an asset's resolved credential goes on every scanned request; {@code
+     *     null} refuses assets that declare one
+     */
+    public NucleiAuditAdapter(
+            Path java,
+            List<Path> classpath,
+            Path docker,
+            String version,
+            Map<String, String> pageAliases,
+            int maxRequests,
+            int maxRequestsPerSecond,
+            int timeBudgetSeconds,
+            SecurityAuditCredentials.Placement credentials) {
+        this.credentials = credentials;
         this.java = AuditBridgeCommands.executable(java, "Nuclei");
         this.docker = AuditBridgeCommands.executable(docker, "Nuclei");
         this.classpath = AuditBridgeCommands.classpath(classpath, "Nuclei");
@@ -140,9 +168,9 @@ public final class NucleiAuditAdapter implements SecurityAuditAdapter {
         Asset asset = context.asset();
         if (asset.layer() != Layer.SERVICES || asset.kind() != TargetKind.URL)
             throw SecurityAuditProfile.invalid("Nuclei checks service URLs");
-        if (asset.credentialRef() != null)
+        if (asset.credentialRef() != null && credentials == null)
             throw SecurityAuditProfile.invalid(
-                    "Nuclei adapter does not use credentials; refusing an anonymous scan");
+                    "Nuclei adapter has no credential placement; refusing an anonymous scan");
         URI target = SecurityAuditTargets.url(asset.location());
         if (target.getRawQuery() != null
                 || !target.getRawPath().matches("(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?")
@@ -164,7 +192,7 @@ public final class NucleiAuditAdapter implements SecurityAuditAdapter {
         return new SecurityAuditCommand(
                 java,
                 AuditBridgeCommands.javaArguments(context.directory(), classpath, BRIDGE),
-                new ObjectMapper().writeValueAsBytes(job),
+                SecurityAuditCredentials.jobFor(context, job, credentials),
                 targetAliases,
                 Set.of(0));
     }

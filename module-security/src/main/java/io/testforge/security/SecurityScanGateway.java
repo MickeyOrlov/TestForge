@@ -104,7 +104,20 @@ final class SecurityScanGateway implements AutoCloseable {
     }
 
     SecurityScanGateway(URI target, Limits limits, List<Route> routes) throws IOException {
-        this(target, limits, routes, Credential::anonymous, true);
+        this(target, limits, routes, Credential::anonymous);
+    }
+
+    /**
+     * Page mode: the scanner's own request headers are dropped and response cookies are not passed
+     * back; only {@code credentials} is sent upstream.
+     */
+    SecurityScanGateway(
+            URI target,
+            Limits limits,
+            List<Route> routes,
+            java.util.function.Supplier<Credential> credentials)
+            throws IOException {
+        this(target, limits, routes, credentials, true);
     }
 
     private SecurityScanGateway(

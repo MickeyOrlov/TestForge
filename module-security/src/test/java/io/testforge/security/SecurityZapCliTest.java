@@ -111,6 +111,85 @@ class SecurityZapCliTest {
         assertThat(report.path("healthy").booleanValue()).isFalse();
     }
 
+    private static Map<String, Object> credential(String role, Map<String, Object> credential) {
+        var fields = new java.util.LinkedHashMap<String, Object>();
+        fields.put("role", role);
+        fields.put("credential", credential);
+        return fields;
+    }
+
+    private static int sendAs(String base, String path, String authorization) throws Exception {
+        return java.net.http.HttpClient.newHttpClient()
+                .send(
+                        java.net.http.HttpRequest.newBuilder(
+                                        java.net.URI.create(
+                                                base.replace("host.docker.internal", "127.0.0.1")
+                                                        + path))
+                                .header("Authorization", authorization)
+                                .GET()
+                                .build(),
+                        java.net.http.HttpResponse.BodyHandlers.discarding())
+                .statusCode();
+    }
+
+    @Test
+    void aJobCredentialReachesOnlyTheServiceNeverTheScannerOrTheReport() throws Exception {
+        var seen = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        server.removeContext("/");
+        server.createContext(
+                "/",
+                e -> {
+                    String auth = e.getRequestHeaders().getFirst("Authorization");
+                    seen.add(String.valueOf(auth));
+                    int status =
+                            !"Bearer job-secret-7".equals(auth)
+                                    ? 401
+                                    : e.getRequestURI().getPath().equals("/items") ? 200 : 404;
+                    e.sendResponseHeaders(status, -1);
+                    e.close();
+                });
+        var scannerFiles = new java.util.concurrent.atomic.AtomicBoolean(true);
+        // the scanner forges its own Authorization header; the gateway must replace it
+        ZapEngine forging =
+                (privateDirectory, properties) -> {
+                    try (var files = Files.walk(privateDirectory)) {
+                        for (Path file : files.filter(Files::isRegularFile).toList())
+                            if (Files.readString(file).contains("job-secret-7"))
+                                scannerFiles.set(false);
+                        String base = SecurityActiveTest.scannerBase(privateDirectory);
+                        sendAs(base, "/items", "Bearer forged");
+                        sendAs(base, "/gone", "Bearer forged");
+                        return new ZapEngine.Result(
+                                true, new ObjectMapper().valueToTree(Map.of("site", List.of())));
+                    } catch (Exception e) {
+                        return new ZapEngine.Result(false, null);
+                    }
+                };
+        var out = new ByteArrayOutputStream();
+        String job =
+                job(
+                        credential(
+                                "reader",
+                                Map.of(
+                                        "kind", "header",
+                                        "name", "Authorization",
+                                        "prefix", "Bearer ",
+                                        "value", "job-secret-7")));
+        assertThat(run(job, out, forging)).isZero();
+        JsonNode report = new ObjectMapper().readTree(out.toByteArray());
+        assertThat(report.path("coverage").toString())
+                .contains("\"target\":\"GET /items\"", "\"role\":\"reader\"", "\"status\":\"measured\"");
+        assertThat(out.toString(StandardCharsets.UTF_8)).doesNotContain("job-secret-7", "forged");
+        assertThat(seen).isNotEmpty().containsOnly("Bearer job-secret-7");
+        assertThat(scannerFiles).as("the scanner's files never hold the credential").isTrue();
+
+        // the same service scanned anonymously is locked, so nothing reads as measured
+        var anonymous = new ByteArrayOutputStream();
+        assertThat(run(job(Map.of()), anonymous, VISITS_BOTH)).isZero();
+        assertThat(new ObjectMapper().readTree(anonymous.toByteArray()).path("coverage").toString())
+                .doesNotContain("\"status\":\"measured\"");
+    }
+
     @Test
     void invalidJobsPrintNothing() throws Exception {
         Map<String, Object> missing = new java.util.HashMap<>();
@@ -123,6 +202,38 @@ class SecurityZapCliTest {
                         job(Map.of("openApi", "relative.json")),
                         job(Map.of("allowedHost", "example.org")),
                         job(Map.of("maxRequestsPerSecond", 500)),
+                        job(Map.of("role", "reader")),
+                        job(Map.of("credential", Map.of("kind", "cookie", "value", "s=1"))),
+                        job(credential("re ader", Map.of("kind", "cookie", "value", "s=1"))),
+                        job(credential("reader", Map.of("kind", "basic", "value", "x"))),
+                        job(credential("reader", Map.of("kind", "header", "value", "x"))),
+                        job(
+                                credential(
+                                        "reader",
+                                        Map.of("kind", "header", "name", "Host", "value", "x"))),
+                        job(
+                                credential(
+                                        "reader",
+                                        Map.of(
+                                                "kind",
+                                                "header",
+                                                "name",
+                                                "Authorization",
+                                                "value",
+                                                "two words"))),
+                        job(
+                                credential(
+                                        "reader",
+                                        Map.of(
+                                                "kind", "cookie", "value", "s=1", "scheme",
+                                                "Bearer"))),
+                        job(credential("reader", Map.of("kind", "cookie", "value", "novalue"))),
+                        job(
+                                credential(
+                                        "reader",
+                                        Map.of(
+                                                "kind", "query", "name", "api_key", "prefix", "k ",
+                                                "value", "x"))),
                         "{\"target\":\"" + "x".repeat(SecurityZapCli.MAX_INPUT) + "\"}")) {
             var out = new ByteArrayOutputStream();
             assertThat(run(input, out, VISITS_BOTH))

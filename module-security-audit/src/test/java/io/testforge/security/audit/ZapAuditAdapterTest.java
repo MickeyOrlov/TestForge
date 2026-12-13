@@ -110,13 +110,51 @@ class ZapAuditAdapterTest {
         try (var context = context(asset("api-token"), 1200)) {
             assertThatThrownBy(() -> adapter(240).prepare(context))
                     .as("never silently anonymous")
-                    .hasMessageContaining("credentials");
+                    .hasMessageContaining("credential placement");
         }
         var host =
                 new Asset("db", Layer.NETWORK, TargetKind.HOST, "127.0.0.1", List.of(5432), null, null);
         try (var context = context(host, 1200)) {
             assertThatThrownBy(() -> adapter(240).prepare(context))
                     .hasMessageContaining("application URLs");
+        }
+    }
+
+    @Test
+    void anAssetCredentialTravelsOnlyInThePrivateJobAtTheConfiguredPlacement() throws Exception {
+        var adapter =
+                new ZapAuditAdapter(
+                        Path.of("/usr/bin/java"),
+                        List.of(Path.of("/opt/app/lib/module-security.jar")),
+                        Path.of("/usr/local/bin/docker"),
+                        "2.17.0",
+                        Map.of("GET /search", "search"),
+                        300,
+                        10,
+                        240,
+                        SecurityAuditCredentials.Placement.header("Authorization", "Bearer"));
+        try (var context = context(asset("api-token"), 1200)) {
+            context.install("synthetic-token-42".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            try (var command = adapter.prepare(context)) {
+                JsonNode job = new ObjectMapper().readTree(command.input());
+                assertThat(job.path("role").asText()).isEqualTo("api-token");
+                assertThat(job.path("credential").path("kind").asText()).isEqualTo("header");
+                assertThat(job.path("credential").path("name").asText()).isEqualTo("Authorization");
+                assertThat(job.path("credential").path("prefix").asText()).isEqualTo("Bearer ");
+                assertThat(job.path("credential").path("value").asText())
+                        .isEqualTo("synthetic-token-42");
+                assertThat(command.arguments()).noneMatch(a -> a.contains("synthetic-token-42"));
+                assertThat(Files.readString(dir.resolve("bridge.args")))
+                        .doesNotContain("synthetic-token-42");
+                assertThat(command.toString()).doesNotContain("synthetic-token-42");
+            }
+        }
+        // an asset without a reference stays anonymous even when a placement is configured
+        try (var context = context(asset(null), 1200);
+                var command = adapter.prepare(context)) {
+            JsonNode job = new ObjectMapper().readTree(command.input());
+            assertThat(job.has("role")).isFalse();
+            assertThat(job.has("credential")).isFalse();
         }
     }
 

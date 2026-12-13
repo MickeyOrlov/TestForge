@@ -12,7 +12,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Runs the reviewed Nuclei policy on explicit anonymous GET pages. */
+/**
+ * Runs the reviewed Nuclei policy on explicit GET pages. The scanner's own headers never reach the
+ * service; the pages are fetched anonymously unless the process bridge supplies a credential, which
+ * only the gateway sends.
+ */
 public final class SecurityNucleiRunner {
     private static final String CHECK = "nuclei-headers-v1";
     private static final Pattern PAGE_PATH =
@@ -37,12 +41,26 @@ public final class SecurityNucleiRunner {
     private final SecurityNucleiProperties properties;
     private final SecurityCollector collector;
     private final NucleiEngine engine;
+    private final java.util.function.Supplier<SecurityScanGateway.Credential> credential;
+    private final String role;
 
     public SecurityNucleiRunner(
             SecurityNucleiProperties properties, SecurityCollector collector, NucleiEngine engine) {
+        this(properties, collector, engine, SecurityScanGateway.Credential::anonymous, null);
+    }
+
+    /** The process bridge's runner: {@code role} labels the coverage rows, never the credential. */
+    SecurityNucleiRunner(
+            SecurityNucleiProperties properties,
+            SecurityCollector collector,
+            NucleiEngine engine,
+            java.util.function.Supplier<SecurityScanGateway.Credential> credential,
+            String role) {
         this.properties = properties;
         this.collector = collector;
         this.engine = engine;
+        this.credential = java.util.Objects.requireNonNull(credential);
+        this.role = role;
     }
 
     public void scanPages(List<String> paths, String target) {
@@ -87,7 +105,7 @@ public final class SecurityNucleiRunner {
             collector.covered(
                     CHECK,
                     "GET " + route.template(),
-                    null,
+                    role,
                     scan.failure() == null ? "measured" : "not_measured",
                     scan.failure() == null
                             ? "Reviewed Nuclei header template completed"
@@ -104,7 +122,7 @@ public final class SecurityNucleiRunner {
 
     private Scan execute(URI uri, List<SecurityScanGateway.Route> routes) throws Exception {
         Path dir = Files.createTempDirectory("testforge-nuclei-");
-        try (var gateway = new SecurityScanGateway(uri, properties.limits(), routes)) {
+        try (var gateway = new SecurityScanGateway(uri, properties.limits(), routes, credential)) {
             var targets = new LinkedHashMap<String, String>();
             routes.forEach(
                     route ->

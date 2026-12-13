@@ -24,6 +24,12 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-security-audit: authenticated ZAP and Nuclei scans. An asset's `credentialRef` is resolved
+  by a `SecurityAuditExecutionContext.Secrets` bean (`SecurityAuditCredentials.environment()` reads
+  `TESTFORGE_AUDIT_CREDENTIAL_<REF>`) and placed as a header, cookie or query parameter configured on
+  the adapter (`SecurityAuditCredentials.Placement`). The value travels only in the bridge's stdin job;
+  module-security's scoped gateway alone sends it, so the scanner, its files and the report never hold
+  it. Static credentials only, no login flow. Closes the main gap of the stage 9 pilot.
 - module-security-audit stage 9 pilot: `securityAuditPilot` (example-tests, tag `pilot`) runs the
   audit against rest.vulnweb.com (ZAP, Nuclei) and scanme.nmap.org (Nmap); results and the MVP
   boundary in `docs/security-audit-pilot.md`.

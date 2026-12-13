@@ -24,7 +24,9 @@ import java.util.Set;
  * <p>Input (strict JSON, at most 64 KiB): {@code target} (an HTTP(S) origin with an optional literal
  * base path), {@code allowedHost}, {@code paths} (the literal GET pages to scan), {@code docker}
  * (absolute path of the Docker CLI), {@code maxRequests}, {@code maxRequestsPerSecond} and {@code
- * timeBudgetSeconds}. Only the pinned image and its one hash-checked template run, through the scoped
+ * timeBudgetSeconds}, and optionally {@code role} with {@code credential} ({@link
+ * SecurityBridgeCredential}): the gateway then sends the credential on every page request, and Nuclei
+ * never sees it. Only the pinned image and its one hash-checked template run, through the scoped
  * read-only gateway. Exit 0 with a report — a scan that did not complete is a report too, with its pages
  * not_measured — 2 on invalid input, 3 when no report could be produced. Neither input values nor causes
  * are printed.
@@ -49,7 +51,10 @@ public final class SecurityNucleiCli {
             byte[] bytes = in.readNBytes(MAX_INPUT + 1);
             if (bytes.length > MAX_INPUT) return 2;
             JsonNode job = new ObjectMapper().readTree(bytes);
-            if (job == null || !job.isObject() || job.size() != FIELDS.size()) return 2;
+            if (job == null || !job.isObject()) return 2;
+            var credential = SecurityBridgeCredential.parse(job);
+            int optional = credential.anonymous() ? 0 : SecurityBridgeCredential.FIELDS.size();
+            if (job.size() != FIELDS.size() + optional) return 2;
             for (String field : FIELDS) if (!job.has(field)) return 2;
             Path docker = absolute(text(job, "docker"));
             if (!Files.isExecutable(docker)) return 2;
@@ -70,7 +75,12 @@ public final class SecurityNucleiCli {
                             number(job, "maxRequests"),
                             number(job, "maxRequestsPerSecond"));
             SecurityCollector collector = new SecurityCollector(10000);
-            new SecurityNucleiRunner(nuclei, collector, engines.create(docker.toString()))
+            new SecurityNucleiRunner(
+                            nuclei,
+                            collector,
+                            engines.create(docker.toString()),
+                            credential::credential,
+                            credential.role())
                     .scanPages(List.copyOf(paths), text(job, "target"));
             Path output = workDirectory.resolve("security");
             new SecurityRunner(
