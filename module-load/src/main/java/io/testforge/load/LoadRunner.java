@@ -69,6 +69,7 @@ public final class LoadRunner {
         String detail = "k6 could not be started; check the configured executable";
         Integer exitCode = null;
         LoadReport.Metrics metrics = null;
+        LoadReport.Capacity capacity = null;
         boolean interrupted = false;
         try {
             Map<String, String> environment = environment(runId, summary, html);
@@ -102,11 +103,17 @@ public final class LoadRunner {
                     detail = "k6 did not complete normally; inspect the script/configuration (exit " + exitCode + ")";
                 } else {
                     try {
-                        metrics = K6Summary.read(summary, properties.policy());
+                        K6Summary.Result parsed = K6Summary.read(summary, properties.policy(), properties.capacity());
+                        metrics = parsed.metrics();
+                        capacity = parsed.capacity();
                         if (metrics.failedThresholds() > 0) {
                             outcome = LoadReport.Outcome.THRESHOLDS_FAILED;
                             detail = "Native k6 thresholds failed" + (metrics.droppedIterations() > 0
-                                    ? "; k6 also dropped iterations; the requested workload was not fully delivered" : "");
+                                    ? "; k6 also dropped iterations; the requested workload was not fully delivered" : "")
+                                    + (parsed.capacityProblem() == null ? "" : "; " + parsed.capacityProblem());
+                        } else if (parsed.capacityProblem() != null) {
+                            outcome = LoadReport.Outcome.INVALID_RESULT;
+                            detail = parsed.capacityProblem();
                         } else if (properties.policy().failOnEmptyThresholds() && metrics.emptyThresholds() > 0) {
                             outcome = LoadReport.Outcome.INVALID_RESULT;
                             detail = metrics.emptyThresholds() + " native thresholds saw no sample — a tag filter "
@@ -125,6 +132,17 @@ public final class LoadRunner {
                             outcome = LoadReport.Outcome.PASSED;
                             detail = metrics.thresholds() == 0 ? "k6 completed; no native thresholds configured"
                                     : "k6 completed and all native thresholds passed";
+                        }
+                        if (capacity != null && Boolean.FALSE.equals(capacity.requiredMet())) {
+                            String below = "the service level held only up to " + (capacity.sustainedRate() == null
+                                    ? "no step" : number(capacity.sustainedRate()) + "/s") + ", below the required "
+                                    + number(capacity.requiredRate()) + "/s";
+                            if (outcome == LoadReport.Outcome.PASSED) {
+                                outcome = LoadReport.Outcome.THRESHOLDS_FAILED;
+                                detail = "Capacity: " + below;
+                            } else if (outcome == LoadReport.Outcome.THRESHOLDS_FAILED) {
+                                detail += "; capacity: " + below;
+                            }
                         }
                     } catch (LoadException | IOException e) {
                         outcome = LoadReport.Outcome.INVALID_RESULT;
@@ -148,7 +166,8 @@ public final class LoadRunner {
         }
         String finishedAt = Instant.now().toString();
         LoadReport report = new LoadReport(1, runId, outcome, version, scriptHash, startedAt,
-                finishedAt, exitCode, detail, metrics, directory.toString(), dashboardUrl(runId, startedAt, finishedAt));
+                finishedAt, exitCode, detail, metrics, directory.toString(), dashboardUrl(runId, startedAt, finishedAt),
+                capacity);
         try {
             write(report, directory, html);
             return report;
@@ -182,6 +201,11 @@ public final class LoadRunner {
         environment.put("K6_WEB_DASHBOARD_OPEN", "false");
         environment.put("K6_WEB_DASHBOARD_EXPORT", properties.htmlReport() ? html.toAbsolutePath().toString() : "");
         environment.put("K6_NO_USAGE_REPORT", "true");
+        CapacityProperties capacity = properties.capacity();
+        if (capacity.enabled()) {
+            environment.put(CapacityProperties.RATES_VARIABLE, capacity.ratesVariable());
+            environment.put(CapacityProperties.HOLD_VARIABLE, capacity.holdVariable());
+        }
         PrometheusProperties prometheus = properties.prometheus();
         if (prometheus.enabled()) {
             environment.put("K6_PROMETHEUS_RW_SERVER_URL", prometheus.remoteWriteUrl());
@@ -226,6 +250,62 @@ public final class LoadRunner {
         return removed;
     }
 
+    /** The staircase as a table, the sustained rate in words, and what the generator said about itself. */
+    static String capacityMarkdown(LoadReport.Capacity capacity, long dropped) {
+        StringBuilder text = new StringBuilder("\n## Capacity").append(capacity.scenario() == null ? ""
+                : " — scenario " + capacity.scenario()).append("\n\n");
+        String level = "p95 ≤ " + number(capacity.maxP95Millis()) + " ms, errors ≤ " + percent(capacity.maxErrorRate())
+                + ", at least " + percent(capacity.minDelivered()) + " of the offered iterations delivered";
+        if (capacity.sustainedRate() == null) {
+            text.append("No step held the service level (").append(level).append("); the first step, ")
+                    .append(number(capacity.breakingRate())).append("/s, already failed it. The limit is below ")
+                    .append(number(capacity.breakingRate())).append("/s; start the staircase lower.\n");
+        } else if (capacity.breakingRate() == null) {
+            text.append("Every step held the service level (").append(level).append(") up to ")
+                    .append(number(capacity.sustainedRate())).append("/s: the staircase ran out before the system "
+                            + "did. The capacity is at least that rate; this run did not find the limit.\n");
+        } else {
+            text.append("Held the service level (").append(level).append(") up to **")
+                    .append(number(capacity.sustainedRate())).append("/s**; ")
+                    .append(number(capacity.breakingRate())).append("/s was the first step that did not. The limit "
+                            + "lies between the two: steps between them would narrow it.\n");
+        }
+        if (capacity.requiredRate() != null) {
+            text.append("\nRequired: at least ").append(number(capacity.requiredRate())).append("/s — ")
+                    .append(capacity.requiredMet() ? "met" : "**not met**").append(".\n");
+        }
+        text.append("\n| Offered/s | Delivered/s | Delivered | OK requests/s | p95 ms | p99 ms | Errors | Held |\n")
+                .append("|---:|---:|---:|---:|---:|---:|---:|---|\n");
+        for (LoadReport.Step step : capacity.steps()) {
+            text.append("| ").append(number(step.offeredRate()))
+                    .append(" | ").append(number(step.deliveredRate()))
+                    .append(" | ").append(percent(step.deliveredShare()))
+                    .append(" | ").append(step.okRequestsPerSecond() == null ? "—" : number(step.okRequestsPerSecond()))
+                    .append(" | ").append(step.p95Millis() == null ? "—" : number(step.p95Millis()))
+                    .append(" | ").append(step.p99Millis() == null ? "—" : number(step.p99Millis()))
+                    .append(" | ").append(step.errorRate() == null ? "—" : percent(step.errorRate()))
+                    .append(" | ").append(step.held() ? "yes" : "no: " + String.join(", ", step.reasons()))
+                    .append(" |\n");
+        }
+        text.append("\nDelivered/s is k6's completed iterations of the step over its ")
+                .append(number(capacity.stepHoldSeconds())).append(" s hold.");
+        if (dropped > 0) {
+            text.append(" k6 dropped ").append(dropped).append(" iterations in this run: it had no free VU when an "
+                    + "arrival was due. Where a step was under-delivered, the system was offered less than its "
+                    + "nominal rate and its latency is a lower bound.");
+        }
+        return text.append('\n').toString();
+    }
+
+    private static String number(double value) {
+        return value == Math.rint(value) && Math.abs(value) < 1e15
+                ? String.valueOf((long) value) : String.format(java.util.Locale.ROOT, "%.1f", value);
+    }
+
+    private static String percent(double share) {
+        return String.format(java.util.Locale.ROOT, "%.1f%%", share * 100);
+    }
+
     private void write(LoadReport report, Path directory, Path html) {
         Path json = directory.resolve("report.json");
         Path markdown = directory.resolve("report.md");
@@ -249,6 +329,9 @@ public final class LoadRunner {
                         .append("\n- dropped iterations: ").append(metrics.droppedIterations())
                         .append("\n- failed thresholds: ").append(metrics.failedThresholds())
                         .append(" / ").append(metrics.thresholds()).append('\n');
+            }
+            if (report.capacity() != null) {
+                text.append(capacityMarkdown(report.capacity(), report.metrics().droppedIterations()));
             }
             Files.writeString(markdown, text.toString());
         } catch (IOException e) {

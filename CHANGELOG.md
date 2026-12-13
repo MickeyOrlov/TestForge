@@ -24,6 +24,13 @@ semantic versioning for its git tags.
 - Version floors over the Spring Boot BOM for every published module, from `./gradlew osvScan`: Jackson 2.22.3 (jackson-bom; also aligns the 2.21.4/2.22.0 split), OpenTelemetry 1.67.0 (bom), amqp-client 5.37.0, lz4-java 1.11.4, snappy-java 1.1.10.9, guava 33.7.2-jre. 43 vulnerable package versions (18 high) → 0. Declared before the Boot platform so Maven consumers get them too (published POMs list them first).
 
 ### Added
+- module-load: capacity staircase reading (`forge.load.capacity`, off by default). k6 runs an
+  open-model staircase whose rates and hold come from the properties (`rates`, `step-hold`, passed
+  as `TESTFORGE_LOAD_STEP_RATES` / `_HOLD_SECONDS`); TestForge reads k6's per-step sub-metrics into a
+  table in `report.md` and `capacity` in `report.json`: delivered rate, successful requests/s, p95,
+  p99, errors, why a step did not hold, the sustained rate and the first breaking step. A missing or
+  unplanned step is INVALID_RESULT; a step no sample reached fails as `no samples`. `required-rate`
+  not reached ends the run THRESHOLDS_FAILED. Starting script: `docs/examples/load-capacity.js`.
 - module-security-audit: authenticated ZAP and Nuclei scans. An asset's `credentialRef` is resolved
   by a `SecurityAuditExecutionContext.Secrets` bean (`SecurityAuditCredentials.environment()` reads
   `TESTFORGE_AUDIT_CREDENTIAL_<REF>`) and placed as a header, cookie or query parameter configured on

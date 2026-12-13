@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 public record LoadProperties(boolean enabled, String command, String expectedVersion, String script,
                              String baseUrl, String outputDir, Duration timeout,
                              Map<String, String> environment, boolean htmlReport, PrometheusProperties prometheus,
-                             LoadPolicyProperties policy) {
+                             LoadPolicyProperties policy, CapacityProperties capacity) {
     @ConstructorBinding
     public LoadProperties {
         command = command == null || command.isBlank() ? "k6" : command;
@@ -24,6 +24,7 @@ public record LoadProperties(boolean enabled, String command, String expectedVer
         environment = Map.copyOf(environment == null ? Map.of() : environment);
         prometheus = prometheus == null ? new PrometheusProperties(false, null, null, null, null, null) : prometheus;
         policy = policy == null ? new LoadPolicyProperties(null, null, null) : policy;
+        capacity = capacity == null ? CapacityProperties.disabled() : capacity;
         for (String key : environment.keySet()) {
             String reserved = key.toUpperCase(java.util.Locale.ROOT);
             if (!key.matches("[A-Za-z_][A-Za-z0-9_]*") || reserved.startsWith("K6_")
@@ -32,6 +33,14 @@ public record LoadProperties(boolean enabled, String command, String expectedVer
                 throw new IllegalArgumentException("forge.load.environment contains a reserved or invalid key");
             }
         }
+    }
+
+    public LoadProperties(boolean enabled, String command, String expectedVersion, String script,
+                          String baseUrl, String outputDir, Duration timeout,
+                          Map<String, String> environment, boolean htmlReport, PrometheusProperties prometheus,
+                          LoadPolicyProperties policy) {
+        this(enabled, command, expectedVersion, script, baseUrl, outputDir, timeout, environment, htmlReport, prometheus,
+                policy, null);
     }
 
     public LoadProperties(boolean enabled, String command, String expectedVersion, String script,
