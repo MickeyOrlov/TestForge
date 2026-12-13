@@ -508,7 +508,10 @@ SecurityAuditAdapter nmap() {
 - **Inventory, not guesses.** One target, `host`. Every requested port gets a coverage row
   (`nmap-tcp-<port>`). An open port is a finding `nmap-open-tcp-<port>`: `info` when it is in the
   adapter's declared exposed ports, `medium` (OWASP API8:2023, unhealthy) when it is not. Closed and
-  filtered ports are measured without a finding. No banner, service name or version is reported.
+  filtered ports are measured without a finding, with two exceptions found in the stage 9 pilot:
+  when every requested port is filtered, nothing shows the host was reached and every port stays
+  not_measured; a declared exposed port that did not accept a connection stays not_measured. No
+  banner, service name or version is reported.
 - **Not clean unless measured.** A different Nmap release, a failed or timed-out run, XML that does
   not describe exactly the requested scan (release, connect scan, port set, single address, finished
   successfully) leaves every port not_measured. A port Nmap left as `open|filtered` or did not report
@@ -641,6 +644,14 @@ run --enable-run --profile audit/profile.json --output build/security-audit \
 
 Tests: `SecurityAuditHistoryTest`, `SecurityAuditGateTest`, `SecurityAuditCliTest`
 (`historyAndTriageTurnARunIntoAGateVerdict`).
+
+## Stage 9: pilot
+
+`./gradlew :example-tests:securityAuditPilot` runs the audit against two public systems whose owners
+invite scanning (rest.vulnweb.com with ZAP and Nuclei, scanme.nmap.org with Nmap) and writes each
+system's report, ledger, gate verdict, DefectDojo export and summary to
+`example-tests/build/security-audit-pilot/`. It reaches the internet and is never part of a build
+(tag `pilot`). Results, the defect it found and the MVP boundary: `docs/security-audit-pilot.md`.
 
 ## Stage 8b: DefectDojo export
 

@@ -69,7 +69,9 @@ Acceptance is SecurityAuditTestsslIT (securityTlsTest, tag testssl, one JVM per 
 Stage 6b: NmapAuditAdapter starts NmapAuditBridge (this module) for NETWORK HOST assets
 with explicit ports and a literal IP (DNS names refused). Native pinned Nmap, unprivileged
 connect scan only: no discovery, DNS, -sV, -O or NSE. Single target alias host; one coverage
-row per port; open ports are info if declared exposed by the adapter, else medium. Version
+row per port; open ports are info if declared exposed by the adapter, else medium. All ports
+filtered = host not shown reached = every port not_measured; a declared exposed port that is not
+open = not_measured (stage 9 pilot defect: an unreachable host read as clean). Version
 mismatch, failed run or XML not matching the requested scan leaves every port not_measured.
 Acceptance is SecurityAuditNmapIT (nmapTest, tag nmap); NmapAuditBridgeTest runs recorded XML.
 
