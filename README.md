@@ -154,7 +154,7 @@ database".
 
 All production modules publish independently; `example-tests` is not an
 artifact. The default development version is `1.4.0-SNAPSHOT`; the latest release is
-`io.github.mickeyorlov.testforge:<module>:1.3.0` on GitHub Packages.
+`io.github.mickeyorlov.testforge:<module>:1.3.1` on GitHub Packages.
 
 ```bash
 ./gradlew publishTestForgeLibraries

@@ -6,6 +6,14 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-14
+
+### Fixed
+- The 1.3.0 packages could not be published: on GitHub Actions `GITHUB_SHA` gave
+  `QualityHistoryTest`'s run without a revision one, and the build failed. `QualityRunner` reads the CI's
+  variables through an injectable lookup, and the test sets none. No library change; 1.3.1 is the first
+  1.3 version on GitHub Packages.
+
 ## [1.3.0] - 2026-12-14
 
 ### Fixed
@@ -1211,7 +1219,8 @@ semantic versioning for its git tags.
   `application-staging.example.yml`, adaptation checklist, Docker runner image,
   GitLab + GitHub CI.
 
-[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.1
 [1.3.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.2.0
 [1.1.0]: https://keepachangelog.com/
