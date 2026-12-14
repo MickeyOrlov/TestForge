@@ -144,6 +144,17 @@ class ModuleConventionTest {
     }
 
     @Test
+    void ciPullsThePinnedZapImage() throws IOException {
+        Matcher pinned = Pattern.compile("\"(zaproxy/zap-stable@sha256:[0-9a-f]{64})\"").matcher(Files.readString(
+                ROOT.resolve("module-security/src/main/java/io/testforge/security/SecurityActiveProperties.java")));
+        assertThat(pinned.find()).as("SecurityActiveProperties pins a ZAP image by digest").isTrue();
+
+        assertThat(Files.readString(ROOT.resolve(".github/workflows/build.yml")))
+                .as("the container suite runs ZAP with --pull=never: CI must pull the very image the code pins")
+                .contains("docker pull " + pinned.group(1));
+    }
+
+    @Test
     void dockerfileCopiesEveryAppliedScriptBeforeTheWarmup() throws IOException {
         String dockerfile = Files.readString(ROOT.resolve("Dockerfile"));
         String warmup = dockerfile.substring(0, dockerfile.indexOf("RUN ./gradlew"));

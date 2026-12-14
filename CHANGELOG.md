@@ -13,6 +13,12 @@ semantic versioning for its git tags.
   their median is the issue `capacity <scenario>` and turns a PASS into a WARN. Runs of another plan are
   counted, not compared; the peak is listed, never judged.
 
+### Fixed
+- CI's nightly container suite failed every ZAP test (`SecurityZapIT`, `SecurityAuditZapIT`) with
+  `ZAP STARTUP failed (exit 125)`: the engine runs the pinned image with `--pull=never` and the runner
+  never had it. The job now pulls the pinned image first; `architecture-tests` checks that it pulls the
+  very reference `SecurityActiveProperties` pins.
+
 ## [1.3.1] - 2026-12-14
 
 ### Fixed
