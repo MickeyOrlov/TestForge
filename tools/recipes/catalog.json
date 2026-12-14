@@ -1,0 +1,184 @@
+{
+  "a11y": {
+    "goal": "Check page accessibility with axe",
+    "example": "example-tests/src/test/java/io/testforge/example/A11yAxeIT.java",
+    "inputs": [],
+    "fixture": "module-a11y/src/test/java/io/testforge/a11y/A11yTest.java"
+  },
+  "api-codegen": {
+    "goal": "Generate Java clients from OpenAPI",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiCodegenExampleTest.java",
+    "inputs": [],
+    "fixture": "module-api-codegen/src/test/java/io/testforge/api/codegen/OpenApiJavaCodeGeneratorTest.java"
+  },
+  "api-discovery": {
+    "goal": "Catalog operations in a bundled OpenAPI document",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiDiscoveryExampleTest.java",
+    "inputs": [
+      "spec"
+    ]
+  },
+  "api-explorer": {
+    "goal": "Compare responses with documented schemas",
+    "example": "example-tests/src/test/java/io/testforge/example/ContractGuardExampleTest.java",
+    "inputs": [],
+    "fixture": "module-api-explorer/src/test/java/io/testforge/api/explorer/ResponseContractCheckerTest.java",
+    "support": [
+      "java/io/testforge/api/explorer/ExplorerFixtures.java",
+      "resources/openapi/explorer-demo.yaml",
+      "resources/openapi/explorer-media-ranges.yaml"
+    ]
+  },
+  "api-fuzz": {
+    "goal": "Redact URLs in local test reports",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiFuzzExampleTest.java",
+    "inputs": [],
+    "fixture": "module-api-fuzz/src/test/java/io/testforge/api/fuzz/UrlRedactorTest.java"
+  },
+  "auth": {
+    "goal": "Apply credentials by role",
+    "example": "example-tests/src/test/java/io/testforge/example/AuthExampleTest.java",
+    "inputs": [],
+    "fixture": "module-auth/src/test/java/io/testforge/auth/AuthFilterTest.java"
+  },
+  "contract": {
+    "goal": "Validate a JSON payload against JSON Schema",
+    "example": "example-tests/src/test/java/io/testforge/example/JsonContractValidatorTest.java",
+    "inputs": [
+      "schema",
+      "payload"
+    ],
+    "fixture": "module-contract/src/test/java/io/testforge/contract/json/SchemaContractUnitTest.java"
+  },
+  "contract-monitor": {
+    "goal": "Detect event shape changes",
+    "example": "example-tests/src/test/java/io/testforge/example/ContractMonitorExampleTest.java",
+    "inputs": [],
+    "fixture": "module-contract-monitor/src/test/java/io/testforge/contract/monitor/ShapeDiffTest.java"
+  },
+  "data": {
+    "goal": "Render test fixtures with variables",
+    "example": "example-tests/src/test/java/io/testforge/example/DataHelpersTest.java",
+    "inputs": [],
+    "fixture": "module-data/src/test/java/io/testforge/data/TemplateRendererTest.java"
+  },
+  "db": {
+    "goal": "Wait for persisted data",
+    "example": "example-tests/src/test/java/io/testforge/example/DbWaiterTest.java",
+    "inputs": [],
+    "fixture": "module-db/src/test/java/io/testforge/db/DbWaiterTest.java"
+  },
+  "db-contract": {
+    "goal": "Compare database schema snapshots",
+    "example": "example-tests/src/test/java/io/testforge/example/DbContractExampleTest.java",
+    "inputs": [],
+    "fixture": "module-db-contract/src/test/java/io/testforge/db/contract/diff/DbSchemaComparatorTest.java",
+    "support": [
+      "java/io/testforge/db/contract/TestSchemas.java"
+    ]
+  },
+  "faults": {
+    "goal": "Manage test dependency fault scopes",
+    "example": "example-tests/src/test/java/io/testforge/example/FaultsToxiproxyIT.java",
+    "inputs": [],
+    "fixture": "module-faults/src/test/java/io/testforge/faults/FaultsTest.java"
+  },
+  "flow": {
+    "goal": "Measure state transitions",
+    "example": "example-tests/src/test/java/io/testforge/example/FlowRunnerTest.java",
+    "inputs": [],
+    "fixture": "module-flow/src/test/java/io/testforge/flow/FlowCoverageTest.java"
+  },
+  "gherkin": {
+    "goal": "Resolve scenario variables",
+    "example": "example-tests/src/test/java/io/testforge/example/gherkin/GherkinExampleSuite.java",
+    "inputs": [],
+    "fixture": "module-gherkin/src/test/java/io/testforge/gherkin/ScenarioVariablesTest.java"
+  },
+  "http": {
+    "goal": "Check HTTP 200 on a local path",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiClientExampleTest.java",
+    "inputs": [
+      "port",
+      "path"
+    ]
+  },
+  "kafka": {
+    "goal": "Buffer observed Kafka events",
+    "example": "example-tests/src/test/java/io/testforge/example/KafkaProbeTest.java",
+    "inputs": [],
+    "fixture": "module-kafka/src/test/java/io/testforge/kafka/KafkaMessageBufferTest.java"
+  },
+  "load": {
+    "goal": "Evaluate load capacity from recorded data",
+    "example": "example-tests/src/test/java/io/testforge/example/LoadExampleTest.java",
+    "inputs": [],
+    "fixture": "module-load/src/test/java/io/testforge/load/CapacityTest.java"
+  },
+  "mail": {
+    "goal": "Match captured mail",
+    "example": "example-tests/src/test/java/io/testforge/example/MailpitIT.java",
+    "inputs": [],
+    "fixture": "module-mail/src/test/java/io/testforge/mail/MailTest.java"
+  },
+  "mobile-appium": {
+    "goal": "Select a device profile",
+    "example": "example-tests/src/test/java/io/testforge/example/AppiumWiringTest.java",
+    "inputs": [],
+    "fixture": "module-mobile-appium/src/test/java/io/testforge/mobile/appium/AppiumDeviceRegistryTest.java"
+  },
+  "mock": {
+    "goal": "Diagnose unmatched mock requests",
+    "example": "example-tests/src/test/java/io/testforge/example/ScopedMockIsolationTest.java",
+    "inputs": [],
+    "fixture": "module-mock/src/test/java/io/testforge/mock/StubMismatchAnalyzerTest.java"
+  },
+  "quality": {
+    "goal": "Assign quality findings to owners",
+    "example": "example-tests/src/test/java/io/testforge/example/QualityAssessmentExampleTest.java",
+    "inputs": [],
+    "fixture": "module-quality/src/test/java/io/testforge/quality/CodeOwnersTest.java"
+  },
+  "rabbitmq": {
+    "goal": "Match messages in a RabbitMQ probe",
+    "example": "example-tests/src/test/java/io/testforge/example/RabbitMqProbeIT.java",
+    "inputs": [],
+    "fixture": "module-rabbitmq/src/test/java/io/testforge/rabbitmq/RabbitProbeUnitTest.java"
+  },
+  "reporting": {
+    "goal": "Summarize run artifacts",
+    "example": "example-tests/src/test/java/io/testforge/example/ArtifactReportingExampleTest.java",
+    "inputs": [],
+    "fixture": "module-reporting/src/test/java/io/testforge/reporting/ArtifactSummaryActionabilityTest.java"
+  },
+  "security": {
+    "goal": "Review local response evidence",
+    "example": "example-tests/src/test/java/io/testforge/example/SecurityPassiveExampleTest.java",
+    "inputs": [],
+    "fixture": "module-security/src/test/java/io/testforge/security/SecurityPassiveTest.java"
+  },
+  "security-audit": {
+    "goal": "Aggregate saved assessment results",
+    "example": "example-tests/src/test/java/io/testforge/example/SecurityAuditResultsExampleTest.java",
+    "inputs": [],
+    "fixture": "module-security-audit/src/test/java/io/testforge/security/audit/SecurityAuditResultsTest.java"
+  },
+  "state": {
+    "goal": "Describe a desired fixture state",
+    "example": "example-tests/src/test/java/io/testforge/example/StateRecipePreparedDataTest.java",
+    "inputs": [],
+    "fixture": "module-state/src/test/java/io/testforge/state/StateRequestTest.java"
+  },
+  "web": {
+    "goal": "Prepare pages for a UI suite",
+    "example": "example-tests/src/test/java/io/testforge/example/PrewarmExampleTest.java",
+    "inputs": [],
+    "fixture": "module-web/src/test/java/io/testforge/web/prewarm/PrewarmRunnerTest.java"
+  },
+  "web-playwright": {
+    "goal": "Collect browser diagnostics",
+    "example": "example-tests/src/test/java/io/testforge/example/PlaywrightSmokeIT.java",
+    "inputs": [],
+    "fixture": "module-web-playwright/src/test/java/io/testforge/web/playwright/BrowserJournalTest.java"
+  }
+}

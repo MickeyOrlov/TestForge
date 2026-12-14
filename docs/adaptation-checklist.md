@@ -17,10 +17,11 @@ and agents alike; the detailed playbook lives in [AGENTS.md](../AGENTS.md).
       build.gradle into forked test JVMs)
 - [ ] CI: one job per environment (see `.gitlab-ci.yml` / `.github/workflows`)
 
-## 3. Modules (delete what you don't need first)
+## 3. Modules
 
-- [ ] Remove unused module directories + their `settings.gradle` lines;
-      build must stay green after deletion
+- [ ] For an independent project use [recipes](../tools/recipes/README.md).
+      A source fork removing modules must also update dependent examples,
+      build references, recipe cards and architecture rules.
 - [ ] **module-mock**: find the request field that ties a downstream call to
       one scenario; point `forge.mock.scope-json-path` at it. Without it
       parallel runs WILL fight over shared stubs

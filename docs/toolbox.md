@@ -18,6 +18,11 @@ that adds, replaces or removes a tool updates its row here in the same commit.
 | own — review | TestForge's own code where a proven tool exists; needs a decision |
 | empty | a situation with no tool in the box yet |
 
+## Standalone recipes
+
+[Local recipe engine](../tools/recipes/README.md) | Gradle and JUnit | `tools/recipes` | glue.
+Use `python3 tools/recipes/forge.py list` for current project inputs and fixture coverage.
+
 ## Every day
 
 | Situation | Tool | In TestForge | Status |

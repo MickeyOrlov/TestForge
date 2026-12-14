@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- Standalone consumer recipes for all modules, with explicit project inputs for HTTP,
+  OpenAPI catalogs and JSON Schema validation.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained
   (`capacity`: plan, sustained and breaking rate, peak successful requests/s). `load` lists them for the
   current run and over the earlier runs of the same plan; with `min-runs` of them, a sustained rate below
@@ -14,6 +16,8 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- API discovery reports unhealthy when disabled, unconfigured or given an empty catalog.
+  Explicit `assertHealthy()` calls now fail in these cases.
 - CI's nightly container suite failed every ZAP test (`SecurityZapIT`, `SecurityAuditZapIT`) with
   `ZAP STARTUP failed (exit 125)`: the engine runs the pinned image with `--pull=never` and the runner
   never had it. The job now pulls the pinned image first; `architecture-tests` checks that it pulls the

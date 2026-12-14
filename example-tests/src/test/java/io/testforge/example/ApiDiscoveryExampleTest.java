@@ -41,6 +41,7 @@ class ApiDiscoveryExampleTest {
         ApiDiscoveryReport report = discovery.run();
 
         assertThat(report.healthy()).isTrue();
+        assertThat(report.specs()).allMatch(spec -> spec.endpoints() > 0);
         assertThat(report.specs()).hasSize(1);
         assertThat(report.specs().getFirst().endpoints()).isEqualTo(2);
         assertThat(Path.of(report.specs().getFirst().catalogArtifact())).exists();

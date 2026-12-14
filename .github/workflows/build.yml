@@ -46,6 +46,22 @@ jobs:
             **/build/reports/tests/test/
           if-no-files-found: ignore
 
+  recipes:
+    name: Standalone recipe consumers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.console=plain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python3 tools/recipes/test_engine.py
+      - run: python3 tools/recipes/acceptance.py
+
   heavy-suites:
     name: Container- and browser-backed examples
     runs-on: ubuntu-latest # Docker and browser deps available out of the box

@@ -1,0 +1,22 @@
+package io.testforge.smoke;
+
+import io.testforge.contract.json.JsonContractValidator;
+import io.testforge.contract.json.SchemaContract;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest(classes = SmokeTestApplication.class)
+class PayloadTest {
+    @Autowired JsonContractValidator validator;
+
+    @Test void matchesSchema() throws Exception {
+        var schema = SchemaContract.fromResource("project", "schema.json");
+        var payload = Files.readString(Path.of("src/test/resources/payload.json"));
+        var violations = validator.validate(payload, schema);
+        assertTrue(violations.isEmpty(), () -> violations.size() + " schema violations");
+    }
+}
