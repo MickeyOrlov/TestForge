@@ -46,10 +46,13 @@ COPY module-web/build.gradle module-web/build.gradle
 COPY module-web-playwright/build.gradle module-web-playwright/build.gradle
 COPY module-mobile-appium/build.gradle module-mobile-appium/build.gradle
 COPY example-tests/build.gradle example-tests/build.gradle
+COPY example-tests/gradle example-tests/gradle
 COPY architecture-tests/build.gradle architecture-tests/build.gradle
-# NB: every module in settings.gradle needs its build.gradle here, or the
+# NB: every module in settings.gradle needs its build.gradle here, and every
+# script a build.gradle applies must be copied too, or the
 # warmup `gradlew help` fails — checked offline by architecture-tests
-# (ModuleConventionTest.dockerfileCopiesEveryModuleBuildFile)
+# (ModuleConventionTest.dockerfileCopiesEveryModuleBuildFile and
+# dockerfileCopiesEveryAppliedScriptBeforeTheWarmup)
 
 RUN ./gradlew --no-daemon help
 

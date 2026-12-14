@@ -20,12 +20,12 @@ rg -n --hidden --glob '!.git/**' --glob '!**/build/**' 'secret|password|token' .
 
 ## Library release
 
-The release after `v1.1.0` is `v1.2.0`; the next one is `v1.3.0`. Keep the
+The latest release is `v1.3.0`; the next one is `v1.4.0`. Keep the
 default development version at a `-SNAPSHOT`, then override it for the release:
 
 ```bash
-./gradlew publishTestForgeLibraries -PtestforgeVersion=1.2.0
-./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.2.0
+./gradlew publishTestForgeLibraries -PtestforgeVersion=1.3.0
+./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.3.0
 ```
 
 Release highlights:
@@ -43,6 +43,11 @@ Release highlights:
   inheritance + index/FK drift, prepared pool preload/refill/stats, unified
   run index for every producer, stateful API exploration (extraction,
   proposals, write chains, replay).
+- 1.3.0: `module-quality` (gate, history, release check), `module-load`
+  (k6 adapter, capacity staircase), `module-security-audit` (ZAP, Trivy,
+  testssl.sh, Nmap, Nuclei, Schemathesis, finding history and gate),
+  `module-security`, `module-a11y`, `module-faults`, `module-mail`,
+  `module-rabbitmq`, SBOM OSV and license scans.
 
 Suggested GitHub topics:
 
@@ -70,7 +75,7 @@ gh repo edit --add-topic java --add-topic spring-boot --add-topic qa \
   --add-topic kafka --add-topic testing --add-topic junit5
 ```
 
-Before creating `v1.2.0`, check local and remote tags and verify the target
+Before creating a release tag, check local and remote tags and verify the target
 Maven repository coordinates. The public GitHub Packages coordinates are
 `io.github.mickeyorlov.testforge:<module>:<version>`.
 

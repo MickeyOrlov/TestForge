@@ -6,7 +6,12 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Fixed
+- Docker runner image: the warmup `gradlew help` failed because the scripts `example-tests`
+  applies from `example-tests/gradle/` were not copied. `architecture-tests` now checks every
+  applied script, not only module build files.
 - module-security-audit: the Nmap bridge no longer reads an unreachable host as clean. When every
   requested port is filtered, or a declared exposed port does not accept a connection, those ports
   stay not measured and the job is incomplete (found by the stage 9 pilot).
@@ -1206,7 +1211,8 @@ semantic versioning for its git tags.
   `application-staging.example.yml`, adaptation checklist, Docker runner image,
   GitLab + GitHub CI.
 
-[Unreleased]: https://keepachangelog.com/
+[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.2.0
 [1.1.0]: https://keepachangelog.com/
 [1.0.0]: https://keepachangelog.com/
