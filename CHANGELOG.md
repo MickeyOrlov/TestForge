@@ -6,6 +6,8 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Fixed
 - module-security-audit: the Nmap bridge no longer reads an unreachable host as clean. When every
   requested port is filtered, or a declared exposed port does not accept a connection, those ports
@@ -1206,7 +1208,8 @@ semantic versioning for its git tags.
   `application-staging.example.yml`, adaptation checklist, Docker runner image,
   GitLab + GitHub CI.
 
-[Unreleased]: https://keepachangelog.com/
+[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.2.0
 [1.1.0]: https://keepachangelog.com/
 [1.0.0]: https://keepachangelog.com/

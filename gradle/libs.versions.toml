@@ -1,5 +1,5 @@
 [versions]
-testforge = "1.3.0-SNAPSHOT"
+testforge = "1.4.0-SNAPSHOT"
 spring-boot = "3.5.15"
 # Security floors over the Spring Boot BOM: the lowest releases without a known vulnerability
 # (./gradlew osvScan, OSV.dev, 2026-11-10). Drop one once the Boot BOM manages it at or above it.
