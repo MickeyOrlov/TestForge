@@ -1,0 +1,8 @@
+// test
+var vars = new ScenarioVariables();
+input.get("variables").fields().forEachRemaining(e -> vars.remember(e.getKey(), e.getValue().asText()));
+var source = Files.readString(file("scenario"));
+assertTrue(source.contains("$"+"{"));
+var result = vars.resolve(source);
+assertFalse(result.contains("$"+"{"));
+Files.writeString(output.resolve("resolved.feature"), result);

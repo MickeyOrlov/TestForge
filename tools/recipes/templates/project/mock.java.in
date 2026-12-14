@@ -1,0 +1,11 @@
+// test
+var stub = com.github.tomakehurst.wiremock.client.WireMock.get(
+        com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo(text("expected"))).build();
+var request = com.github.tomakehurst.wiremock.verification.LoggedRequest.createFrom(
+        com.github.tomakehurst.wiremock.http.ImmutableRequest.create()
+                .withAbsoluteUrl("http://localhost" + text("actual"))
+                .withMethod(com.github.tomakehurst.wiremock.http.RequestMethod.GET)
+                .withBody(new byte[0]).build());
+var diagnostic = StubMismatchAnalyzer.analyze(mapper, List.of(stub), request, "$.scope");
+mapper.writeValue(output.resolve("match.json").toFile(), diagnostic);
+assertTrue(stub.getRequest().match(request).isExactMatch());

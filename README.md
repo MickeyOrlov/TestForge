@@ -142,8 +142,9 @@ flowchart LR
 ## Start in a new project
 
 Use [standalone recipes](tools/recipes/README.md) to create a small, editable
-JUnit build alongside an application in any language. Each module has a local
-fixture. HTTP, OpenAPI discovery and JSON Schema also accept project inputs.
+JUnit build alongside an application in any language. Each of the 28 modules has a local
+fixture and a project check. Use `show <id>` for inputs and examples.
+PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
 python3 tools/recipes/forge.py list

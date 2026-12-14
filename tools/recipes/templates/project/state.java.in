@@ -1,0 +1,6 @@
+// test
+List<String> tags = mapper.convertValue(input.get("tags"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+var target = new StateRequest(tags, null).requireTargetTag();
+
+assertTrue(java.util.stream.StreamSupport.stream(input.get("targets").spliterator(), false).anyMatch(v -> v.asText().equals(target)), "Unknown target");
+Files.writeString(output.resolve("target.txt"), target);

@@ -1,0 +1,10 @@
+import io.testforge.api.discovery.*;
+// test
+var api = new OpenApiSpecParser().parse(new ApiSpecSource("project", "file:inputs/spec"));
+var op = new OperationSelector().select("project", api).stream()
+        .filter(o -> o.key().equals(text("operation"))).findFirst().orElseThrow();
+var exchange = new RuntimeExchange(Map.of(), null, input.get("status").intValue(), "application/json",
+        Map.of(), Files.readString(file("response")), 0L, null);
+var mismatches = new ResponseContractChecker(mapper).check(op, exchange);
+mapper.writeValue(output.resolve("mismatches.json").toFile(), mismatches);
+assertTrue(mismatches.isEmpty());

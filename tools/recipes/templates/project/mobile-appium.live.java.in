@@ -1,0 +1,9 @@
+// test
+var settings = mapper.readValue(file("matrix").toFile(), AppiumProperties.class);
+var device = new AppiumDeviceRegistry(settings).resolve(text("device"));
+var hub = device.hubUrl();
+assertTrue("http".equals(hub.getScheme()) && Set.of("127.0.0.1", "localhost").contains(hub.getHost())
+        && hub.getUserInfo() == null && hub.getPort() > 0 && hub.getPort() <= 65535);
+try (var session = new AppiumDriverFactory(settings).startSession(device)) {
+    assertTrue(session.driver().getPageSource().contains(text("contains")), "Text absent on initial screen");
+}

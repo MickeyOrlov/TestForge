@@ -26,6 +26,8 @@ def main(argv):
         cmd.add_argument("--out", required=action != "plan", help="fresh consumer directory")
         cmd.add_argument("--port", type=int, help="HTTP on 127.0.0.1")
         cmd.add_argument("--path", help="HTTP GET path, defaults to /health")
+        cmd.add_argument("--live-config", help="explicit local service connection, see show")
+        cmd.add_argument("--config", help="recipe JSON file, see show")
         cmd.add_argument("--spec", help="bundled OpenAPI 3 JSON")
         cmd.add_argument("--schema", help="bundled JSON Schema")
         cmd.add_argument("--payload", help="sample JSON document")
@@ -33,7 +35,7 @@ def main(argv):
         cmd.add_argument("--demo", action="store_true", help="use repository fixtures")
     args = parser.parse_args(argv)
     if args.action == "list":
-        return dict(status="OK", recipes=[dict(id=k, goal=v["goal"], inputs=v["inputs"])
+        return dict(status="OK", recipes=[dict(id=k, goal=v["goal"], inputs=v["inputs"], live="live" in v)
                                            for k, v in engine.CARDS.items()])
     if args.action == "doctor":
         return engine.doctor()
@@ -41,7 +43,7 @@ def main(argv):
         return dict(status="OK", recipe=args.recipe, modules=engine.modules(args.recipe),
                     guide="module-" + args.recipe + "/README.md", **engine.CARDS[args.recipe])
     inputs = {k: v for k, v in vars(args).items()
-              if k in ("port", "path", "spec", "schema", "payload") and v is not None}
+              if k in ("port", "path", "config", "live_config", "spec", "schema", "payload") and v is not None}
     if args.demo == bool(inputs):
         raise ValueError("Choose either --demo or explicit project inputs")
     return engine.execute(args.action, args.recipe, args.out or "qa-" + args.recipe, inputs, args.offline)

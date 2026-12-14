@@ -1,0 +1,10 @@
+// test
+try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
+        .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+        var browser = playwright.chromium().launch(); var context = browser.newContext()) {
+    context.setOffline(true);
+    var page = context.newPage();
+    page.setContent(Files.readString(file("html")));
+    var props = new A11yProperties(true, null, null, null, null, output.toString(), null, null, null);
+    new A11y(props, new AxeEngine(), io.testforge.artifact.ArtifactSink.NO_OP).assertNoNewViolations(page, "/snapshot");
+}

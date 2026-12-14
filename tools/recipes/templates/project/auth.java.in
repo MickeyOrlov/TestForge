@@ -1,0 +1,10 @@
+// test
+String token = System.getenv("TESTFORGE_ROLE_TOKEN");
+assertTrue(token != null && !token.isBlank(), "Set TESTFORGE_ROLE_TOKEN");
+var role = text("role");
+assertNotEquals(AuthContext.ANONYMOUS, role);
+var provider = new TokenProvider(Map.of(role, () -> new AccessToken(token, null)), Clock.systemUTC(), Duration.ZERO);
+var filter = new AuthFilter(provider, new AuthProperties(true, role, null, "Bearer", null, null, null, null));
+var result = io.restassured.RestAssured.given().baseUri("http://127.0.0.1:" + text("port"))
+        .redirects().follow(false).filter(filter).get(text("path"));
+assertEquals(input.get("status").intValue(), result.statusCode());

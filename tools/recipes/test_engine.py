@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,48 @@ class RecipeTest(unittest.TestCase):
                 if "fixture" in card:
                     self.assertTrue((engine.ROOT / card["fixture"]).is_file())
                 self.assertTrue(set(engine.modules(name)) <= modules | {"core"})
+
+    def test_every_card_has_a_project_entry(self):
+        for name, card in engine.CARDS.items():
+            with self.subTest(name=name):
+                self.assertTrue(card["inputs"])
+                if "config" in card["inputs"]:
+                    self.assertEqual(set(card["fields"]), set(card["sample"]))
+                    self.assertTrue(card["usage"])
+                    self.assertTrue((engine.HERE / "templates/project" / (name + ".java.in")).is_file())
+                if "live" in card:
+                    self.assertEqual(set(card["live"]["fields"]), set(card["live"]["sample"]))
+                    self.assertTrue((engine.HERE / "templates/project" / (name + ".live.java.in")).is_file())
+
+    def test_config_resolution_and_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "config.json"
+            (root / "spec.json").write_text('{"openapi":"3.0.3","paths":{}}')
+            config.write_text('{"spec":"spec.json"}')
+            data = engine.inputs_for("api-codegen", {"config":config})
+            self.assertEqual(data["spec"], (root / "spec.json").read_text())
+            config.write_text(json.dumps(engine.CARDS["kafka"]["live"]["sample"]))
+            with self.assertRaises(ValueError):
+                engine.inputs_for("kafka", {"config":config})
+            plan = forge.main(["plan", "kafka", "--live-config", str(config)])
+            self.assertIn("Kafka", plan["check"])
+            self.assertNotIn("contains", plan)
+            for args in [["--config", str(config), "--live-config", str(config)],
+                         ["--demo", "--config", str(config)]]:
+                with self.assertRaises(ValueError):
+                    forge.main(["plan", "kafka"] + args)
+
+    def test_reject_invalid_configs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            (Path(tmp) / "response.json").write_text("{}")
+            for name, changes in [("auth", {"port":True}), ("security", {"status":999}),
+                                  ("web", {"path":"//other"}), ("state", {"tags":[]}),
+                                  ("data", {"variables":{}}), ("db", {"unknown":1})]:
+                config.write_text(json.dumps(dict(engine.CARDS[name]["sample"], **changes)))
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    engine.inputs_for(name, {"config":config})
 
     def test_nested_dependencies(self):
         self.assertEqual(set(engine.modules("db-contract")), {"core", "module-db-contract", "module-db", "module-data"})

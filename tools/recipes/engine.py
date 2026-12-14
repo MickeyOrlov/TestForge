@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 
+import project
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CARDS = json.loads((HERE / "catalog.json").read_text())
@@ -58,6 +60,8 @@ def inputs_for(name, inputs):
     fields = set(CARDS[name]["inputs"])
     if not inputs:
         return {}
+    if "fields" in CARDS[name]:
+        return project.load(CARDS[name], inputs, bundled)
     if name == "http" and set(inputs) <= fields:
         port = inputs.get("port")
         path = inputs.get("path", "/health")
@@ -89,16 +93,18 @@ def render(template, **values):
     return text
 
 
-def generate(name, out, data, versions):
+def generate(name, out, data, versions, live=False):
     test = out / "src/test"
     java = test / PACKAGE
     resources = test / "resources"
     java.mkdir(parents=True)
     resources.mkdir()
     extra = ""
-    if name in ("http", "api-discovery") or data:
+    if name in ("http", "api-discovery") or (data and name in ("contract", "api-codegen")):
         shutil.copy(SMOKE / PACKAGE / "SmokeTestApplication.java", java)
-    if name == "http":
+    if data and "fields" in CARDS[name]:
+        project.generate(name, CARDS[name], out, data, live)
+    elif name == "http":
         if data:
             (java / "LocalHttpTest.java").write_text(render("LocalHttpTest.java", PORT=data["port"], PATH=data["path"]))
         else:
@@ -126,17 +132,25 @@ def generate(name, out, data, versions):
             shutil.copy(ROOT / ("module-" + name) / "src/test" / relative, target)
         if name == "security-audit":
             extra = "testImplementation 'com.networknt:json-schema-validator:" + versions["json-schema-validator"] + "'"
-        if name == "auth":
-            extra = "testImplementation 'io.rest-assured:rest-assured:" + versions["rest-assured"] + "'"
-        if name == "db":
-            extra = """testImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
-    testRuntimeOnly 'com.h2database:h2'"""
+    if name == "auth":
+        extra = "testImplementation 'io.rest-assured:rest-assured:" + versions["rest-assured"] + "'"
+    if name == "db":
+        driver = "org.postgresql:postgresql" if live else "com.h2database:h2"
+        extra = "testImplementation 'org.springframework.boot:spring-boot-starter-jdbc'\n    testRuntimeOnly '" + driver + "'"
     build = render("build.gradle", MODULE="module-" + name, VERSION=versions["testforge"],
                    BOOT=versions["spring-boot"], EXTRA=extra)
     (out / "build.gradle").write_text(build)
     (out / "settings.gradle").write_text("rootProject.name = 'qa-" + name + "'\n")
     (out / "gradle.properties").write_text("forgeRepo=.local-maven\n")
-    (out / ".gitignore").write_text("build/\n.gradle/\n.local-maven/\n*.log\nsrc/test/resources/*.json\n")
+    (out / ".gitignore").write_text("build/\n.gradle/\n.local-maven/\n*.log\ninputs/\nsrc/test/resources/*.json\n")
+
+
+def artifacts(out):
+    directory = out / "build/project"
+    if not directory.is_dir():
+        return {}
+    files = [str(p) for p in sorted(directory.rglob("*")) if p.is_file() and p.suffix != ".class"]
+    return dict(artifactRoot=str(directory), artifactCount=len(files), artifacts=files[:20])
 
 
 def verdict(out, plan):
@@ -158,6 +172,7 @@ def verdict(out, plan):
             return dict(plan, **evidence, status="NOT_MEASURED")
         if not doc["healthy"]:
             return dict(plan, **evidence, status="FAILED")
+    evidence.update(artifacts(out))
     return dict(plan, **evidence, status="PASSED" if plan["mode"] == "project" else "DEMO_PASSED")
 
 
@@ -169,6 +184,10 @@ def execute(action, name, out, inputs, offline=False):
     if out.exists() or out.is_symlink():
         raise ValueError("Choose a fresh output directory to preserve previous edits")
     plan = dict(recipe=name, modules=modules(name), output=str(out), mode="project" if data else "demo")
+    live = "live_config" in inputs
+    if data:
+        card = CARDS[name]["live"] if live else CARDS[name]
+        plan["check"] = card["goal"]
     if action == "plan":
         return dict(plan, status="PLAN")
     if action not in ("prepare", "run"):
@@ -178,7 +197,7 @@ def execute(action, name, out, inputs, offline=False):
     versions = dict(re.findall(r'^([a-z-]+)\s*=\s*"([\w.+-]+)"',
                                (ROOT / "gradle/libs.versions.toml").read_text(), re.M))
     out.mkdir(parents=True, exist_ok=False)
-    generate(name, out, data, versions)
+    generate(name, out, data, versions, live)
     gradle = [str(ROOT / "gradlew"), "--console=plain"] + (["--offline"] if offline else [])
     tasks = [":" + m + ":publishMavenJavaPublicationToTestForgeRepository" for m in plan["modules"]]
     tasks += ["-PtestforgeRepositoryUrl=" + (out / ".local-maven").as_uri(),
@@ -193,5 +212,5 @@ def execute(action, name, out, inputs, offline=False):
             if result.returncode:
                 evidence = out / "build/test-results/test"
                 return dict(plan, status="FAILED", stage=stage, log=str(log),
-                            junit=[str(p) for p in sorted(evidence.glob("TEST-*.xml"))])
+                            junit=[str(p) for p in sorted(evidence.glob("TEST-*.xml"))], **artifacts(out))
     return dict(plan, status="PREPARED") if action == "prepare" else verdict(out, plan)

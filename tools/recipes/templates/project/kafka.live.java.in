@@ -1,0 +1,24 @@
+import io.testforge.core.wait.*;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+// test
+var buffer = new KafkaMessageBuffer(1000);
+var factory = new DefaultKafkaConsumerFactory<String, String>(Map.of(
+        "bootstrap.servers", "127.0.0.1:" + input.get("port").intValue(),
+        "enable.auto.commit", false, "auto.offset.reset", "latest",
+        "allow.auto.create.topics", false, "key.deserializer", StringDeserializer.class,
+        "value.deserializer", StringDeserializer.class));
+var settings = new KafkaProbeProperties(true, List.of(text("channel")), Duration.ofMillis(500),
+        1000, false, null, null, true);
+var collector = new KafkaPollingCollector(factory, settings, buffer);
+try {
+    collector.start();
+    assertTrue(collector.assigned(), "Topic not assigned");
+    Files.writeString(output.resolve("ready"), "assigned");
+    var wait = new Waiter(new WaitProperties(Duration.ofSeconds(30), Duration.ofMillis(100)));
+    new KafkaProbe(buffer, wait, mapper).awaitMessage(KafkaMessageFilter.builder()
+            .topic(text("channel")).key(text("key")).valueContains(text("contains")).build());
+} finally {
+    Files.deleteIfExists(output.resolve("ready"));
+    collector.stop();
+}

@@ -1,0 +1,23 @@
+import io.testforge.core.wait.*;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+// test
+var buffer = new RabbitMessageBuffer(1000);
+var factory = new CachingConnectionFactory("127.0.0.1", input.get("port").intValue());
+factory.setUsername(Objects.requireNonNull(System.getenv("TESTFORGE_RABBIT_USER")));
+factory.setPassword(Objects.requireNonNull(System.getenv("TESTFORGE_RABBIT_PASSWORD")));
+factory.setConnectionTimeout(4000);
+var binding = new RabbitProbeProperties.Binding(text("channel"), text("key"));
+var settings = new RabbitProbeProperties(true, List.of(binding), 1000, null, null);
+var collector = new RabbitCollector(factory, settings, buffer);
+try {
+    collector.start();
+    assertTrue(buffer.collectorFailure().isEmpty() && collector.queue() != null, "Binding failed");
+    Files.writeString(output.resolve("ready"), "bound");
+    var wait = new Waiter(new WaitProperties(Duration.ofSeconds(30), Duration.ofMillis(100)));
+    new RabbitProbe(buffer, wait, mapper).awaitMessage(RabbitMessageFilter.builder()
+            .exchange(text("channel")).routingKey(text("key")).valueContains(text("contains")).build());
+} finally {
+    Files.deleteIfExists(output.resolve("ready"));
+    collector.stop();
+    factory.destroy();
+}

@@ -7,8 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
-- Standalone consumer recipes for all modules, with explicit project inputs for HTTP,
-  OpenAPI catalogs and JSON Schema validation.
+- Standalone consumer recipes with project inputs for all 28 modules,
+  per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained
   (`capacity`: plan, sustained and breaking rate, peak successful requests/s). `load` lists them for the
   current run and over the earlier runs of the same plan; with `min-runs` of them, a sustained rate below

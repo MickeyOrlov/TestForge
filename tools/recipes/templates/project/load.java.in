@@ -1,0 +1,8 @@
+// test
+var metrics = K6Summary.read(file("summary"));
+mapper.writeValue(output.resolve("metrics.json").toFile(), metrics);
+assertEquals(0, metrics.failedThresholds());
+assertEquals(0, metrics.emptyThresholds());
+assertEquals(0L, metrics.droppedIterations());
+assertNotNull(metrics.p95Millis());
+assertTrue(metrics.p95Millis() <= input.get("maxP95").intValue(), "Exceeded latency budget");

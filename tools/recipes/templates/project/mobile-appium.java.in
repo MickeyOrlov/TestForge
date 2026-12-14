@@ -1,0 +1,6 @@
+// test
+var registry = new AppiumDeviceRegistry(mapper.readValue(file("matrix").toFile(), AppiumProperties.class));
+var device = registry.resolve(text("device"));
+assertNotNull(device.deviceName());
+mapper.writeValue(output.resolve("device.json").toFile(), Map.of(
+        "platform", device.platformName(), "automation", device.automationName()));

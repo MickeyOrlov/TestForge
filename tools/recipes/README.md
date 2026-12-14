@@ -14,7 +14,7 @@ integer `version` and string `status`. Help is human-readable.
 
 | Arguments | Result |
 |---|---|
-| `list` | Recipe IDs, goals and project input names. Empty inputs means demo only. |
+| `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
 | `show db` | Module closure, source example, fixture and guide. |
 | `doctor` | Checks the local wrapper and Java launcher. Gradle resolves its JDK 21 toolchain and dependencies at build time. |
 | `plan http --port 8080 --path /health` | Validate input and return mode and module closure without creating files. |
@@ -43,6 +43,85 @@ not a sandbox. Keep logs, input copies and test reports local. This runner
 executes trusted code with the caller's permissions. Do not expose it directly
 as a network service.
 
+## Using a project configuration
+
+All 28 modules support a project check. HTTP, discovery and contract use
+the flags above. For the other 25, read `show <id>` and copy only its
+`sample` object into a local JSON file. The `fields` object gives required
+types. Extra or missing fields are errors. File names inside the config are
+relative to its directory. Supply UTF-8 files. Maps and lists contain strings.
+
+For example, run a quality gate against the application's own JUnit XML.
+
+```bash
+python3 "$TF/tools/recipes/forge.py" show quality
+printf '%s\n' '{"junit":"build/test-results/test/TEST-orders.xml","minTests":1}' > checks.json
+python3 "$TF/tools/recipes/forge.py" plan quality --config checks.json
+python3 "$TF/tools/recipes/forge.py" run quality --config checks.json --out qa-quality
+```
+
+The generated project contains an editable ProjectTest, an ignored inputs/
+directory with a private snapshot, and build/project/ for supporting evidence
+when produced. Use prepare instead of run to stop before tests. Each project
+check has a limited scope, named in `check`. A successful import or preflight
+only establishes what that check says. The first 20 output files are listed
+with artifactCount and artifactRoot. Keep all generated inputs and evidence
+private. Use a fresh directory to prevent mixing runs.
+
+| Recipe | What the project check does |
+|---|---|
+| api-codegen | Generate and compile Java clients from bundled OpenAPI 3 JSON. |
+| api-explorer | Compare a saved JSON response and status with a documented METHOD /path. |
+| api-fuzz | Strip user info and mask query values in a list of captured URLs. No active fuzzing. |
+| auth | GET a trusted local path with TESTFORGE_ROLE_TOKEN from the environment, with redirects disabled. |
+| contract-monitor | Fail on a shape difference between two captured JSON messages. |
+| data | Render a fixture with string variables using the module's template syntax. |
+| db | Query a header-bearing CSV in private H2. Column names use simple SQL identifiers. |
+| db-contract | Compare two TestForge schema v2 files and fail on any difference. |
+| faults | Validate named routes against an exact Toxiproxy allowlist without altering traffic. |
+| flow | Replay a deterministic map of transitions and compare the resulting path. |
+| gherkin | Resolve scenario variables in feature text. No Cucumber execution. |
+| kafka, rabbitmq | Match a JSON array of records with channel, key and value. Use the Kafka topic or RabbitMQ exchange for channel and the message or routing key for key. |
+| load | Check a k6 legacy handleSummary capture for p95, failed or empty thresholds and dropped iterations. No traffic generation. |
+| mail | Fetch a known Mailpit message from a local API and verify the sole recipient and subject. |
+| mobile-appium | Resolve a device from a camelCase AppiumProperties JSON file. |
+| mock | Compare an observed GET path against a WireMock path matcher. |
+| quality | Gate one JUnit XML file with a positive minimum executed test count. |
+| reporting | Create a run manifest and summary containing one UTF-8 text report. |
+| security | Inspect saved headers and body as a passive synthetic GET response. |
+| security-audit | Check recorded v1 report status, completeness, measurement and profile. |
+| state | Resolve state tags and check the target against an allowed list. |
+| web | Warm a trusted local HTTP page and require 200. This engine follows redirects. |
+| web-playwright | Check visible text on a local Chromium page with same-origin requests. |
+| a11y | Check a trusted HTML snapshot offline in Chromium with axe. |
+
+Install the matching Chromium for a11y and web-playwright with
+`./gradlew :module-web-playwright:playwrightInstall` in the TestForge checkout.
+
+### Local service alternatives
+
+Four cards also expose `live.sample` and `live.fields`. Pass the selected
+object separately via `--live-config` in place of `--config`. Only use owned,
+isolated test services. Other HTTP recipes already use local endpoints with
+their normal inputs. Gradle offline mode does not turn off service calls.
+
+- db uses a loopback PostgreSQL port and a parameterized value comparison.
+  Set TESTFORGE_DB_USER and TESTFORGE_DB_PASSWORD for a read-only test account.
+  Use an unqualified table on its search path and a simple column name.
+- kafka uses a local plaintext bootstrap server with an isolated group and
+  no auto-commit. The broker must advertise reachable local endpoints.
+- rabbitmq uses TESTFORGE_RABBIT_USER and TESTFORGE_RABBIT_PASSWORD for the
+  default virtual host and an exclusive auto-deleting queue.
+- mobile-appium starts an actual session using the selected matrix entry
+  and checks the initial screen source. Use a trusted disposable test device.
+  Supply a loopback HTTP hubUrl in the matrix. The session closes after use.
+
+For either broker create the topic or exchange ahead of time. Start the
+recipe asynchronously, wait for `<out>/build/project/ready`, then trigger
+the application action. The probe waits up to 30 seconds for a new matching
+event. It does not publish an event itself. Check process exit as well as
+the marker so a failed startup cannot leave the caller waiting indefinitely.
+
 ## Interpreting a result
 
 - Exit 0 for OK, READY, PLAN, PREPARED, DEMO_PASSED or PASSED.
@@ -61,3 +140,8 @@ Run `python3 tools/recipes/test_engine.py` for fast checks and
 `python3 tools/recipes/acceptance.py` to build every consumer in a fresh
 temporary directory and exercise both passing and failing project inputs.
 Use `--demos http db` to narrow the demo set.
+
+Run `python3 tools/recipes/project_acceptance.py` for the other 25 project
+checks, including Chromium, captured data and a local Appium protocol fixture.
+Supply individual IDs to narrow this run. Live broker and PostgreSQL services
+are outside this CI suite.
