@@ -21,21 +21,25 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param maxErrorRate  ... and an HTTP error rate at or below this
  * @param minDelivered  ... and at least this share of its offered iterations completed (0..1)
  * @param requiredRate  optional: the run fails its thresholds unless it held the service level at least this far
+ * @param bystanders    optional: other scenarios running beside the staircase under the same step tag; a step
+ *                      holds only when each of them also kept p95 and errors within the limits
  */
 public record CapacityProperties(boolean enabled, String stepTag, String scenario, List<Double> rates,
                                  Duration stepHold, Double maxP95Millis, Double maxErrorRate, Double minDelivered,
-                                 Double requiredRate) {
+                                 Double requiredRate, List<String> bystanders) {
     /** The planned rates, comma-separated, as the script reads them. */
     public static final String RATES_VARIABLE = "TESTFORGE_LOAD_STEP_RATES";
     /** The hold of every step in whole seconds, as the script reads it. */
     public static final String HOLD_VARIABLE = "TESTFORGE_LOAD_STEP_HOLD_SECONDS";
     private static final int MAX_STEPS = 50;
+    private static final int MAX_BYSTANDERS = 10;
 
     @ConstructorBinding
     public CapacityProperties {
         stepTag = stepTag == null || stepTag.isBlank() ? "step" : stepTag;
         scenario = scenario == null || scenario.isBlank() ? null : scenario;
         rates = rates == null ? List.of() : List.copyOf(rates);
+        bystanders = bystanders == null ? List.of() : List.copyOf(bystanders);
         maxErrorRate = maxErrorRate == null ? 0.01 : maxErrorRate;
         minDelivered = minDelivered == null ? 0.95 : minDelivered;
         if (!stepTag.matches("[A-Za-z_][A-Za-z0-9_]*") || scenario != null && !scenario.matches("[A-Za-z0-9_-]+")) {
@@ -63,14 +67,27 @@ public record CapacityProperties(boolean enabled, String stepTag, String scenari
             throw new IllegalArgumentException("forge.load.capacity needs rates, step-hold (whole seconds, at least "
                     + "1s) and max-p95-millis when enabled");
         }
+        if (!bystanders.isEmpty() && (scenario == null || bystanders.size() > MAX_BYSTANDERS
+                || bystanders.stream().distinct().count() != bystanders.size() || bystanders.contains(scenario)
+                || !bystanders.stream().allMatch(name -> name != null && name.matches("[A-Za-z0-9_-]+")))) {
+            throw new IllegalArgumentException("forge.load.capacity.bystanders: at most " + MAX_BYSTANDERS
+                    + " distinct plain k6 scenario names, other than the staircase scenario, which must be set");
+        }
         if (requiredRate != null && !rates.isEmpty() && requiredRate > rates.get(rates.size() - 1)) {
             throw new IllegalArgumentException(
                     "forge.load.capacity.required-rate is above the top step: the staircase could never show it");
         }
     }
 
+    public CapacityProperties(boolean enabled, String stepTag, String scenario, List<Double> rates,
+                              Duration stepHold, Double maxP95Millis, Double maxErrorRate, Double minDelivered,
+                              Double requiredRate) {
+        this(enabled, stepTag, scenario, rates, stepHold, maxP95Millis, maxErrorRate, minDelivered, requiredRate,
+                null);
+    }
+
     static CapacityProperties disabled() {
-        return new CapacityProperties(false, null, null, null, null, null, null, null, null);
+        return new CapacityProperties(false, null, null, null, null, null, null, null, null, null);
     }
 
     /** The rates as the script receives them: {@code 12.5,25,50}, no trailing zeros. */

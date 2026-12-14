@@ -98,7 +98,7 @@ final class K6Summary {
      * min, max and average are all 0 counts as empty — no real request takes 0 ms; a rate is empty without
      * passes and fails. Counters and gauges are judged by k6 on their 0 as on any value.
      */
-    private static boolean empty(JsonNode metric) {
+    static boolean empty(JsonNode metric) {
         JsonNode values = metric.path("values");
         return switch (metric.path("type").asText()) {
             case "rate" -> values.path("passes").asLong(-1) == 0 && values.path("fails").asLong(-1) == 0;

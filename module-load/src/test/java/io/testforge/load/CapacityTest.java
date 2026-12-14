@@ -93,8 +93,11 @@ class CapacityTest {
         assertThat(markdown).contains("## Capacity — scenario checkout", "up to **20/s**",
                 "| 40 | 30 | 75.0% | 24 | 2400 | 5100 | 20.0% | no: under-delivered, p95 above limit, errors above limit |",
                 "k6 dropped 120 iterations");
+        assertThat(capacity.deliveredFrom()).isEqualTo("iterations");
+        assertThat(capacity.peakOkRequestsPerSecond()).isEqualTo(24.0);
+        assertThat(capacity.peakRate()).isEqualTo(40.0);
         assertThat(Files.readString(Path.of(report.directory()).resolve("report.json")))
-                .contains("\"sustainedRate\" : 20.0", "\"breakingRate\" : 40.0");
+                .contains("\"sustainedRate\" : 20.0", "\"breakingRate\" : 40.0", "\"peakOkRequestsPerSecond\" : 24.0");
     }
 
     @Test void aStaircaseThatRanOutBeforeTheSystemDidSaysSo() throws Exception {
@@ -132,11 +135,78 @@ class CapacityTest {
         assertThat(report.capacity()).isNull();
     }
 
-    @Test void aStepWithoutItsIterationsCannotSayWhatWasDelivered() throws Exception {
-        String json = summary(step("step:10", 200, 200, 50, 60, 0)).replace("iterations{step:10}", "vus{step:10}");
-        LoadReport report = run(json, steps(null, 10.0));
-        assertThat(report.outcome()).isEqualTo(LoadReport.Outcome.INVALID_RESULT);
-        assertThat(report.detail()).contains("no iterations sub-metric");
+    @Test void withoutPerStepIterationsDeliveryIsCountedFromRequestsAndSaysSo() throws Exception {
+        String json = summary(step("step:10", 200, 200, 50, 60, 0), step("step:20", 300, 300, 900, 950, 0))
+                .replace("iterations{step:", "vus{step:");
+        LoadReport report = run(json, steps(null, 10.0, 20.0));
+        assertThat(report.outcome()).isEqualTo(LoadReport.Outcome.PASSED);
+        assertThat(report.capacity().deliveredFrom()).isEqualTo("http_reqs");
+        assertThat(report.capacity().steps().get(1).deliveredRate()).isEqualTo(15.0);
+        assertThat(report.capacity().sustainedRate()).isEqualTo(10.0);
+        assertThat(Files.readString(Path.of(report.directory()).resolve("report.md")))
+                .contains("completed requests (the script exports no per-step iterations");
+
+        LoadReport mixed = run(summary(step("step:10", 200, 200, 50, 60, 0), step("step:20", 400, 400, 50, 60, 0))
+                .replace("iterations{step:20}", "vus{step:20}"), steps(null, 10.0, 20.0));
+        assertThat(mixed.outcome()).isEqualTo(LoadReport.Outcome.INVALID_RESULT);
+        assertThat(mixed.detail()).contains("Every staircase step needs an iterations sub-metric");
+
+        LoadReport several = run(summary(step("step:10", 200, 600, 50, 60, 0)).replace("iterations{step:", "vus{step:"),
+                steps(null, 10.0));
+        assertThat(several.outcome()).isEqualTo(LoadReport.Outcome.INVALID_RESULT);
+        assertThat(several.detail()).contains("several requests per iteration").doesNotContain("600");
+    }
+
+    @Test void theHeaviestStepNamesWhatTheSystemGetsThroughWhenPushed() throws Exception {
+        // pool exhaustion: offered keeps rising, successful requests flatten and then fall
+        LoadReport report = run(summary(
+                step("step:25", 500, 500, 40, 60, 0),
+                step("step:50", 900, 1140, 2246, 3000, 0),
+                step("step:75", 800, 1100, 9000, 9900, 0.05)), steps(null, 25.0, 50.0, 75.0));
+        LoadReport.Capacity capacity = report.capacity();
+        assertThat(capacity.sustainedRate()).isEqualTo(25.0);
+        assertThat(capacity.peakOkRequestsPerSecond()).isEqualTo(57.0);
+        assertThat(capacity.peakRate()).isEqualTo(50.0);
+        assertThat(Files.readString(Path.of(report.directory()).resolve("report.md")))
+                .contains("Peak throughput: **57 successful requests/s**, at the 50/s step, beyond the service level");
+    }
+
+    @Test void aBystanderThatCollapsesFailsTheStepEvenWhenTheStaircaseHolds() throws Exception {
+        CapacityProperties capacity = new CapacityProperties(true, null, "checkout", List.of(10.0, 20.0),
+                Duration.ofSeconds(20), 500.0, 0.01, null, null, List.of("browse"));
+        String json = summary(
+                step("scenario:checkout,step:10", 200, 200, 110, 130, 0),
+                step("scenario:checkout,step:20", 400, 400, 120, 180, 0),
+                step("scenario:browse,step:10", 1000, 1000, 3, 4, 0),
+                step("scenario:browse,step:20", 1000, 1000, 2140, 4000, 0));
+        LoadReport report = run(json, capacity);
+        assertThat(report.outcome()).isEqualTo(LoadReport.Outcome.PASSED);
+        assertThat(report.capacity().sustainedRate()).isEqualTo(10.0);
+        assertThat(report.capacity().breakingRate()).isEqualTo(20.0);
+        LoadReport.Step step = report.capacity().steps().get(1);
+        assertThat(step.reasons()).containsExactly("browse: p95 above limit");
+        assertThat(step.bystanders()).singleElement().satisfies(browse -> {
+            assertThat(browse.scenario()).isEqualTo("browse");
+            assertThat(browse.p95Millis()).isEqualTo(2140.0);
+            assertThat(browse.held()).isFalse();
+        });
+        assertThat(Files.readString(Path.of(report.directory()).resolve("report.md")))
+                .contains("| Offered/s | browse p95 ms | browse errors |", "| 20 | 2140 | 0.0% |",
+                        "no: browse: p95 above limit");
+
+        LoadReport missing = run(summary(
+                step("scenario:checkout,step:10", 200, 200, 110, 130, 0),
+                step("scenario:checkout,step:20", 400, 400, 120, 180, 0),
+                step("scenario:browse,step:10", 1000, 1000, 3, 4, 0)), capacity);
+        assertThat(missing.outcome()).isEqualTo(LoadReport.Outcome.INVALID_RESULT);
+        assertThat(missing.detail()).contains("bystander scenario browse must export");
+
+        assertThatThrownBy(() -> new CapacityProperties(true, null, null, List.of(10.0), Duration.ofSeconds(20),
+                500.0, null, null, null, List.of("browse"))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bystanders");
+        assertThatThrownBy(() -> new CapacityProperties(true, null, "checkout", List.of(10.0),
+                Duration.ofSeconds(20), 500.0, null, null, null, List.of("checkout")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("bystanders");
     }
 
     @Test void theScriptReceivesThePlanAndTheSummaryMustCarryExactlyThatPlan() throws Exception {

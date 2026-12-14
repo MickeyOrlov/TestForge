@@ -31,6 +31,9 @@ semantic versioning for its git tags.
   p99, errors, why a step did not hold, the sustained rate and the first breaking step. A missing or
   unplanned step is INVALID_RESULT; a step no sample reached fails as `no samples`. `required-rate`
   not reached ends the run THRESHOLDS_FAILED. Starting script: `docs/examples/load-capacity.js`.
+  The report also names the peak successful requests/s (`peakOkRequestsPerSecond`), reads optional
+  `bystanders` scenarios per step under the same limits, and counts delivery from `http_reqs` when a
+  one-request-per-iteration script exports no per-step `iterations` (`deliveredFrom`).
 - module-security-audit: authenticated ZAP and Nuclei scans. An asset's `credentialRef` is resolved
   by a `SecurityAuditExecutionContext.Secrets` bean (`SecurityAuditCredentials.environment()` reads
   `TESTFORGE_AUDIT_CREDENTIAL_<REF>`) and placed as a header, cookie or query parameter configured on
