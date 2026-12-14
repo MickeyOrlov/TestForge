@@ -143,6 +143,39 @@ class ModuleConventionTest {
                 .isEmpty();
     }
 
+    @Test
+    void dockerfileCopiesEveryAppliedScriptBeforeTheWarmup() throws IOException {
+        String dockerfile = Files.readString(ROOT.resolve("Dockerfile"));
+        String warmup = dockerfile.substring(0, dockerfile.indexOf("RUN ./gradlew"));
+        List<Path> copied = new ArrayList<>();
+        Matcher copy = Pattern.compile("^COPY\\s+(.+?)\\s+\\S+\\s*$", Pattern.MULTILINE).matcher(warmup);
+        while (copy.find()) {
+            for (String source : copy.group(1).split("\\s+")) {
+                copied.add(Path.of(source).normalize());
+            }
+        }
+        Pattern applyFrom = Pattern.compile("apply\\s+from:\\s*[\"']([^\"']+)[\"']");
+        List<String> missing = new ArrayList<>();
+        try (Stream<Path> builds = Files.walk(ROOT, 2)) {
+            for (Path build : builds.filter(p -> p.getFileName().toString().equals("build.gradle"))
+                    .filter(p -> !ROOT.relativize(p).toString().startsWith("."))
+                    .toList()) {
+                Path dir = ROOT.relativize(build.getParent());
+                Matcher script = applyFrom.matcher(Files.readString(build));
+                while (script.find()) {
+                    Path path = dir.resolve(script.group(1)).normalize();
+                    if (copied.stream().noneMatch(path::startsWith)) {
+                        missing.add(path.toString());
+                    }
+                }
+            }
+        }
+
+        assertThat(missing)
+                .as("the runner image's warmup `gradlew help` fails without these applied scripts")
+                .isEmpty();
+    }
+
     private static Set<String> listedAutoConfigurations() throws IOException {
         Set<String> names = new TreeSet<>();
         var resources = ModuleConventionTest.class.getClassLoader().getResources(IMPORTS_FILE);
