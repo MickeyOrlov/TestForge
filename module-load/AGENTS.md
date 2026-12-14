@@ -33,7 +33,11 @@ native summary ingestion, CI verdict and run-scoped evidence. No load engine or 
   in the properties and reaches the script as `TESTFORGE_LOAD_STEP_RATES` / `_HOLD_SECONDS`; the summary
   must hold exactly the planned steps, else INVALID_RESULT. A planned step no sample reached is a failed
   step ("no samples"), not an empty-threshold typo. `required-rate` not reached turns PASSED into
-  THRESHOLDS_FAILED. Only numeric step rates and k6's values reach the report; messages never quote it.
+  THRESHOLDS_FAILED. Without per-step `iterations` (one request per iteration) delivery is counted from
+  `http_reqs` and labelled so; over 1.2× the offered rate that is INVALID_RESULT. `bystanders` are
+  scenarios read per step beside the staircase under the same p95/error limits; a step holds only if
+  they held. The peak successful requests/s is reported apart from the sustained rate.
+  Only numeric step rates and k6's values reach the report; messages never quote it.
 - Native k6 runs require a separate job/profile. Default build uses stubs plus local child-JVM tests.
 
 ## Tests

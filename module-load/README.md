@@ -99,6 +99,7 @@ forge:
       max-error-rate: 0.01              # default
       min-delivered: 0.95               # default: share of the offered iterations completed
       required-rate: 100                # optional: below it, the run fails like a threshold
+      bystanders: browse                # optional: scenarios beside the staircase, same limits
 ```
 
 The plan lives only here. The runner passes it to the script as `TESTFORGE_LOAD_STEP_RATES`
@@ -124,7 +125,10 @@ The script contract, all of it native k6 ([docs/examples/load-capacity.js](../do
   ramps carry `step:ramp` and belong to no step;
 - one no-op threshold per step on `iterations`, `http_reqs`, `http_req_duration` and
   `http_req_failed` (`count>=0`, `max>=0`, `rate>=0`) — k6 exports a sub-metric only when a
-  threshold names it.
+  threshold names it. A script that makes **one request per iteration** may leave out
+  `iterations`: delivery is then counted from `http_reqs`, and the report says so
+  (`deliveredFrom: http_reqs`). A step that completes more than 1.2× its offered rate in requests
+  makes several requests an iteration, and is INVALID_RESULT until it exports `iterations`.
 
 `report.md` gains a table per step — offered/s, delivered/s (k6's completed iterations over the
 hold), the delivered share, successful requests/s, p95, p99, errors, and why a step did not
@@ -133,12 +137,26 @@ in words. When every step held, it says the staircase ran out before the system 
 is at least the top step, not that step. When k6 dropped iterations, the report says so: an
 under-delivered step was offered less than its nominal rate, and its latency is a lower bound.
 
+**Peak throughput.** The sustained rate says what the system serves within the service level; the
+report also names the most successful requests/s any step delivered (`peakOkRequestsPerSecond`,
+at `peakRate`). Past the limit the two part: a connection pool that saturates keeps getting about
+the same number of requests through while latency climbs, and that plateau is its real ceiling.
+
+**Bystanders.** A saturated resource often hurts traffic that never touches the overloaded path:
+a catalogue read slows down because checkout holds every database connection. List such
+scenarios in `bystanders`; they run beside the staircase (any executor, e.g. a constant rate),
+tag their samples with the same `step:<rate>`, and export `http_req_duration` and
+`http_req_failed` per step (`http_reqs` optional). Each is held to the same p95 and error limits;
+a step holds only if every bystander did too (`browse: p95 above limit`), and `report.md` adds
+their p95 and errors per step. A bystander without exactly the planned steps is INVALID_RESULT.
+
 The reading is off by default. Enabled, a summary without every planned step, or a step without
-its `iterations` sub-metric, is INVALID_RESULT: a tag typo must not read as a capacity. A planned
+an `iterations` (or, for every step, `http_reqs`) sub-metric, is INVALID_RESULT: a tag typo must not read as a capacity. A planned
 step that no sample reached is not a typo but a step that did not hold (`no samples`); it is
 exempt from `fail-on-empty-thresholds`. A failed native threshold still fails the run; the
 capacity is written either way. Only step rates and k6's numbers go into `report.json`
-(`capacity.steps[]`, `sustainedRate`, `breakingRate`, `requiredRate`, `requiredMet`).
+(`capacity.steps[]` with `bystanders[]`, `deliveredFrom`, `sustainedRate`, `breakingRate`,
+`requiredRate`, `requiredMet`, `peakOkRequestsPerSecond`, `peakRate`).
 
 ## Optional API research workflow
 

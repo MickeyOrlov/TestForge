@@ -274,6 +274,13 @@ public final class LoadRunner {
             text.append("\nRequired: at least ").append(number(capacity.requiredRate())).append("/s — ")
                     .append(capacity.requiredMet() ? "met" : "**not met**").append(".\n");
         }
+        if (capacity.peakOkRequestsPerSecond() != null) {
+            boolean beyond = capacity.sustainedRate() == null || capacity.peakRate() > capacity.sustainedRate();
+            text.append("\nPeak throughput: **").append(number(capacity.peakOkRequestsPerSecond()))
+                    .append(" successful requests/s**, at the ").append(number(capacity.peakRate()))
+                    .append("/s step").append(beyond ? ", beyond the service level: what the system gets through "
+                            + "when pushed, not what it sustains" : "").append(".\n");
+        }
         text.append("\n| Offered/s | Delivered/s | Delivered | OK requests/s | p95 ms | p99 ms | Errors | Held |\n")
                 .append("|---:|---:|---:|---:|---:|---:|---:|---|\n");
         for (LoadReport.Step step : capacity.steps()) {
@@ -287,8 +294,28 @@ public final class LoadRunner {
                     .append(" | ").append(step.held() ? "yes" : "no: " + String.join(", ", step.reasons()))
                     .append(" |\n");
         }
-        text.append("\nDelivered/s is k6's completed iterations of the step over its ")
-                .append(number(capacity.stepHoldSeconds())).append(" s hold.");
+        if (!capacity.bystanders().isEmpty()) {
+            text.append("\nBeside the staircase, held to the same p95 and error limits:\n\n| Offered/s |");
+            StringBuilder rule = new StringBuilder("|---:|");
+            for (String name : capacity.bystanders()) {
+                text.append(' ').append(name).append(" p95 ms | ").append(name).append(" errors |");
+                rule.append("---:|---:|");
+            }
+            text.append('\n').append(rule).append('\n');
+            for (LoadReport.Step step : capacity.steps()) {
+                text.append("| ").append(number(step.offeredRate())).append(" |");
+                for (LoadReport.Bystander other : step.bystanders()) {
+                    text.append(' ').append(other.p95Millis() == null ? "—" : number(other.p95Millis()))
+                            .append(" | ").append(other.errorRate() == null ? "—" : percent(other.errorRate()))
+                            .append(" |");
+                }
+                text.append('\n');
+            }
+        }
+        text.append("\nDelivered/s is k6's completed ")
+                .append("http_reqs".equals(capacity.deliveredFrom()) ? "requests (the script exports no per-step "
+                        + "iterations, so one request per iteration is assumed)" : "iterations")
+                .append(" of the step over its ").append(number(capacity.stepHoldSeconds())).append(" s hold.");
         if (dropped > 0) {
             text.append(" k6 dropped ").append(dropped).append(" iterations in this run: it had no free VU when an "
                     + "arrival was due. Where a step was under-delivered, the system was offered less than its "
