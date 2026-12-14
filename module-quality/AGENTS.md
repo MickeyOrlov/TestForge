@@ -14,6 +14,10 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
   entry (replacing its own earlier one) and drops entries beyond `keep`; it
   never edits another entry. History is advisory — an unreadable entry is
   skipped and listed, never a failed run — and a trend never adds an issue.
+- A history comparison that adds an issue compares like with like: a test or operation with its own
+  median (`efficiency`), a load staircase only with earlier runs of the same plan (`load`,
+  `capacity <scenario>`). The history's `formatVersion` grows only for a change an old reader would
+  misread; a new field is additive.
 - The baseline changes only through `writeBaseline()`; `run()` and
   `assertAcceptable()` never write it. Issue keys are stable across runs
   (test ids, finding keys), never counters or timestamps.

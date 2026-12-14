@@ -113,7 +113,7 @@ public class QualityRunner {
                 properties.metrics().runIds());
         if (historyProperties.enabled()) {
             QualityHistory.record(Path.of(historyProperties.dir()),
-                    QualityHistory.of(report, tests, revision, Instant.now(), latencies(index)),
+                    QualityHistory.of(report, tests, revision, Instant.now(), latencies(index), capacity(index)),
                     historyProperties.keep(), mapper);
         }
         Map<String, String> metadata = Map.of("overall", report.overall().name());
@@ -176,6 +176,16 @@ public class QualityRunner {
     private java.util.Map<String, Long> latencies(RunIndex index) {
         try {
             return ModuleDimensions.latencies(index, mapper);
+        } catch (RuntimeException e) {
+            return java.util.Map.of();
+        }
+    }
+
+    /** Nor a capacity it cannot read: the load dimension already says why. */
+    private java.util.Map<String, QualityHistory.Capacity> capacity(RunIndex index) {
+        try {
+            return ModuleDimensions.capacity(ModuleDimensions.loadRuns(index, mapper, properties.load().reports(),
+                    properties.resultsNotBefore()).runs());
         } catch (RuntimeException e) {
             return java.util.Map.of();
         }

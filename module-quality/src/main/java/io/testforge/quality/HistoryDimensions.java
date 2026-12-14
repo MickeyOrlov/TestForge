@@ -280,6 +280,84 @@ final class HistoryDimensions {
                 + " baseline issues are resolved: writeBaseline() in a reviewed change would promote this run");
     }
 
+    /** Facts and issues one comparison adds to a dimension. */
+    record Findings(List<String> facts, List<String> issues) {
+    }
+
+    /**
+     * Each staircase against the earlier runs of its scenario under the same plan: the sustained rate and
+     * the peak over those runs, as facts; with at least {@code minRuns} of them, a sustained rate below their
+     * median is an issue ({@code capacity <scenario>}). The peak is reported, never judged: past the knee it
+     * moves with the machine. Runs of another plan are counted, not compared — they asked another question.
+     */
+    static Findings capacity(Map<String, QualityHistory.Capacity> current, QualityHistory history, int minRuns) {
+        List<String> facts = new ArrayList<>();
+        List<String> issues = new ArrayList<>();
+        current.forEach((scenario, now) -> {
+            List<QualityHistory.Capacity> same = new ArrayList<>();
+            int other = 0;
+            for (QualityHistory.Entry entry : history.entries()) {
+                QualityHistory.Capacity before = entry.capacity().get(scenario);
+                if (before == null) {
+                    continue;
+                }
+                if (before.plan().equals(now.plan())) {
+                    same.add(before);
+                } else {
+                    other++;
+                }
+            }
+            if (same.isEmpty()) {
+                if (other > 0) {
+                    facts.add("capacity " + scenario + ": " + other + " earlier runs used another plan — not compared");
+                }
+                return;
+            }
+            List<QualityHistory.Capacity> runs = new ArrayList<>(same);
+            runs.add(now);
+            String trend = "capacity " + scenario + " over " + runs.size() + " runs: sustained "
+                    + runs.stream().map(c -> c.sustainedRate() == null ? "none" : rate(c.sustainedRate()))
+                    .collect(Collectors.joining(" → ")) + "/s";
+            if (runs.stream().anyMatch(c -> c.peakOkRequestsPerSecond() != null)) {
+                trend += ", peak " + runs.stream().map(c -> c.peakOkRequestsPerSecond() == null ? "—"
+                        : rate(c.peakOkRequestsPerSecond())).collect(Collectors.joining(" → "))
+                        + " successful requests/s";
+            }
+            facts.add(trend);
+            if (same.size() < minRuns) {
+                return;
+            }
+            double usual = median(same.stream().mapToDouble(HistoryDimensions::sustained).toArray());
+            if (sustained(now) < usual) {
+                issues.add("capacity " + scenario);
+                facts.add("capacity " + scenario + ": sustains " + rate(sustained(now)) + "/s, below its usual "
+                        + rate(usual) + "/s (median of the last " + same.size() + " runs with this plan)");
+            }
+        });
+        return new Findings(facts, issues);
+    }
+
+    /** One staircase in a line: what held, where it broke, the peak. */
+    static String describe(QualityHistory.Capacity capacity) {
+        String text = (capacity.sustainedRate() == null ? "no step held"
+                : "sustains " + rate(capacity.sustainedRate()) + "/s")
+                + (capacity.breakingRate() == null ? ", every step held"
+                : ", breaks at " + rate(capacity.breakingRate()) + "/s")
+                + (capacity.peakOkRequestsPerSecond() == null ? ""
+                : ", peak " + rate(capacity.peakOkRequestsPerSecond()) + " successful requests/s");
+        return text + " (" + capacity.plan() + ")";
+    }
+
+    /** A rate as people write it: {@code 150}, {@code 189.4}. */
+    static String rate(double value) {
+        return value == Math.rint(value) && Math.abs(value) < 1e15 ? String.valueOf((long) value)
+                : String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    private static double sustained(QualityHistory.Capacity capacity) {
+        return capacity.sustainedRate() == null ? 0 : capacity.sustainedRate();
+    }
+
     static double median(long[] values) {
         return median(Arrays.stream(values).asDoubleStream().toArray());
     }

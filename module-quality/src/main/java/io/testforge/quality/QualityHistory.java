@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 
 /**
  * The last runs, one small file each under {@code forge.quality.history.dir}:
- * every dimension's score, every test's outcome and duration and every API
- * operation's p95 — no message, no payload. The directory travels between CI runs as an artifact
+ * every dimension's score, every test's outcome and duration, every API
+ * operation's p95 and what each load staircase sustained — no message, no payload. The directory travels between CI runs as an artifact
  * or a cache; there is no database.
  *
  * <p>Advisory: an entry that cannot be read is listed and skipped, never a
@@ -41,10 +41,11 @@ public record QualityHistory(List<Entry> entries, List<String> skipped) {
      * @param durations  test id to milliseconds, passed tests only
      * @param latencies  API operation (module-http's shape) to its p95 in milliseconds
      * @param labels     the run's metadata, as in the report
+     * @param capacity   load staircase scenario (module-load's {@code capacity.scenario}) to what it sustained
      */
     public record Entry(int formatVersion, String runId, String recordedAt, String revision, String overall,
                         Map<String, Integer> scores, Map<String, String> outcomes, Map<String, Long> durations,
-                        Map<String, Long> latencies, Map<String, String> labels) {
+                        Map<String, Long> latencies, Map<String, String> labels, Map<String, Capacity> capacity) {
 
         public Entry {
             scores = scores == null ? Map.of() : new LinkedHashMap<>(scores);
@@ -52,18 +53,39 @@ public record QualityHistory(List<Entry> entries, List<String> skipped) {
             durations = durations == null ? Map.of() : Map.copyOf(durations);
             latencies = latencies == null ? Map.of() : Map.copyOf(latencies);
             labels = labels == null ? Map.of() : Map.copyOf(labels);
+            capacity = capacity == null ? Map.of() : Map.copyOf(capacity);
+        }
+
+        public Entry(int formatVersion, String runId, String recordedAt, String revision, String overall,
+                     Map<String, Integer> scores, Map<String, String> outcomes, Map<String, Long> durations,
+                     Map<String, Long> latencies, Map<String, String> labels) {
+            this(formatVersion, runId, recordedAt, revision, overall, scores, outcomes, durations, latencies, labels,
+                    null);
         }
 
         public Entry(int formatVersion, String runId, String recordedAt, String revision, String overall,
                      Map<String, Integer> scores, Map<String, String> outcomes, Map<String, Long> durations,
                      Map<String, Long> latencies) {
-            this(formatVersion, runId, recordedAt, revision, overall, scores, outcomes, durations, latencies, null);
+            this(formatVersion, runId, recordedAt, revision, overall, scores, outcomes, durations, latencies, null,
+                    null);
         }
 
         public Entry(int formatVersion, String runId, String recordedAt, String revision, String overall,
                      Map<String, Integer> scores, Map<String, String> outcomes, Map<String, Long> durations) {
-            this(formatVersion, runId, recordedAt, revision, overall, scores, outcomes, durations, null, null);
+            this(formatVersion, runId, recordedAt, revision, overall, scores, outcomes, durations, null, null, null);
         }
+    }
+
+    /**
+     * What one load staircase sustained. Runs compare only under the same {@code plan} — its steps, hold and
+     * limits — since another plan asks another question.
+     *
+     * @param plan          the steps and limits, as text
+     * @param sustainedRate the highest offered rate that held, {@code null} when the first step failed
+     * @param breakingRate  the first offered rate that did not hold, {@code null} when every step held
+     * @param peakOkRequestsPerSecond the most successful requests/s any step delivered, or {@code null}
+     */
+    public record Capacity(String plan, Double sustainedRate, Double breakingRate, Double peakOkRequestsPerSecond) {
     }
 
     public QualityHistory {
@@ -88,7 +110,7 @@ public record QualityHistory(List<Entry> entries, List<String> skipped) {
     }
 
     static Entry of(QualityReport report, List<JunitResults.TestCase> tests, String revision, Instant now,
-                    Map<String, Long> latencies) {
+                    Map<String, Long> latencies, Map<String, Capacity> capacity) {
         Map<String, Integer> scores = new LinkedHashMap<>();
         report.dimensions().stream().filter(d -> d.score() != null).forEach(d -> scores.put(d.name(), d.score()));
         Map<String, String> outcomes = new LinkedHashMap<>();
@@ -103,7 +125,7 @@ public record QualityHistory(List<Entry> entries, List<String> skipped) {
             }
         }
         return new Entry(FORMAT_VERSION, report.runId(), now.toString(), revision, report.overall().name(), scores,
-                outcomes, durations, latencies, report.labels());
+                outcomes, durations, latencies, report.labels(), capacity);
     }
 
     /**
