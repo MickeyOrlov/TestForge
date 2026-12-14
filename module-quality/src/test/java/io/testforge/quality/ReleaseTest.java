@@ -173,6 +173,26 @@ class ReleaseTest {
     }
 
     @Test
+    void anAcceptedIssueTheBaselineAlreadyKnewShipsAsARiskToo() throws IOException {
+        Path config = project("<testcase classname=\"io.acme.orders.OrdersTest\" name=\"pays\">"
+                + "<failure message=\"x\"/></testcase>", "PASSED");
+        assertThat(QualityCli.run(new String[] {"baseline", "--config", config.toString()}, quiet, quiet))
+                .isEqualTo(QualityCli.PASS);
+
+        assertThat(release(config, "accepted[0]=functional io.acme.orders.OrdersTest.pays  # ORD-12, until 2099-12-31"))
+                .as("known to the baseline and accepted: a risk, not a blocker").isEqualTo(QualityCli.PASS);
+        ReleaseReport accepted = read();
+        assertThat(accepted.verdict()).isEqualTo(ReleaseReport.Verdict.READY);
+        assertThat(accepted.risks()).extracting(ReleaseReport.Risk::issue).containsExactly("io.acme.orders.OrdersTest.pays");
+        assertThat(accepted.dimensions()).filteredOn(d -> d.name().equals("functional"))
+                .singleElement().satisfies(d -> assertThat(d.openIssues()).isZero());
+
+        assertThat(release(config, "accepted[0]=functional io.acme.orders.OrdersTest.pays  # ORD-12, until 2020-01-01"))
+                .as("an expired acceptance covers nothing, baseline or not").isEqualTo(QualityCli.FAILED);
+        assertThat(read().blockers()).containsExactly("functional FAIL (1 open: io.acme.orders.OrdersTest.pays)");
+    }
+
+    @Test
     void releaseLimitsAreAbsoluteAndTheJsonFollowsItsSchema() throws IOException {
         Path config = project("", "PASSED");
         assertThat(release(config, "release.limits.load.min-score=101")).isEqualTo(QualityCli.FAILED);
