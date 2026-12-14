@@ -61,6 +61,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The ZAP tests run the pinned image with --pull=never (no scanner is ever fetched behind the
+      # caller's back), so the runner pulls it first. Same reference as SecurityActiveProperties —
+      # checked by architecture-tests (ModuleConventionTest.ciPullsThePinnedZapImage).
+      - name: Pull the pinned ZAP image
+        run: docker pull zaproxy/zap-stable@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef
+
       - name: Run Testcontainers-backed suite
         run: ./gradlew :example-tests:containersTest
 
