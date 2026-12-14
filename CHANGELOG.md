@@ -6,6 +6,13 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+### Added
+- module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained
+  (`capacity`: plan, sustained and breaking rate, peak successful requests/s). `load` lists them for the
+  current run and over the earlier runs of the same plan; with `min-runs` of them, a sustained rate below
+  their median is the issue `capacity <scenario>` and turns a PASS into a WARN. Runs of another plan are
+  counted, not compared; the peak is listed, never judged.
+
 ## [1.3.1] - 2026-12-14
 
 ### Fixed

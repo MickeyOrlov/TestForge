@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -582,34 +583,20 @@ final class ModuleDimensions {
      * by its SHA-256, so the same scenario failing again is the same issue.
      */
     static QualityDimension load(RunIndex index, ObjectMapper mapper, List<String> files, java.time.Instant notBefore) {
-        List<JsonNode> runs = new ArrayList<>(reports(index, "module-load", "load", "report.json", mapper));
-        for (String location : files) {
-            Path path = Path.of(location);
-            List<Path> found = new ArrayList<>();
-            if (Files.isRegularFile(path)) {
-                found.add(path);
-            } else if (Files.isDirectory(path)) {
-                try (java.util.stream.Stream<Path> walk = Files.walk(path)) {
-                    walk.filter(f -> f.getFileName().toString().equals("report.json")).sorted().forEach(found::add);
-                } catch (IOException e) {
-                    throw new QualityException("Could not read load reports under " + path, e);
-                }
-            }
-            if (found.isEmpty()) {
-                return QualityDimension.notMeasured(QualityDimension.LOAD, "no module-load report.json at " + path);
-            }
-            for (Path file : found) {
-                String stale = InputFreshness.stale(file, notBefore);
-                if (stale != null) {
-                    return QualityDimension.notMeasured(QualityDimension.LOAD, stale);
-                }
-                try {
-                    runs.add(mapper.readTree(file.toFile()));
-                } catch (IOException e) {
-                    return QualityDimension.notMeasured(QualityDimension.LOAD, file + " is not JSON");
-                }
-            }
+        return load(index, mapper, files, notBefore, QualityHistory.empty(), Integer.MAX_VALUE);
+    }
+
+    /**
+     * As above, and a capacity staircase is compared with the earlier runs of the same plan: a sustained
+     * rate below their median is an issue ({@code capacity <scenario>}) and turns a PASS into a WARN.
+     */
+    static QualityDimension load(RunIndex index, ObjectMapper mapper, List<String> files, java.time.Instant notBefore,
+                                 QualityHistory history, int minRuns) {
+        LoadRuns read = loadRuns(index, mapper, files, notBefore);
+        if (read.notMeasured() != null) {
+            return QualityDimension.notMeasured(QualityDimension.LOAD, read.notMeasured());
         }
+        List<JsonNode> runs = read.runs();
         if (runs.isEmpty()) {
             return QualityDimension.notMeasured(QualityDimension.LOAD,
                     "no load run (module-load report.json) in the run or under forge.quality.load.reports");
@@ -619,15 +606,7 @@ final class ModuleDimensions {
         int thresholds = 0;
         int failed = 0;
         for (JsonNode run : runs) {
-            if (run.path("formatVersion").asInt(1) != 1 || !run.has("outcome")) {
-                return QualityDimension.notMeasured(QualityDimension.LOAD, "a load report of an unknown layout "
-                        + "(formatVersion " + run.path("formatVersion").asText("?") + ")");
-            }
             String outcome = run.path("outcome").asText();
-            if (!outcome.equals("PASSED") && !outcome.equals("THRESHOLDS_FAILED")) {
-                return QualityDimension.notMeasured(QualityDimension.LOAD, "load run " + run.path("runId").asText()
-                        + " ended " + outcome + ": " + run.path("detail").asText() + " — no valid measurement");
-            }
             JsonNode metrics = run.path("metrics");
             thresholds += metrics.path("thresholds").asInt();
             failed += metrics.path("failedThresholds").asInt();
@@ -647,10 +626,96 @@ final class ModuleDimensions {
                     metrics.path("droppedIterations").asLong(), metrics.path("thresholds").asInt()
                             - metrics.path("failedThresholds").asInt(), metrics.path("thresholds").asInt(), script));
         }
-        int score = thresholds == 0 ? (issues.isEmpty() ? 100 : 0)
+        boolean thresholdsFailed = !issues.isEmpty();
+        int score = thresholds == 0 ? (thresholdsFailed ? 0 : 100)
                 : QualityAssessor.share(thresholds - failed, thresholds);
-        return new QualityDimension(QualityDimension.LOAD, issues.isEmpty() ? QualityStatus.PASS : QualityStatus.FAIL,
-                score, "100 × passed thresholds / thresholds", facts).withIssues(issues);
+        Map<String, QualityHistory.Capacity> capacity = capacity(runs);
+        capacity.forEach((scenario, measured) -> facts.add("capacity " + scenario + ": "
+                + HistoryDimensions.describe(measured)));
+        HistoryDimensions.Findings compared = HistoryDimensions.capacity(capacity, history, minRuns);
+        facts.addAll(compared.facts());
+        issues.addAll(compared.issues());
+        QualityStatus status = thresholdsFailed ? QualityStatus.FAIL
+                : compared.issues().isEmpty() ? QualityStatus.PASS : QualityStatus.WARN;
+        return new QualityDimension(QualityDimension.LOAD, status, score, "100 × passed thresholds / thresholds",
+                facts).withIssues(issues);
+    }
+
+    /**
+     * The valid load runs ({@code PASSED} or {@code THRESHOLDS_FAILED}), or why the run measured nothing:
+     * a missing or stale file, a report that is not JSON or of an unknown layout, a run without a valid outcome.
+     */
+    record LoadRuns(List<JsonNode> runs, String notMeasured) {
+    }
+
+    static LoadRuns loadRuns(RunIndex index, ObjectMapper mapper, List<String> files, java.time.Instant notBefore) {
+        List<JsonNode> runs = new ArrayList<>(reports(index, "module-load", "load", "report.json", mapper));
+        for (String location : files) {
+            Path path = Path.of(location);
+            List<Path> found = new ArrayList<>();
+            if (Files.isRegularFile(path)) {
+                found.add(path);
+            } else if (Files.isDirectory(path)) {
+                try (java.util.stream.Stream<Path> walk = Files.walk(path)) {
+                    walk.filter(f -> f.getFileName().toString().equals("report.json")).sorted().forEach(found::add);
+                } catch (IOException e) {
+                    throw new QualityException("Could not read load reports under " + path, e);
+                }
+            }
+            if (found.isEmpty()) {
+                return new LoadRuns(List.of(), "no module-load report.json at " + path);
+            }
+            for (Path file : found) {
+                String stale = InputFreshness.stale(file, notBefore);
+                if (stale != null) {
+                    return new LoadRuns(List.of(), stale);
+                }
+                try {
+                    runs.add(mapper.readTree(file.toFile()));
+                } catch (IOException e) {
+                    return new LoadRuns(List.of(), file + " is not JSON");
+                }
+            }
+        }
+        for (JsonNode run : runs) {
+            if (run.path("formatVersion").asInt(1) != 1 || !run.has("outcome")) {
+                return new LoadRuns(List.of(), "a load report of an unknown layout "
+                        + "(formatVersion " + run.path("formatVersion").asText("?") + ")");
+            }
+            String outcome = run.path("outcome").asText();
+            if (!outcome.equals("PASSED") && !outcome.equals("THRESHOLDS_FAILED")) {
+                return new LoadRuns(List.of(), "load run " + run.path("runId").asText() + " ended " + outcome + ": "
+                        + run.path("detail").asText() + " — no valid measurement");
+            }
+        }
+        return new LoadRuns(runs, null);
+    }
+
+    /** Each staircase of these runs by its scenario; runs without one ({@code capacity} off) are left out. */
+    static Map<String, QualityHistory.Capacity> capacity(List<JsonNode> runs) {
+        Map<String, QualityHistory.Capacity> capacity = new java.util.LinkedHashMap<>();
+        for (JsonNode run : runs) {
+            JsonNode staircase = run.path("capacity");
+            if (!staircase.isObject() || !staircase.path("steps").isArray() || staircase.path("steps").isEmpty()) {
+                continue;
+            }
+            List<String> rates = new ArrayList<>();
+            staircase.path("steps").forEach(step -> rates.add(HistoryDimensions.rate(step.path("offeredRate")
+                    .asDouble())));
+            String plan = String.format(java.util.Locale.ROOT, "steps %s/s, hold %s s, p95 ≤ %s ms, errors ≤ %.2f%%, "
+                            + "delivered ≥ %.0f%%", String.join(" ", rates),
+                    HistoryDimensions.rate(staircase.path("stepHoldSeconds").asDouble()),
+                    HistoryDimensions.rate(staircase.path("maxP95Millis").asDouble()),
+                    100 * staircase.path("maxErrorRate").asDouble(), 100 * staircase.path("minDelivered").asDouble());
+            capacity.put(staircase.path("scenario").asText("default"), new QualityHistory.Capacity(plan,
+                    number(staircase.path("sustainedRate")), number(staircase.path("breakingRate")),
+                    number(staircase.path("peakOkRequestsPerSecond"))));
+        }
+        return capacity;
+    }
+
+    private static Double number(JsonNode node) {
+        return node.isNumber() ? node.asDouble() : null;
     }
 
     /**

@@ -267,4 +267,106 @@ class QualityHistoryTest {
         assertThat(Files.readString(Path.of(steady.reportMarkdown()))).contains("- note: the last 5 runs had no FAIL");
         assertThat(dir.resolve("baseline.json")).doesNotExist();
     }
+
+    private static final String PLAN = "steps 25 50 100 150 200 300/s, hold 25 s, p95 ≤ 500 ms, errors ≤ 1.00%, "
+            + "delivered ≥ 95%";
+
+    private void capacityEntry(int day, String plan, Double sustained, Double peak) throws IOException {
+        Path file = dir.resolve("history/run-" + day + ".json");
+        Files.createDirectories(file.getParent());
+        mapper.writeValue(file.toFile(), new QualityHistory.Entry(1, String.valueOf(day), "2026-10-0" + day
+                + "T10:00:00Z", "r", "PASS", Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of("checkout", new QualityHistory.Capacity(plan, sustained, null, peak))));
+    }
+
+    /** A staircase run as module-load writes it, into this run's index. */
+    private void loadRun(String outcome, String sustained, String breaking, String peak) throws IOException {
+        StringBuilder steps = new StringBuilder();
+        for (int rate : new int[] {25, 50, 100, 150, 200, 300}) {
+            steps.append(steps.isEmpty() ? "" : ",").append("{\"offeredRate\": ").append(rate)
+                    .append(", \"held\": true}");
+        }
+        Path report = dir.resolve("artifacts/r9/module-load/run/report.json");
+        Files.createDirectories(report.getParent());
+        Files.writeString(report, """
+                {"formatVersion": 1, "runId": "r9", "outcome": "%s", "k6Version": "2.3.0", "scriptSha256": "abc",
+                 "metrics": {"requests": 9000, "requestsPerSecond": 120.0, "thresholds": 2,
+                   "failedThresholds": %d},
+                 "capacity": {"scenario": "checkout", "stepHoldSeconds": 25, "maxP95Millis": 500,
+                   "maxErrorRate": 0.01, "minDelivered": 0.95, "deliveredFrom": "iterations", "steps": [%s],
+                   "sustainedRate": %s, "breakingRate": %s, "peakOkRequestsPerSecond": %s, "peakRate": 200}}
+                """.formatted(outcome, outcome.equals("PASSED") ? 0 : 1, steps, sustained, breaking, peak));
+        Files.writeString(dir.resolve("artifacts/r9/manifest.json"), """
+                {"runId": "r9", "artifacts": [{"source": "module-load", "category": "load",
+                  "name": "run/report.json", "path": "module-load/run/report.json"}]}""");
+        junit("<testcase classname=\"T\" name=\"a\"/>");
+    }
+
+    @Test
+    void aStaircaseSustainingLessThanItsUsualIsALoadIssue() throws IOException {
+        for (int day = 1; day <= 3; day++) {
+            capacityEntry(day, PLAN, 300.0, 300.0 - day);
+        }
+        loadRun("PASSED", "150", "200", "189.4");
+
+        QualityDimension load = runner("r").run().dimension(QualityDimension.LOAD).orElseThrow();
+
+        assertThat(load.status()).as("thresholds passed, capacity fell").isEqualTo(QualityStatus.WARN);
+        assertThat(load.score()).as("the score stays the thresholds'").isEqualTo(100);
+        assertThat(load.issues()).containsExactly("capacity checkout");
+        assertThat(load.facts()).contains(
+                "capacity checkout: sustains 150/s, breaks at 200/s, peak 189.4 successful requests/s (" + PLAN + ")",
+                "capacity checkout over 4 runs: sustained 300 → 300 → 300 → 150/s, peak 299 → 298 → 297 → 189.4 "
+                        + "successful requests/s",
+                "capacity checkout: sustains 150/s, below its usual 300/s (median of the last 3 runs with this plan)");
+        assertThat(QualityHistory.read(dir.resolve("history"), null, 10, mapper).entries().getLast().capacity())
+                .containsEntry("checkout", new QualityHistory.Capacity(PLAN, 150.0, 200.0, 189.4));
+    }
+
+    @Test
+    void anotherPlanTooFewRunsOrMoreCapacityAddNoIssue() throws IOException {
+        capacityEntry(1, PLAN.replace("hold 25 s", "hold 60 s"), 400.0, 400.0);
+        capacityEntry(2, PLAN, 100.0, null);
+        capacityEntry(3, PLAN, 150.0, null);
+        loadRun("PASSED", "null", "25", "null");
+
+        QualityDimension fewRuns = runner("r").run().dimension(QualityDimension.LOAD).orElseThrow();
+
+        assertThat(fewRuns.status()).as("two runs of this plan, min-runs 3").isEqualTo(QualityStatus.PASS);
+        assertThat(fewRuns.facts()).contains("capacity checkout: no step held, breaks at 25/s (" + PLAN + ")",
+                "capacity checkout over 3 runs: sustained 100 → 150 → none/s");
+
+        Files.delete(dir.resolve("history/run-r9.json"));
+        capacityEntry(4, PLAN, 150.0, null);
+        loadRun("PASSED", "300", "null", "300");
+        QualityDimension more = runner("r").run().dimension(QualityDimension.LOAD).orElseThrow();
+
+        assertThat(more.status()).isEqualTo(QualityStatus.PASS);
+        assertThat(more.issues()).isEmpty();
+        assertThat(more.facts()).contains("capacity checkout: sustains 300/s, every step held, peak 300 successful "
+                + "requests/s (" + PLAN + ")");
+
+        QualityHistory otherPlan = new QualityHistory(List.of(new QualityHistory.Entry(1, "1", "2026-10-01T10:00:00Z",
+                "r", "PASS", Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of("checkout",
+                new QualityHistory.Capacity(PLAN.replace("hold 25 s", "hold 60 s"), 400.0, null, 400.0)))), List.of());
+        QualityDimension otherPlanOnly = ModuleDimensions.load(null, mapper,
+                List.of(dir.resolve("artifacts/r9/module-load/run/report.json").toString()), null, otherPlan, 1);
+        assertThat(otherPlanOnly.facts()).contains("capacity checkout: 1 earlier runs used another plan — "
+                + "not compared");
+        assertThat(otherPlanOnly.issues()).isEmpty();
+    }
+
+    @Test
+    void failedThresholdsStayAFailBesideACapacityDrop() throws IOException {
+        for (int day = 1; day <= 3; day++) {
+            capacityEntry(day, PLAN, 300.0, null);
+        }
+        loadRun("THRESHOLDS_FAILED", "25", "50", "57.2");
+
+        QualityDimension load = runner("r").run().dimension(QualityDimension.LOAD).orElseThrow();
+
+        assertThat(load.status()).isEqualTo(QualityStatus.FAIL);
+        assertThat(load.score()).isEqualTo(50);
+        assertThat(load.issues()).containsExactly("load script abc", "capacity checkout");
+    }
 }

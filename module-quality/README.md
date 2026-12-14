@@ -330,7 +330,8 @@ with no flaky test named) always fails.
 
 A baseline is one accepted run; the history is the last runs, one small
 entry each (`run-<run-id>.json`: dimension scores, test outcomes and
-durations, operation p95 — no messages, no payloads). With
+durations, operation p95, what each load staircase sustained — no messages,
+no payloads). With
 `forge.quality.history.dir` set, every `run()` reads the last `window`
 entries and then adds its own — replacing the entry of the same run id, so a
 gate run twice counts once — and drops the oldest beyond `keep`. In CI,
@@ -362,6 +363,15 @@ forge:
   answer errors fast or time out slow, and its p95 is not the usual (the
   first fact says how many were left out). A test with fewer than `min-runs` values is left
   out; with none at all the baseline comparison applies.
+- **load capacity**: a `module-load` staircase (`forge.load.capacity`) is
+  compared with the earlier runs of its scenario under the same plan — the
+  same steps, hold and limits; another plan asked another question and is
+  only counted. `load` lists the sustained rate and peak successful
+  requests/s over those runs (`capacity checkout over 4 runs: sustained 300
+  → 300 → 300 → 150/s, peak …`); with `min-runs` of them, a sustained rate
+  below their median is an issue (`capacity checkout`) and turns a PASS into
+  a WARN. The peak is listed, never judged: past the knee it moves with the
+  machine.
 - **switching and stabilized**: across the whole window, revisions
   included, `stability` lists tests whose outcome switched between passing
   and failing at least 3 times (`switching: T — passed / failed 4 times in
@@ -540,6 +550,10 @@ index, and from `forge.quality.load.reports` (files, or folders holding them):
   thresholds passed of total.
 - The thresholds are k6's: this module neither re-computes timings nor adds
   limits of its own.
+- A run with a capacity staircase adds what it sustained, where it broke and
+  its peak (`capacity checkout: sustains 150/s, breaks at 200/s, peak 189.4
+  successful requests/s (steps …)`); with a history, a drop is judged as
+  described under History.
 
 ## Release: can this build ship
 
