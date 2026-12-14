@@ -37,6 +37,7 @@ public class QualityRunner {
     private final ObjectMapper mapper;
     private final ArtifactSink sink;
     private final java.time.Clock clock;
+    private final java.util.function.UnaryOperator<String> environment;
 
     public QualityRunner(QualityProperties properties, ObjectMapper mapper, ArtifactSink sink) {
         this(properties, mapper, sink, java.time.Clock.systemUTC());
@@ -44,10 +45,17 @@ public class QualityRunner {
 
     /** @param clock today's date, for accepted entries that expire */
     QualityRunner(QualityProperties properties, ObjectMapper mapper, ArtifactSink sink, java.time.Clock clock) {
+        this(properties, mapper, sink, clock, System::getenv);
+    }
+
+    /** @param environment the CI's variables (revision, branch, job) by name; {@code System::getenv} outside tests */
+    QualityRunner(QualityProperties properties, ObjectMapper mapper, ArtifactSink sink, java.time.Clock clock,
+                  java.util.function.UnaryOperator<String> environment) {
         this.properties = properties;
         this.mapper = mapper;
         this.sink = sink == null ? ArtifactSink.NO_OP : sink;
         this.clock = clock;
+        this.environment = environment;
     }
 
     /** Assesses and writes the report; never fails on a bad product, only on unreadable inputs. */
@@ -160,8 +168,8 @@ public class QualityRunner {
         return labels;
     }
 
-    private static java.util.Optional<String> firstSet(List<String> variables) {
-        return variables.stream().map(System::getenv).filter(v -> v != null && !v.isBlank()).findFirst();
+    private java.util.Optional<String> firstSet(List<String> variables) {
+        return variables.stream().map(environment).filter(v -> v != null && !v.isBlank()).findFirst();
     }
 
     /** A history entry keeps no latency it cannot read; a report of an unknown layout is just left out. */

@@ -24,7 +24,8 @@ class QualityHistoryTest {
                 dir.resolve("artifacts").toString(), null, dir.resolve("quality").toString(), 0.5, null,
                 dir.resolve("baseline.json").toString(), null, null, null, null, null,
                 new QualityProperties.HistoryProperties(dir.resolve("history").toString(), 10, 4, 3, revision)),
-                mapper, ArtifactSink.NO_OP);
+                // no CI variables: on GitHub Actions GITHUB_SHA would give a run without a revision one
+                mapper, ArtifactSink.NO_OP, java.time.Clock.systemUTC(), name -> null);
     }
 
     private void junit(String cases) throws IOException {

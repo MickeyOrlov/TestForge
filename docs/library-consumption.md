@@ -22,7 +22,7 @@ Both group and version are overridable:
 ```bash
 ./gradlew publishTestForgeLibraries \
   -PtestforgeGroup=io.testforge \
-  -PtestforgeVersion=1.3.0
+  -PtestforgeVersion=1.3.1
 ```
 
 ## Local repository
@@ -68,7 +68,7 @@ export TESTFORGE_REPOSITORY_PASSWORD=<classic-pat>
 ./gradlew publishTestForgeLibraries \
   -PtestforgeGroup=io.github.mickeyorlov.testforge \
   -PtestforgeRepositoryUrl=https://maven.pkg.github.com/mickeyorlov/TestForge \
-  -PtestforgeVersion=1.3.0
+  -PtestforgeVersion=1.3.1
 ```
 
 The workflow uses its repository-scoped `GITHUB_TOKEN`; no long-lived secret is
@@ -100,9 +100,9 @@ repositories {
 }
 
 dependencies {
-    testImplementation "io.github.mickeyorlov.testforge:module-http:1.3.0"
-    testImplementation "io.github.mickeyorlov.testforge:module-api-codegen:1.3.0"
-    testImplementation "io.github.mickeyorlov.testforge:module-api-explorer:1.3.0"
+    testImplementation "io.github.mickeyorlov.testforge:module-http:1.3.1"
+    testImplementation "io.github.mickeyorlov.testforge:module-api-codegen:1.3.1"
+    testImplementation "io.github.mickeyorlov.testforge:module-api-explorer:1.3.1"
 }
 ```
 
@@ -112,7 +112,7 @@ dependency:
 ```bash
 ./gradlew -p smoke-tests/library-consumer test \
   -PtestforgeGroup=io.github.mickeyorlov.testforge \
-  -PtestforgeVersion=1.3.0 \
+  -PtestforgeVersion=1.3.1 \
   -PtestforgeRepositoryUrl=https://maven.pkg.github.com/mickeyorlov/TestForge
 ```
 
@@ -134,7 +134,7 @@ It reads credentials from `GITHUB_ACTOR` and `GITHUB_TOKEN`; the token needs
 <dependency>
   <groupId>io.github.mickeyorlov.testforge</groupId>
   <artifactId>module-http</artifactId>
-  <version>1.3.0</version>
+  <version>1.3.1</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -147,8 +147,8 @@ has a stable URL. Authentication is still mandatory:
 ```bash
 curl --fail --location \
   --user "$GITHUB_ACTOR:$GITHUB_TOKEN" \
-  --output module-http-1.3.0.jar \
-  https://maven.pkg.github.com/mickeyorlov/TestForge/io/github/mickeyorlov/testforge/module-http/1.3.0/module-http-1.3.0.jar
+  --output module-http-1.3.1.jar \
+  https://maven.pkg.github.com/mickeyorlov/TestForge/io/github/mickeyorlov/testforge/module-http/1.3.1/module-http-1.3.1.jar
 ```
 
 For anonymous downloads, use Maven Central or attach the JARs to a GitHub

@@ -20,12 +20,12 @@ rg -n --hidden --glob '!.git/**' --glob '!**/build/**' 'secret|password|token' .
 
 ## Library release
 
-The latest release is `v1.3.0`; the next one is `v1.4.0`. Keep the
+The latest release is `v1.3.1`; the next one is `v1.4.0`. Keep the
 default development version at a `-SNAPSHOT`, then override it for the release:
 
 ```bash
-./gradlew publishTestForgeLibraries -PtestforgeVersion=1.3.0
-./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.3.0
+./gradlew publishTestForgeLibraries -PtestforgeVersion=1.3.1
+./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.3.1
 ```
 
 Release highlights:
