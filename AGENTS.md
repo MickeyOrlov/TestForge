@@ -7,8 +7,13 @@ probably one of: (a) adapt the template to a concrete project/system,
 
 ## Using TestForge from another project
 
+Use `./forge install <application-directory>` to [connect an application](tools/recipes/install.md)
+when requested. From its root use `./.testforge/forge` for all commands.
 Start with [the consumer skill](skills/testforge/SKILL.md) and
-`python3 tools/recipes/forge.py list`. Generate only the selected module and its
+`./forge find "<task>" --starter`. Review the goal and adapt the template.
+Use `./forge init <id> ... --gate --out qa` for several checks.
+Optionally use `./forge inspect <application-directory>` for stack hints.
+Use `./forge ci --quick` for local workflow checks. Generate only the selected module and its
 dependencies in a fresh directory. DEMO_PASSED only exercises a fixture.
 The sections below cover maintaining or forking the template.
 

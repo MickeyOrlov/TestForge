@@ -142,15 +142,47 @@ flowchart LR
 
 ## Start in a new project
 
+From the application root on Linux or macOS with Python 3.9+ and curl, run
+
+```sh
+curl -qfsSL --proto =https https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+```
+
+This installs the shared CLI and project skills for Codex, Claude Code and
+Cursor. The [installer](tools/recipes/install.md) verifies the archive SHA-256.
+Git and pip are optional. The first JUnit build needs a JDK and Gradle
+dependencies. To connect from an existing TestForge checkout instead, run
+
+```sh
+./forge install ../my-app
+(cd ../my-app && ./.testforge/forge find "check API authorization" --starter)
+```
+
+Keep the TestForge checkout available. Each application needs only the local
+launcher, skill files and installation metadata. The commands below run from
+the TestForge checkout.
+
 Use [standalone recipes](tools/recipes/README.md) to create a small, editable
-JUnit build alongside an application in any language. Each of the 28 modules has a local
+JUnit build alongside an application in any language. Each of the 28 QA modules has a local
 fixture and a project check. Use `show <id>` for inputs and examples.
 PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
-python3 tools/recipes/forge.py list
-python3 tools/recipes/forge.py run http --demo --out ../qa-demo
+./forge find "check HTTP 200" --starter
+./forge doctor http
+./forge run http --demo --out ../qa-demo
+./forge rerun ../qa-demo
 ```
+
+Search by task in English or Russian. Add `--starter` for editable inputs and
+run arguments. For multiple checks, `./forge init http db kafka --gate --out qa`
+writes a draft plan and example configs. Review targets and supply project data
+before running any checks. Use `./forge inspect ../my-app` optionally
+for stack hints and existing project inputs.
+
+[Project workflows](tools/recipes/workflows.md) covers generating a plan,
+refreshing inputs while preserving edits, and combining results in a quality gate.
+Run `./forge ci` locally for the build and recipe suites. Use `--quick` during development.
 
 ## Quick start
 

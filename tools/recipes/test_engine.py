@@ -10,7 +10,8 @@ import forge
 class RecipeTest(unittest.TestCase):
     def test_inventory(self):
         modules = {p.name for p in engine.ROOT.glob("module-*") if (p / "build.gradle").is_file()}
-        self.assertEqual(modules, {"module-" + key for key in engine.CARDS})
+        # The console displays existing reports and has no standalone QA recipe.
+        self.assertEqual(modules, {"module-console"} | {"module-" + key for key in engine.CARDS})
         for name, card in engine.CARDS.items():
             with self.subTest(name=name):
                 self.assertTrue((engine.ROOT / card["example"]).is_file())

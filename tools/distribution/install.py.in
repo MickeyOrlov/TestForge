@@ -1,0 +1,27 @@
+"""Install the pinned TestForge release in the current project."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+URL = "https://github.com/MickeyOrlov/TestForge/releases/download/@TAG@/TestForge.pyz"
+SHA256 = "@CHECKSUM@"
+
+
+def main():
+    if sys.version_info < (3, 9):
+        sys.exit("TestForge requires Python 3.9 or newer")
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp) / "TestForge.pyz"
+        download = subprocess.run(["curl", "-qfsSL", "--proto", "=https", "--retry", "2",
+                                   "--output", str(package), URL])
+        if download.returncode:
+            sys.exit(download.returncode)
+        if hashlib.sha256(package.read_bytes()).hexdigest() != SHA256:
+            sys.exit("TestForge archive checksum mismatch. Installation stopped.")
+        return subprocess.run([sys.executable, "-I", str(package), *sys.argv[1:]]).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

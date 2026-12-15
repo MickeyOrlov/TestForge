@@ -15,6 +15,15 @@ semantic versioning for its git tags.
   modules with no build step and no request beyond loopback.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
+- Single-file TestForge.pyz installer with versioned runtimes and SHA-256 checks.
+- `forge install` connects an existing application to a shared checkout
+  with project skills for Codex, Claude Code and Cursor.
+- `forge find --starter` returns editable inputs and run arguments for a task.
+  `forge init` writes project plans with optional JUnit aggregation.
+- `forge find` ranks local recipe cards by task in English or Russian.
+  Project inspection is optional.
+- Local `forge` commands for stack detection, prerequisite checks, managed
+  updates, reruns, ordered project checks with a JUnit quality gate and local CI.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained
   (`capacity`: plan, sustained and breaking rate, peak successful requests/s). `load` lists them for the
   current run and over the earlier runs of the same plan; with `min-runs` of them, a sustained rate below
