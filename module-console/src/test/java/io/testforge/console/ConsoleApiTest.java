@@ -76,6 +76,8 @@ class ConsoleApiTest {
                 .andExpect(header().string("X-Frame-Options", "DENY"));
         mvc.perform(get("/ui/index.html")).andExpect(status().isOk());
         mvc.perform(get("/ui/app.js")).andExpect(status().isOk());
+        mvc.perform(get("/ui/history.js")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("export function compare")));
     }
 
     @Test

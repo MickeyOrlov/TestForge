@@ -2,6 +2,8 @@
 // No build step and no dependency: every value from a report reaches the page
 // through textContent or an SVG attribute, never as markup.
 
+import * as H from "./history.js";
+
 const SVG = "http://www.w3.org/2000/svg";
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const STATUS = {
@@ -9,6 +11,7 @@ const STATUS = {
   WARN: ["p-warn", "!"], UNKNOWN: ["p-warn", "?"], INCOMPLETE: ["p-warn", "!"],
   FAIL: ["p-fail", "✕"], NOT_READY: ["p-fail", "✕"], THRESHOLDS_FAILED: ["p-fail", "✕"],
   EXECUTION_ERROR: ["p-fail", "✕"], TIMED_OUT: ["p-fail", "✕"], INVALID_RESULT: ["p-fail", "✕"], BLOCKED: ["p-fail", "✕"],
+  INFO: ["p-info", "+"],
   critical: ["p-fail", "✕"], high: ["p-fail", "!"], medium: ["p-warn", "!"], low: ["p-info", "·"], info: ["p-none", "·"],
 };
 
@@ -147,11 +150,12 @@ const artifactUrl = (run, artifact) => "/runs/" + encodeURIComponent(run.dir) + 
 
 // ---------- shell ----------
 
-const VIEWS = { overview, quality, load, security, release, runs };
+const VIEWS = { overview, quality, load, security, release, history: historyView, compare: compareView, runs };
 const TITLES = { overview: "Overview", quality: "Quality", load: "Load and capacity", security: "Vulnerabilities",
-  release: "Release", runs: "Runs and artifacts" };
+  release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts" };
 
 let drawing = 0;
+let lastView = null;
 
 async function route() {
   // a slower earlier view must not replace the one asked for since
@@ -171,7 +175,11 @@ async function route() {
   } catch (e) {
     drawn = empty("This view could not be drawn", e.message);
   }
-  if (ticket === drawing) main.replaceChildren(drawn);
+  if (ticket === drawing) {
+    main.replaceChildren(drawn);
+    if (view !== lastView) window.scrollTo(0, 0);
+    lastView = view;
+  }
 }
 
 async function project() {
@@ -604,6 +612,201 @@ async function runs(args) {
   };
   await draw();
   return root;
+}
+
+// ---------- history ----------
+
+const when = recordedAt => String(recordedAt || "").replace("T", " ").slice(0, 16) + " UTC";
+const entryLabel = e => when(e.recordedAt) + (e.runId ? " · " + e.runId : "") + (e.revision ? " · " + e.revision : "");
+const signed = n => n === null || n === undefined ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "±") + fmt(Math.abs(n), 1);
+const ratio = r => r === null || r === undefined ? "—" : "×" + fmt(r, 2);
+
+async function historyEntries() {
+  const data = await api("/history");
+  return { entries: present(data) ? data.entries || [] : [], skipped: present(data) ? data.skipped || [] : [],
+    missing: present(data) ? null : data.missing };
+}
+
+function skippedNote(skipped) {
+  return skipped.length ? card("Entries not read (" + skipped.length + ")",
+    h("p", { class: "muted", text: "Unreadable, or without a recordedAt: " + skipped.join(", ") })) : null;
+}
+
+function noHistory(title, missing, skipped, summary) {
+  return h("div", {}, h("h1", { text: title }),
+    empty(missing ? "History not readable" : "Not enough history",
+      missing || "Set forge.quality.history.dir in the project: every testforge-quality check then records one entry. "
+        + "The console read " + ((summary && summary.historyDir) || "build/quality/history") + "."),
+    skippedNote(skipped));
+}
+
+function scoreSeries(series) {
+  const w = 220, hgt = 64, pad = 6, n = series.points.length;
+  const x = i => pad + (n === 1 ? (w - 2 * pad) / 2 : i * (w - 2 * pad) / (n - 1));
+  const y = v => hgt - pad - v / 100 * (hgt - 2 * pad);
+  const scored = series.points.map((p, i) => ({ ...p, i })).filter(p => p.score !== null);
+  const last = scored.length ? scored[scored.length - 1].score : null;
+  let d = "";
+  series.points.forEach((p, i) => {
+    if (p.score === null) return;
+    const prev = series.points[i - 1];
+    d += (prev && prev.score !== null ? "L" : "M") + x(i).toFixed(1) + " " + y(p.score).toFixed(1) + " ";
+  });
+  return h("div", { class: "card tile" },
+    h("div", { class: "row-between" }, h("span", { class: "label", text: series.name }),
+      h("strong", { text: last === null ? "—" : String(last) })),
+    s("svg", { class: "chart", viewBox: `0 0 ${w} ${hgt}`, role: "img",
+      "aria-label": series.name + ": " + scored.length + " scored runs, latest " + (last ?? "none") },
+    s("line", { class: "grid-line", x1: 0, x2: w, y1: y(100), y2: y(100) }),
+    s("line", { class: "grid-line", x1: 0, x2: w, y1: y(50), y2: y(50) }),
+    s("line", { class: "axis", x1: 0, x2: w, y1: y(0), y2: y(0) }),
+    d ? s("path", { class: "spark", d }) : null,
+    scored.map(p => s("circle", { class: "dot", cx: x(p.i), cy: y(p.score), r: 3.5 },
+      s("title", { text: when(p.key) + (p.runId ? " · " + p.runId : "") + ": " + p.score })))),
+    h("div", { class: "note", text: scored.length + " of " + n + " runs scored" }));
+}
+
+async function historyView() {
+  const [{ entries, skipped, missing }, summary] = await Promise.all([historyEntries(), api("/summary")]);
+  if (!entries.length) return noHistory("History", missing, skipped, summary);
+  const latest = entries[entries.length - 1];
+  const flakyTests = H.flaky(entries);
+  const slowTests = H.slower(entries, "durations");
+  const slowOps = H.slower(entries, "latencies");
+  const plans = H.capacityByPlan(entries);
+  const revisions = new Set(entries.map(e => e.revision).filter(Boolean));
+  const newest = [...entries].reverse();
+  return h("div", {},
+    h("h1", { text: "History" }),
+    h("p", { class: "sub", text: entries.length + " runs recorded by testforge-quality, " + when(entries[0].recordedAt)
+      + " to " + when(latest.recordedAt) + ". Every number here is counted from those entries; the gate's own verdicts "
+      + "are on the Quality view." }),
+    h("div", { class: "grid tiles" },
+      tile("Runs recorded", fmt(entries.length), skipped.length ? skipped.length + " entries not read" : "all entries read"),
+      tile("Revisions", fmt(revisions.size), entries.length - entries.filter(e => e.revision).length
+        ? (entries.length - entries.filter(e => e.revision).length) + " runs without a revision" : "every run has one"),
+      tile("Latest overall", pill(latest.overall), when(latest.recordedAt)),
+      tile("Flaky tests", fmt(flakyTests.length), "in the recorded window")),
+    card("Score per dimension", h("p", { class: "muted", text: "One run per point, oldest left; 0 to 100. A gap is a run "
+      + "where the dimension was not measured." }),
+    h("div", { class: "grid cards" }, H.dimensionSeries(entries).map(scoreSeries))),
+    card("Runs, newest first", table([
+      { label: "Recorded", cell: e => when(e.recordedAt) },
+      { label: "Run", cell: e => h("span", { class: "mono", text: e.runId || "—" }) },
+      { label: "Revision", cell: e => h("span", { class: "mono", text: e.revision || "—" }) },
+      { label: "Overall", cell: e => pill(e.overall) },
+      { label: "Mean of scores", num: true, cell: e => fmt(H.meanScore(e), 1) },
+      { label: "Tests", num: true, cell: e => fmt(Object.keys(e.outcomes || {}).length) },
+      { label: "Failed", num: true, cell: e => fmt(Object.values(e.outcomes || {}).filter(o => o === "FAILED").length) },
+      { label: "", cell: e => {
+        const i = entries.indexOf(e);
+        return i > 0 ? h("a", { href: "#/compare/" + encodeURIComponent(H.key(entries[i - 1])) + "/"
+          + encodeURIComponent(H.key(e)), text: "vs previous" }) : "";
+      } },
+    ], newest)),
+    h("div", { class: "grid two" },
+      card("Flaky tests (" + flakyTests.length + ")", h("p", { class: "muted", text: "As module-quality counts them: "
+        + "passed on a retry, or both passed and failed on one revision." }),
+      flakyTests.length ? table([
+        { label: "Test", cell: f => h("span", { class: "mono", text: f.test }) },
+        { label: "Why", cell: f => f.reasons.join("; ") },
+      ], flakyTests) : h("p", { class: "muted", text: "None in the recorded runs." })),
+      card("Slower than their median", h("p", { class: "muted", text: "The newest run against the median of the earlier "
+        + "runs that recorded the same test or operation, at least 3 of them. Slowest change first." }),
+      slowTests.length || slowOps.length ? table([
+        { label: "Test or operation", cell: r => h("span", { class: "mono", text: r.name }) },
+        { label: "Newest ms", num: true, cell: r => fmt(r.latest) },
+        { label: "Median ms", num: true, cell: r => fmt(r.median, 1) },
+        { label: "Runs", num: true, cell: r => fmt(r.runs) },
+        { label: "Change", num: true, cell: r => ratio(r.ratio) },
+      ], [...slowTests, ...slowOps].sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0)).slice(0, 15))
+        : h("p", { class: "muted", text: "Not enough earlier runs with the same tests yet." }))),
+    plans.length ? card("Capacity per plan", h("p", { class: "muted", text: "Runs are compared only under the same plan." }),
+      plans.map(p => h("div", { class: "plan" }, h("h3", {}, p.scenario, h("span", { class: "muted", text: " · " + p.plan })),
+        table([
+          { label: "Recorded", cell: r => when(r.recordedAt) },
+          { label: "Run", cell: r => h("span", { class: "mono", text: r.runId || "—" }) },
+          { label: "Sustained/s", num: true, cell: r => fmt(r.sustainedRate) },
+          { label: "Broke at/s", num: true, cell: r => fmt(r.breakingRate) },
+          { label: "Peak OK/s", num: true, cell: r => fmt(r.peak, 1) },
+        ], [...p.runs].reverse())))) : null,
+    skippedNote(skipped));
+}
+
+// ---------- compare ----------
+
+async function compareView(args) {
+  const [{ entries, skipped, missing }, summary] = await Promise.all([historyEntries(), api("/summary")]);
+  if (entries.length < 2) return noHistory("Compare two runs", missing, skipped, summary);
+  const find = k => entries.findIndex(e => H.key(e) === k);
+  let ia = find(args[0]), ib = find(args[1]);
+  if (ia < 0) ia = entries.length - 2;
+  if (ib < 0) ib = entries.length - 1;
+  const a = entries[ia], b = entries[ib];
+  const diff = H.compare(a, b);
+  const go = (na, nb) => { location.hash = "#/compare/" + encodeURIComponent(H.key(entries[na])) + "/"
+    + encodeURIComponent(H.key(entries[nb])); };
+  const picker = (label, index, onChange) => h("label", { class: "pick" }, h("span", { class: "muted", text: label }),
+    h("select", { onchange: e => onChange(Number(e.target.value)) },
+      entries.map((e, i) => { const o = h("option", { value: String(i), text: entryLabel(e) }); o.selected = i === index; return o; })));
+  const t = diff.tests;
+  const testRows = [
+    ...t.broke.map(x => ({ kind: "broke", ...x })), ...t.fixed.map(x => ({ kind: "fixed", ...x })),
+    ...t.changed.map(x => ({ kind: "changed", ...x })), ...t.added.map(x => ({ kind: "new", ...x })),
+    ...t.removed.map(x => ({ kind: "gone", ...x })),
+  ];
+  const kindPill = { broke: ["FAIL", "broke"], fixed: ["PASS", "fixed"], changed: ["WARN", "changed"],
+    new: ["INFO", "new"], gone: [null, "gone"] };
+  const sameRevision = diff.revisions.a && diff.revisions.a === diff.revisions.b;
+  return h("div", {},
+    h("h1", { text: "Compare two runs" }),
+    h("div", { class: "toolbar" }, picker("Run A", ia, v => go(v, ib)), picker("Run B", ib, v => go(ia, v)),
+      h("button", { type: "button", class: "btn", onclick: () => go(ib, ia), text: "Swap" })),
+    h("p", { class: "sub", text: sameRevision ? "Both runs tested revision " + diff.revisions.a + ": a changed outcome is "
+      + "the environment or the test, not the code." : "Revision " + (diff.revisions.a || "unknown") + " against "
+      + (diff.revisions.b || "unknown") + ". Every number is read from the two history entries." }),
+    h("div", { class: "grid tiles" },
+      tile("A overall", pill(a.overall), when(a.recordedAt)),
+      tile("B overall", pill(b.overall), when(b.recordedAt)),
+      tile("Mean of scores", fmt(H.meanScore(a), 1) + " → " + fmt(H.meanScore(b), 1), "of the dimensions each run scored"),
+      tile("Tests", t.broke.length + " broke · " + t.fixed.length + " fixed", t.added.length + " new, " + t.removed.length + " gone")),
+    h("div", { class: "grid two" },
+      card("Scores", table([
+        { label: "Dimension", cell: r => h("strong", { text: r.name }) },
+        { label: "A", num: true, cell: r => fmt(r.a) },
+        { label: "B", num: true, cell: r => fmt(r.b) },
+        { label: "Change", num: true, cell: r => r.delta === null ? (r.a === null ? "now measured" : "not measured now")
+          : h("span", { class: r.delta < 0 ? "down" : r.delta > 0 ? "up" : "muted", text: signed(r.delta) }) },
+      ], diff.scores)),
+      card("Tests whose outcome changed (" + testRows.length + ")", testRows.length ? table([
+        { label: "", cell: r => pill(kindPill[r.kind][0], kindPill[r.kind][1]) },
+        { label: "Test", cell: r => h("span", { class: "mono", text: r.test }) },
+        { label: "A → B", cell: r => (r.a || "—") + " → " + (r.b || "—") },
+      ], testRows) : h("p", { class: "muted", text: "Every test that ran in both had the same outcome." }))),
+    diff.capacity.length ? card("Capacity", table([
+      { label: "Scenario", cell: r => r.scenario },
+      { label: "Sustained/s A → B", num: true, cell: r => fmt(r.a && r.a.sustainedRate) + " → " + fmt(r.b && r.b.sustainedRate) },
+      { label: "Broke at/s A → B", num: true, cell: r => fmt(r.a && r.a.breakingRate) + " → " + fmt(r.b && r.b.breakingRate) },
+      { label: "Peak OK/s A → B", num: true, cell: r => fmt(r.a && r.a.peakOkRequestsPerSecond, 1) + " → "
+        + fmt(r.b && r.b.peakOkRequestsPerSecond, 1) },
+      { label: "Plan", cell: r => r.samePlan ? "same plan" : pill("WARN", "plans differ: not comparable") },
+    ], diff.capacity)) : null,
+    h("div", { class: "grid two" },
+      timingCard("Test durations, both runs", diff.durations),
+      timingCard("Operation p95, both runs", diff.latencies)));
+}
+
+function timingCard(title, all) {
+  const rows = all.filter(r => r.a !== r.b);
+  return card(title, all.length ? h("p", { class: "muted", text: all.length + " recorded in both runs, "
+    + (all.length - rows.length) + " unchanged" + (rows.length > 15 ? "; the 15 largest changes" : "") + "." }) : null,
+  rows.length ? table([
+    { label: "Name", cell: r => h("span", { class: "mono", text: r.name }) },
+    { label: "A ms", num: true, cell: r => fmt(r.a) },
+    { label: "B ms", num: true, cell: r => fmt(r.b) },
+    { label: "Change", num: true, cell: r => h("span", { class: (r.ratio ?? 1) > 1 ? "down" : (r.ratio ?? 1) < 1 ? "up" : "muted",
+      text: ratio(r.ratio) }) },
+  ], rows.slice(0, 15)) : h("p", { class: "muted", text: all.length ? "No change." : "Nothing recorded in both runs." }));
 }
 
 // ---------- start ----------

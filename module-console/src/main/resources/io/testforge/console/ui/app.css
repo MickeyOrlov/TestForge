@@ -117,3 +117,13 @@ svg text { font-family: inherit; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); gap: 10px; }
 .drawer-head h2 { margin: 0; overflow-wrap: anywhere; }
 .drawer pre { margin: 0; padding: 16px 18px; overflow: auto; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.row-between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.plan + .plan { margin-top: 18px; }
+h3 { font-size: 14px; margin: 0 0 8px; }
+.pick { display: inline-flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.pick select { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); max-width: 420px; }
+.toolbar .btn { align-self: flex-end; }
+.down { color: var(--fail-ink); font-weight: 600; }
+.up { color: var(--pass-ink); font-weight: 600; }
