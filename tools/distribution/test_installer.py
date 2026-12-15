@@ -16,7 +16,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             package = root / "TestForge.pyz"
-            build(package, "installer-v1.0.0")
+            build(package, "installer-v1.1.0")
             checksum = hashlib.sha256(package.read_bytes()).hexdigest()
             build(package)
             self.assertEqual(hashlib.sha256(package.read_bytes()).hexdigest(), checksum)

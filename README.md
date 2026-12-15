@@ -145,7 +145,7 @@ flowchart LR
 From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and
@@ -158,12 +158,15 @@ dependencies. To connect from an existing TestForge checkout instead, run
 (cd ../my-app && ./.testforge/forge find "check API authorization" --starter)
 ```
 
-For the current development version, use `./forge install ../my-app --local`
-from a Git checkout to keep the runtime inside the application. This enables
-[named scenarios](tools/recipes/scenarios.md) and live OpenAPI GET checks.
-The pinned 1.0.0 installer above predates these options.
+To keep the runtime inside the application, use this command instead.
 
-For a shared installation, keep the TestForge checkout available. Each application needs only the local
+```sh
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I - --local
+```
+
+Append `--update` to upgrade an existing installation. Both modes support
+[named scenarios](tools/recipes/scenarios.md) and live OpenAPI GET checks.
+For a Git-based shared installation, keep the checkout available. Each application needs only the local
 launcher, skill files and installation metadata. The commands below run from
 the TestForge checkout.
 

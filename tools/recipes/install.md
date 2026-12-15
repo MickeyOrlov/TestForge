@@ -5,10 +5,10 @@
 Run this from the application root with curl and Python 3.9+ on Linux or macOS.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I -
 ```
 
-This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py)
+This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py)
 from the pinned release. It downloads the archive into a temporary directory,
 checks the SHA-256 embedded in the script and runs it. Only use this command
 if you trust the release. For an existing installation append `--update`
@@ -42,13 +42,18 @@ Use `--agent` to select destinations as described below. An existing
 
 ## Keep the runtime in the project
 
-With a bundle built from this revision run `python3 TestForge.pyz --local`.
+Run the following command from the application root.
+
+```sh
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I - --local
+```
+
+For offline installation run `python3 TestForge.pyz --local`.
 From a developer Git checkout run `./forge install ../my-app --local` to
 package committed HEAD. The project keeps a movable relative binding and
 an ignored runtime under .testforge/local/versions. This affects TestForge
 files only. Gradle and browser caches retain their own settings. Unset
 TESTFORGE_HOME to use the project binding. Use --update to switch locations.
-The published installer-v1.0.0 predates this option.
 
 ## Install from a developer checkout
 
