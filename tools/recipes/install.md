@@ -1,12 +1,40 @@
 # Connect TestForge to an application
 
-Keep one trusted TestForge checkout on the machine. From its root, run one
-command for each existing application directory on Linux or macOS with
-Python 3.9+.
+## Install from one file
+
+Save the trusted TestForge.pyz installer in Downloads. From an existing
+application directory on Linux or macOS with Python 3.9+, run
+
+```sh
+python3 ~/Downloads/TestForge.pyz
+```
+
+Alternatively pass the application directory as the first argument.
+The installer needs no Git, pip, network or administrator access. It extracts
+a shared runtime under `$XDG_DATA_HOME/testforge/versions` (default
+`~/.local/share/testforge/versions`). Pass `--prefix /absolute/path` to choose
+a different location. Projects using the same bundle share the extracted
+files. The installer itself can be moved or deleted after installation.
+
+Only run a trusted installer. If you have the companion checksum from a trusted
+source, run `shasum -a 256 -c TestForge.pyz.sha256` in the download directory
+before installation. The internal hashes check runtime files on installation.
+They do not authenticate the publisher.
+
+To update one application, run the new file with `--update` in that application.
+Existing projects keep their previous runtime until updated individually.
+Use `--agent` to select destinations as described below. An existing
+`TESTFORGE_HOME` overrides the project's runtime path. Unset it to use the bundle.
+
+## Install from a developer checkout
+
+If you already maintain a TestForge checkout, run this from its root instead.
 
 ```sh
 ./forge install ../my-app
 ```
+
+## Use the installed launcher
 
 This creates a launcher and project skills. It does not download tools, start
 a service, run a test or edit existing agent instructions. The application
@@ -56,12 +84,12 @@ The files below support sharing one application repository across machines.
 | `.testforge/forge` | Python launcher. Keeps the caller's working directory. |
 | `.testforge/install.json` | Generated checksums for detecting edited launchers and skills. |
 | `.testforge/local/.gitignore` | Excludes the local checkout binding. |
-| `.testforge/local/checkout.json` | Machine-specific path. Keep this file local. |
+| `.testforge/local/checkout.json` | Machine-specific runtime path. Keep this file local. |
 
 Review the files before committing the launcher, skills, checksums and ignore
-rule. On another machine run install from a trusted checkout, or set
+rule. On another machine rerun the installer, use a trusted checkout, or set
 `TESTFORGE_HOME` to its absolute path. This variable overrides the local binding.
-The checkout must remain available. Pin it to a reviewed revision for repeatable
+The runtime must remain available. Pin it to a reviewed revision for repeatable
 runs. Changes to shared engine code take effect immediately.
 
 A repeat install with identical files returns an empty `changed` array.
@@ -69,3 +97,12 @@ Use `--update` to relink a moved checkout or refresh unchanged generated files.
 Review conflicts manually. Symlinks within destination paths and edits to
 the generated skill or launcher stop installation before writing files.
 Installation never edits AGENTS.md, CLAUDE.md or Cursor rules.
+
+
+## Build a distribution
+
+From a developer checkout run `python3 tools/distribution/build.py` to create
+`build/dist/TestForge.pyz` and its SHA-256 file. Only committed inputs from HEAD
+are packaged. Git is required for packaging. Test the installer with
+`python3 tools/distribution/test_installer.py`. For a release, also run
+`./.testforge/forge ci --quick` from a fresh application after installation.

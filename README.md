@@ -141,8 +141,16 @@ flowchart LR
 
 ## Start in a new project
 
-From a trusted TestForge checkout, [connect an existing application](tools/recipes/install.md)
-to the shared CLI and project skills for Codex, Claude Code and Cursor.
+With the [standalone installer](tools/recipes/install.md) saved in Downloads,
+run one command from your application root on Linux or macOS with Python 3.9+.
+
+```sh
+python3 ~/Downloads/TestForge.pyz
+```
+
+This installs the shared CLI and project skills for Codex, Claude Code and
+Cursor. Git and pip are optional. The first JUnit build needs a JDK and Gradle
+dependencies. To connect from an existing TestForge checkout instead, run
 
 ```sh
 ./forge install ../my-app
