@@ -12,6 +12,7 @@ import diagnostics
 import discovery
 import workflow
 import search
+import starters
 
 
 class Parser(argparse.ArgumentParser):
@@ -25,7 +26,13 @@ def main(argv):
     actions.add_parser("list")
     cmd = actions.add_parser("find", help="find recipes by task in English or Russian", allow_abbrev=False)
     cmd.add_argument("query", nargs="+")
-    cmd.add_argument("--limit", type=int, default=3)
+    cmd.add_argument("--limit", type=int)
+    cmd.add_argument("--starter", action="store_true", help="include editable inputs and run arguments")
+    cmd = actions.add_parser("init", help="write a draft project pipeline", allow_abbrev=False)
+    cmd.add_argument("recipes", nargs="+", choices=engine.CARDS)
+    cmd.add_argument("--out", required=True)
+    cmd.add_argument("--gate", action="store_true", help="collect JUnit results in a quality step")
+    cmd.add_argument("--live", action="append", default=[], choices=[k for k, v in engine.CARDS.items() if "live" in v])
     cmd = actions.add_parser("inspect", help="optionally detect project stack and inputs")
     cmd.add_argument("directory", nargs="?", default=".")
     cmd.add_argument("--write", action="store_true", help="create forge-plan.json at the project root")
@@ -63,7 +70,14 @@ def main(argv):
         cmd.add_argument("--demo", action="store_true", help="use repository fixtures")
     args = parser.parse_args(argv)
     if args.action == "find":
-        return search.find(engine.CARDS, " ".join(args.query), args.limit)
+        limit = args.limit if args.limit is not None else (1 if args.starter else 3)
+        result = search.find(engine.CARDS, " ".join(args.query), limit)
+        if args.starter:
+            for hit in result["matches"]:
+                starters.enrich(hit)
+        return result
+    if args.action == "init":
+        return starters.initialize(args.recipes, args.out, args.gate, args.live)
     if args.action == "list":
         return dict(status="OK", recipes=[dict(id=k, goal=v["goal"], inputs=v["inputs"], live="live" in v)
                                            for k, v in engine.CARDS.items()])
@@ -105,4 +119,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError, ET.ParseError, RecursionError) as exc:
         result = dict(status="ERROR", detail=str(exc))
     print(json.dumps(dict(version=1, **result)))
-    sys.exit(0 if result["status"] in {"OK", "READY", "PLAN", "PREPARED", "DEMO_PASSED", "PASSED"} else 1)
+    sys.exit(0 if result["status"] in {"OK", "DRAFT", "READY", "PLAN", "PREPARED", "DEMO_PASSED", "PASSED"} else 1)

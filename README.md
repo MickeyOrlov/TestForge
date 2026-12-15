@@ -147,14 +147,16 @@ fixture and a project check. Use `show <id>` for inputs and examples.
 PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
-./forge find "check HTTP 200"
-./forge show http
+./forge find "check HTTP 200" --starter
 ./forge doctor http
 ./forge run http --demo --out ../qa-demo
 ./forge rerun ../qa-demo
 ```
 
-Search by task in English or Russian. Use `./forge inspect ../my-app` optionally
+Search by task in English or Russian. Add `--starter` for editable inputs and
+run arguments. For multiple checks, `./forge init http db kafka --gate --out qa`
+writes a draft plan and example configs. Review targets and supply project data
+before running any checks. Use `./forge inspect ../my-app` optionally
 for stack hints and existing project inputs.
 
 [Project workflows](tools/recipes/workflows.md) covers generating a plan,

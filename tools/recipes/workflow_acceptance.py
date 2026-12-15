@@ -1,32 +1,28 @@
 """End-to-end check of managed consumer updates, composition and failure propagation."""
 import argparse
-import json
 from pathlib import Path
 import tempfile
 import unittest
 
 import engine
+import forge
 import workflow
 
 
 class Workflow(unittest.TestCase):
     def test_project(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            schema = root / "schema.json"
+            root = Path(directory) / "project inputs"
+            draft = forge.main(["init", "contract", "data", "--gate", "--out", str(root)])
             payload = root / "payload.json"
-            schema.write_text('{"type":"object","required":["id"]}')
+            (root / "schema.json").write_text('{"type":"object","required":["id"]}')
             payload.write_text('{"id":1}')
-            plan = root / "plan.json"
-            plan.write_text(json.dumps({"steps": [
-                {"id": "message", "recipe": "contract", "inputs": {"schema":schema.name,"payload":payload.name}},
-                {"recipe": "quality", "from": ["message"]},
-            ]}))
+            plan = root / "forge-plan.json"
             out = root / "results"
-            first = workflow.pipeline(plan, out, offline=offline)
+            first = forge.main(draft["run"] + (["--offline"] if offline else []))
             self.assertEqual(first["status"], "PASSED", first)
-            self.assertEqual(first["executed"], 2)
-            consumer = out / "message"
+            self.assertEqual(first["executed"], 3)
+            consumer = out / "contract"
             test = next((consumer / "src").rglob("PayloadTest.java"))
             test.write_text(test.read_text() + "\n// project customization\n")
             self.assertEqual(engine.rerun(consumer, offline)["status"], "PASSED")
@@ -35,8 +31,8 @@ class Workflow(unittest.TestCase):
             stale.write_text("previous run")
             payload.write_text("{}")
             failure = workflow.pipeline(plan, out, offline=offline, update=True)
-            self.assertEqual(failure["stoppedAt"], "message", failure)
-            self.assertEqual(failure["skipped"], ["quality"])
+            self.assertEqual(failure["stoppedAt"], "contract", failure)
+            self.assertEqual(failure["skipped"], ["data", "quality"])
             self.assertTrue(failure["steps"][0]["junit"])
             self.assertFalse(stale.exists())
             self.assertTrue(list(consumer.glob("build/previous-*/project/old.txt")))

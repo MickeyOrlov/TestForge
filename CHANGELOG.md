@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- `forge find --starter` returns editable inputs and run arguments for a task.
+  `forge init` writes project plans with optional JUnit aggregation.
 - `forge find` ranks local recipe cards by task in English or Russian.
   Project inspection is optional.
 - Local `forge` commands for stack detection, prerequisite checks, managed

@@ -10,8 +10,11 @@ import tempfile
 import tiktoken
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("manifests", nargs="+", type=Path)
+parser.add_argument("manifests", nargs="*", type=Path)
+parser.add_argument("--tasks", action="store_true", help="compare find plus show with find --starter")
 args = parser.parse_args()
+if bool(args.manifests) == args.tasks:
+    parser.error("Provide either manifest paths or --tasks")
 encoding = tiktoken.get_encoding("o200k_base")
 
 
@@ -23,6 +26,25 @@ def cli(*args):
     return subprocess.check_output([sys.executable, str(Path(__file__).with_name("forge.py")), *args],
                                    text=True)
 
+
+if args.tasks:
+    tasks = json.loads(Path(__file__).with_name("task_queries.json").read_text(encoding="utf-8"))
+    rows = []
+    for expected, query in tasks.items():
+        match = cli("find", query, "--limit", "1")
+        starter = cli("find", query, "--starter")
+        for answer in (match, starter):
+            if json.loads(answer)["matches"][0]["id"] != expected:
+                raise ValueError("Unexpected top match for " + query)
+        before = count(match) + count(cli("show", expected))
+        after = count(starter)
+        rows.append(dict(recipe=expected, query=query, findAndShow=before, starter=after))
+    before = sum(row["findAndShow"] for row in rows)
+    after = sum(row["starter"] for row in rows)
+    print(json.dumps(dict(encoding=encoding.name, findAndShow=before, starter=after,
+                          reductionPercent=round(100*(before-after)/before, 1),
+                          rows=rows), indent=2, ensure_ascii=False))
+    sys.exit(0)
 
 catalog = cli("list")
 rows = []

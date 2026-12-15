@@ -4,9 +4,7 @@ Set TF to the absolute path of a trusted TestForge checkout. Start in the
 application directory with Python 3.9+ and JDK 21.
 
 ```sh
-"$TF/forge" find "check HTTP 200"
-"$TF/forge" show http
-"$TF/forge" show http
+"$TF/forge" find "check HTTP 200" --starter
 "$TF/forge" doctor http
 "$TF/forge" run http --port 8080 --path /health --out qa-http
 "$TF/forge" rerun qa-http
@@ -31,6 +29,16 @@ Read `matches[].goal` to confirm the scope. Run the returned `next` subcommand
 with forge to see the sample and required fields. Empty matches means the
 query was unrecognized. Try a tool name or `list`. Avoid secrets in queries.
 
+### Get a starter in one call
+
+`"$TF/forge" find "проверить авторизацию API" --starter` returns the best
+match by default. Change `--limit` to compare more. Review the goal and usage,
+save each `templates` entry under its filename in a new working directory,
+adapt the values, and provide any files in `supply`. Pass `argv` as arguments
+to forge from that directory. The auth example requires TESTFORGE_ROLE_TOKEN
+in the environment. The `live` flag describes capability only. Starter arguments
+always use the default mode. Some default checks contact local services.
+
 ## Optional project inspection
 
 Use `"$TF/forge" inspect .` when you need stack hints. Inspection
@@ -41,6 +49,25 @@ remain untested until execution. Use `doctor web-playwright` for Chromium and
 `doctor db --live` for required environment variable names.
 
 ## Compose checks
+
+```sh
+"$TF/forge" init http db kafka --gate --out qa
+# Edit qa/forge-plan.json, qa/db.json and qa/kafka.json for your application.
+# Provide qa/orders.csv and qa/kafka-records.json or change the file references.
+"$TF/forge" pipeline qa/forge-plan.json --plan
+"$TF/forge" pipeline qa/forge-plan.json --out qa/results
+```
+
+`init` requires a new directory. DRAFT confirms creation only. Paths in
+`edit` and `supply` are relative to that directory. Invoke the returned
+`validate` and `run` argument arrays from the original directory. A plan
+checks input structure and file availability. Review all values before use.
+Use `--live db` to draft PostgreSQL settings explicitly. Repeat `--live` per
+selected service. Use `--gate` to append quality for all preceding steps.
+Use a handwritten plan for repeated IDs with distinct step names.
+Keep output directories and private project inputs out of version control.
+
+### Other ways to create a plan
 
 For cards with a config, start from the sample returned by `show <id>`.
 Save project values in `.testforge/<id>.json` with file references relative
@@ -99,6 +126,16 @@ Use `--offline` with a warm Gradle cache. It controls Gradle dependency resoluti
 only. Neither command starts GitHub Actions.
 
 ## Context measurement
+
+With tiktoken installed, run `python3 tools/recipes/measure_context.py --tasks`.
+On the 28 fixed queries in task_queries.json, the total o200k_base count
+for CLI replies fell from 6,570 tokens for `find --limit 1` plus `show` to
+3,326 for `find --starter` (49.4% fewer). Both paths check the expected
+top result. The starter omits source links, fixture metadata and live
+examples. These regression queries measure output size only. They do
+not estimate retrieval accuracy on unseen tasks or whole-session cost.
+
+### Optional stack inspection
 
 Install tiktoken separately for this optional benchmark. Run
 `python3 tools/recipes/measure_context.py path/to/pyproject.toml path/to/package.json path/to/pom.xml`.

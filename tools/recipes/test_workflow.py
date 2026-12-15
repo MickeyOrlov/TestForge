@@ -12,36 +12,7 @@ import search
 
 class TaskSearch(unittest.TestCase):
     def test_tasks(self):
-        queries = {
-            "a11y": "проверить доступность страницы",
-            "api-codegen": "generate an OpenAPI client",
-            "api-discovery": "список операций OpenAPI",
-            "api-explorer": "validate JSON response against OpenAPI",
-            "api-fuzz": "скрыть параметры URL",
-            "auth": "проверить авторизацию API",
-            "contract": "проверить контракт API",
-            "contract-monitor": "compare message shapes",
-            "data": "создать тестовые данные",
-            "db": "проверить значение в PostgreSQL",
-            "db-contract": "сравнить снимки БД",
-            "faults": "check toxiproxy routes",
-            "flow": "verify transitions",
-            "gherkin": "resolve cucumber variables",
-            "http": "проверить доступность API",
-            "kafka": "прочитать сообщение из Кафки",
-            "load": "нагрузочное тестирование",
-            "mail": "проверить тему письма",
-            "mobile-appium": "select Android device",
-            "mock": "match WireMock request",
-            "quality": "проверить отчёт JUnit",
-            "rabbitmq": "AMQP queue",
-            "reporting": "сводка отчётов",
-            "security": "check HTTP security headers",
-            "security-audit": "аудит безопасности",
-            "state": "проверить теги состояния",
-            "web": "прогреть страницу",
-            "web-playwright": "проверить видимость элемента на странице",
-        }
+        queries = json.loads(Path(__file__).with_name("task_queries.json").read_text(encoding="utf-8"))
         self.assertEqual(set(queries), set(forge.engine.CARDS))
         self.assertEqual(set(queries), set(search.TASKS))
         with patch("discovery.inspect_project", side_effect=AssertionError):
@@ -67,6 +38,52 @@ class Workflows(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+    def test_starters(self):
+        for name in forge.engine.CARDS:
+            with self.subTest(recipe=name):
+                root = self.root / name
+                hit = forge.main(["find", name, "--starter"])["matches"][0]
+                draft = forge.main(["init", name, "--out", str(root)])
+                self.assertEqual(draft["status"], "DRAFT")
+                for filename, sample in hit.get("templates", {}).items():
+                    self.assertEqual(json.loads((root / filename).read_text()), sample)
+                self.assertEqual(sorted(hit.get("supply", [])), draft["supply"])
+                for filename in draft["supply"]:
+                    (root / filename).write_text('{"openapi":"3.0.3"}')
+                self.assertEqual(forge.main(draft["validate"])["status"], "PLAN")
+                argv = hit["argv"]
+                # Resolve file arguments the same way a caller in the draft directory would.
+                args = [str(root / val) if val in draft["edit"] + draft["supply"] else val
+                        for val in argv[1:argv.index("--out")]]
+                self.assertEqual(forge.main(["plan", *args])["status"], "PLAN")
+        self.assertEqual(forge.main(["find", "unknown", "--starter"])["matches"], [])
+        self.assertEqual(len(forge.main(["find", "OpenAPI", "--starter"])["matches"]), 1)
+
+    def test_pipeline_draft(self):
+        root = self.root / "project inputs"
+        args = ["init", "http", "db", "kafka", "rabbitmq", "--gate", "--out", str(root)]
+        draft = forge.main(args)
+        self.assertEqual(draft["supply"], ["kafka-records.json", "orders.csv", "rabbitmq-records.json"])
+        with self.assertRaises(FileNotFoundError):
+            forge.main(draft["validate"])
+        (root / "db.json").write_text("edited")
+        with self.assertRaises(FileExistsError):
+            forge.main(args)
+        self.assertEqual((root / "db.json").read_text(), "edited")
+        for invalid in [["db", "db"], ["quality", "--gate"], ["http", "--live", "db"]]:
+            with self.assertRaises(ValueError):
+                forge.main(["init", *invalid, "--out", str(self.root / "invalid")])
+        self.assertFalse((self.root / "invalid").exists())
+
+    def test_live_drafts(self):
+        for name, card in forge.engine.CARDS.items():
+            if "live" in card:
+                root = self.root / name
+                draft = forge.main(["init", name, "--live", name, "--out", str(root)])
+                for filename in draft["supply"]:
+                    (root / filename).write_text("{}")
+                self.assertTrue(forge.main(draft["validate"])["steps"][0]["live"])
 
     def test_inspect(self):
         (self.root/"package.json").write_text('{"scripts":{"test":"kafka"},"dependencies":{"next":"*"}}')

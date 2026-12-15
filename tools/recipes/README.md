@@ -17,6 +17,8 @@ integer `version` and string `status`. Help is human-readable.
 | Arguments | Result |
 |---|---|
 | `find "check API authorization"` | Up to three ranked matches with ID, goal, inputs, live support and next command. Use `--limit 1` through `--limit 10`. |
+| `find "check API authorization" --starter` | One match by default with run arguments, optional templates, usage and required files. |
+| `init http db --gate --out qa` | DRAFT in a new directory. Edit the samples and supply inputs before validation. |
 | `inspect .` | Optional project scan for stack hints and input candidates. |
 | `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
 | `show db` | Module closure, source example, fixture and guide. |
@@ -128,7 +130,7 @@ the marker so a failed startup cannot leave the caller waiting indefinitely.
 
 ## Interpreting a result
 
-- Exit 0 for OK, READY, PLAN, PREPARED, DEMO_PASSED or PASSED.
+- Exit 0 for OK, DRAFT, READY, PLAN, PREPARED, DEMO_PASSED or PASSED.
   Only PASSED refers to a project check. A successful first catalog does
   not establish baseline compatibility or verify the running service.
 - Exit 1 for ERROR (invalid request or local I/O), BLOCKED (launcher),
