@@ -1,6 +1,7 @@
 # Project workflows
 
-Set TF to the absolute path of a trusted TestForge checkout. Start in the
+After [installation](install.md), use `./.testforge/forge` in place of
+`"$TF/forge"` below. For direct use, set TF to the absolute path of a trusted TestForge checkout. Start in the
 application directory with Python 3.9+ and JDK 21.
 
 ```sh

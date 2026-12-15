@@ -3,8 +3,9 @@ name: testforge
 description: Prepare or run isolated TestForge QA checks for APIs, data, brokers, browser pages, test results and saved evidence.
 ---
 
-Set TF to the absolute path of this checkout. Start with
-`"$TF/forge" find "<task>" --starter` in English or Russian. IDs work too.
+Run from the application root. Use `./.testforge/forge` after installation,
+or the absolute path to the shared checkout's `forge`. Start with
+`./.testforge/forge find "<task>" --starter` in English or Russian. IDs work too.
 Check the top goal. For alternatives omit `--starter`. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
 then pass `argv` directly to forge in that directory. Use `show <id>` for details.
@@ -17,7 +18,7 @@ For several checks, use `init <id> <id> --gate --out qa`. Adapt files in `edit`
 and provide `supply` under qa. Pass `validate` then `run` to forge from the original
 directory. DRAFT confirms file creation only. Never count unchanged examples
 as evidence about a project.
-Report stoppedAt and skipped steps on failure. See tools/recipes/workflows.md.
+Report stoppedAt and skipped steps on failure. See tools/recipes/workflows.md in the shared checkout.
 
 - HTTP 200 on an existing local service — `run http --port 8080 --path /health --out qa-http`.
 - Operation catalog from trusted bundled JSON — `run api-discovery --spec openapi.json --out qa-api`.
@@ -27,9 +28,9 @@ Report stoppedAt and skipped steps on failure. See tools/recipes/workflows.md.
   save the object next to the files. Use `run <id> --config checks.json --out qa-check`.
 - For a local database, broker or Appium session, use `live.sample` and
   `--live-config` only when the task calls for that interaction. Read the
-  service notes in tools/recipes/README.md. Never embed credentials in JSON.
+  service notes in the checkout's tools/recipes/README.md. Never embed credentials in JSON.
 - Run `prepare` to generate without testing. Rerun modified JUnit with
-  `"$TF/gradlew" -p qa-check test`. Inputs are snapshots. Refresh them first.
+  `rerun qa-check`. Inputs are snapshots. Refresh them first.
 
 Use `plan` in place of `run` for a dry run. Read status first. DEMO_PASSED,
 PREPARED and NOT_MEASURED never establish product quality. Report only what the `check` field states. Give the user

@@ -5,6 +5,7 @@ No pip installation is required. Set TF to the path of the checkout.
 The first build downloads Gradle and dependencies. Later calls may use
 `--offline` with a warm Gradle cache. No package registry credentials are required.
 
+Use [forge install](install.md) for a project-local launcher and agent skills.
 See [project workflows](workflows.md) for `inspect`, `pipeline`, `rerun`, `--update` and local CI.
 
 ## Local integration contract v1
@@ -20,6 +21,7 @@ integer `version` and string `status`. Help is human-readable.
 | `find "check API authorization" --starter` | One match by default with run arguments, optional templates, usage and required files. |
 | `init http db --gate --out qa` | DRAFT in a new directory. Edit the samples and supply inputs before validation. |
 | `inspect .` | Optional project scan for stack hints and input candidates. |
+| `install ../app` | INSTALLED with destination and changed paths. Add `--dry-run` for a PLAN. |
 | `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
 | `show db` | Module closure, source example, fixture and guide. |
 | `doctor` | Checks the local wrapper, Java, JDK and available tools. Add a recipe ID for its specific prerequisites. Gradle resolves its JDK 21 toolchain and dependencies at build time. |
@@ -130,7 +132,7 @@ the marker so a failed startup cannot leave the caller waiting indefinitely.
 
 ## Interpreting a result
 
-- Exit 0 for OK, DRAFT, READY, PLAN, PREPARED, DEMO_PASSED or PASSED.
+- Exit 0 for OK, INSTALLED, DRAFT, READY, PLAN, PREPARED, DEMO_PASSED or PASSED.
   Only PASSED refers to a project check. A successful first catalog does
   not establish baseline compatibility or verify the running service.
 - Exit 1 for ERROR (invalid request or local I/O), BLOCKED (launcher),

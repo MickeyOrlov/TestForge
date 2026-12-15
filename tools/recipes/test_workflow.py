@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -38,6 +40,59 @@ class Workflows(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+    def test_install(self):
+        args = ["install", str(self.root)]
+        preview = forge.main(args + ["--dry-run"])
+        self.assertEqual(list(self.root.iterdir()), [])
+        for filename in ("AGENTS.md", "CLAUDE.md", "forge"):
+            (self.root / filename).write_text("private")
+        result = forge.main(args)
+        self.assertEqual(result["changed"], preview["changed"])
+        self.assertEqual(forge.main(args)["changed"], [])
+        for filename in ("AGENTS.md", "CLAUDE.md", "forge"):
+            self.assertEqual((self.root / filename).read_text(), "private")
+        for filename in result["changed"]:
+            if filename.endswith("checkout.json"):
+                continue
+            self.assertNotIn(str(forge.engine.ROOT), (self.root / filename).read_text())
+        for base in (".claude", ".agents"):
+            skill = self.root / base / "skills/testforge/SKILL.md"
+            self.assertIn("./.testforge/forge find", skill.read_text())
+        launcher = self.root / result["launcher"]
+        self.assertTrue(os.access(launcher, os.X_OK))
+        local = self.root / ".testforge/local/checkout.json"
+        local.rename(local.with_suffix(".backup"))
+        env = dict(os.environ, TESTFORGE_HOME="")
+        run = subprocess.run([launcher, "list"], env=env, capture_output=True)
+        self.assertEqual(json.loads(run.stdout)["status"], "ERROR")
+        env["TESTFORGE_HOME"] = str(forge.engine.ROOT)
+        data = subprocess.check_output([launcher, "list"], env=env)
+        self.assertEqual(len(json.loads(data)["recipes"]), len(forge.engine.CARDS))
+
+    def test_install_preserves_edits_and_rejects_links(self):
+        args = ["install", str(self.root)]
+        (self.root / ".claude").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            forge.main(args)
+        self.assertFalse((self.root / ".testforge").exists())
+        forge.main(args + ["--agent", "cursor"])
+        skill = self.root / ".agents/skills/testforge/SKILL.md"
+        skill.write_text("custom")
+        with self.assertRaises(ValueError):
+            forge.main(args + ["--agent", "codex", "--update"])
+        self.assertEqual(skill.read_text(), "custom")
+
+    def test_install_relink(self):
+        args = ["install", str(self.root), "--agent", "claude"]
+        forge.main(args)
+        self.assertFalse((self.root / ".agents").exists())
+        local = self.root / ".testforge/local/checkout.json"
+        local.write_text('{"testforgeHome":"/missing"}')
+        with self.assertRaises(ValueError):
+            forge.main(args)
+        self.assertEqual(forge.main(args + ["--update"])["changed"], [".testforge/local/checkout.json"])
+        self.assertEqual(json.loads(local.read_text())["testforgeHome"], str(forge.engine.ROOT))
 
     def test_starters(self):
         for name in forge.engine.CARDS:

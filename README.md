@@ -141,6 +141,18 @@ flowchart LR
 
 ## Start in a new project
 
+From a trusted TestForge checkout, [connect an existing application](tools/recipes/install.md)
+to the shared CLI and project skills for Codex, Claude Code and Cursor.
+
+```sh
+./forge install ../my-app
+(cd ../my-app && ./.testforge/forge find "check API authorization" --starter)
+```
+
+Keep the TestForge checkout available. Each application needs only the local
+launcher, skill files and installation metadata. The commands below run from
+the TestForge checkout.
+
 Use [standalone recipes](tools/recipes/README.md) to create a small, editable
 JUnit build alongside an application in any language. Each of the 28 modules has a local
 fixture and a project check. Use `show <id>` for inputs and examples.

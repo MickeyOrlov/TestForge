@@ -1,25 +1,39 @@
 """End-to-end check of managed consumer updates, composition and failure propagation."""
 import argparse
+import json
+import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
 
 import engine
-import forge
 import workflow
 
 
 class Workflow(unittest.TestCase):
     def test_project(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "project inputs"
-            draft = forge.main(["init", "contract", "data", "--gate", "--out", str(root)])
+            app = Path(directory) / "sample app"
+            app.mkdir()
+            env = os.environ.copy()
+            env.pop("TESTFORGE_HOME", None)
+
+            def cli(*args):
+                return json.loads(subprocess.check_output(args, cwd=app, env=env))
+
+            installed = cli(engine.ROOT / "forge", "install", ".")
+            launcher = installed["launcher"]
+            hit = cli(launcher, "find", "проверить контракт API", "--starter")["matches"][0]
+            self.assertEqual(hit["id"], "contract")
+            root = app / "project inputs"
+            draft = cli(launcher, "init", hit["id"], "data", "--gate", "--out", root.name)
             payload = root / "payload.json"
             (root / "schema.json").write_text('{"type":"object","required":["id"]}')
             payload.write_text('{"id":1}')
             plan = root / "forge-plan.json"
             out = root / "results"
-            first = forge.main(draft["run"] + (["--offline"] if offline else []))
+            first = cli(launcher, *draft["run"], *(["--offline"] if offline else []))
             self.assertEqual(first["status"], "PASSED", first)
             self.assertEqual(first["executed"], 3)
             consumer = out / "contract"

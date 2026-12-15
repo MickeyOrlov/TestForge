@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Run the shared TestForge checkout with the caller's working directory."""
+import json
+import os
+from pathlib import Path
+import sys
+
+
+def main():
+    home = os.environ.get("TESTFORGE_HOME")
+    if not home:
+        local = Path(__file__).resolve().parent / "local" / "checkout.json"
+        binding = json.loads(local.read_text(encoding="utf-8")) if local.is_file() else {}
+        home = binding.get("testforgeHome") if isinstance(binding, dict) else None
+        if not isinstance(home, str):
+            home = ""
+    root = Path(home)
+    cli = root / "tools/recipes/forge.py"
+    if not root.is_absolute() or not cli.is_file():
+        raise ValueError("Set TESTFORGE_HOME to an absolute TestForge checkout or rerun forge install")
+    os.execv(sys.executable, [sys.executable, str(cli), *sys.argv[1:]])
+
+
+try:
+    main()
+except (OSError, ValueError) as exc:
+    print(json.dumps(dict(version=1, status="ERROR", detail=str(exc))))
+    sys.exit(1)

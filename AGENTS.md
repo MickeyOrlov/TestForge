@@ -7,6 +7,8 @@ probably one of: (a) adapt the template to a concrete project/system,
 
 ## Using TestForge from another project
 
+Use `./forge install <application-directory>` to [connect an application](tools/recipes/install.md)
+when requested. From its root use `./.testforge/forge` for all commands.
 Start with [the consumer skill](skills/testforge/SKILL.md) and
 `./forge find "<task>" --starter`. Review the goal and adapt the template.
 Use `./forge init <id> ... --gate --out qa` for several checks.

@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- `forge install` connects an existing application to a shared checkout
+  with project skills for Codex, Claude Code and Cursor.
 - `forge find --starter` returns editable inputs and run arguments for a task.
   `forge init` writes project plans with optional JUnit aggregation.
 - `forge find` ranks local recipe cards by task in English or Russian.

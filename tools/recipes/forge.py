@@ -9,6 +9,7 @@ from pathlib import Path
 
 import engine
 import diagnostics
+import installation
 import discovery
 import workflow
 import search
@@ -24,6 +25,11 @@ def main(argv):
     parser = Parser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
+    cmd = actions.add_parser("install", help="connect an application to this checkout", allow_abbrev=False)
+    cmd.add_argument("directory")
+    cmd.add_argument("--agent", action="append", choices=installation.AGENTS)
+    cmd.add_argument("--dry-run", action="store_true")
+    cmd.add_argument("--update", action="store_true")
     cmd = actions.add_parser("find", help="find recipes by task in English or Russian", allow_abbrev=False)
     cmd.add_argument("query", nargs="+")
     cmd.add_argument("--limit", type=int)
@@ -69,6 +75,8 @@ def main(argv):
         cmd.add_argument("--offline", action="store_true", help="Gradle offline mode")
         cmd.add_argument("--demo", action="store_true", help="use repository fixtures")
     args = parser.parse_args(argv)
+    if args.action == "install":
+        return installation.install(args.directory, args.agent, args.dry_run, args.update)
     if args.action == "find":
         limit = args.limit if args.limit is not None else (1 if args.starter else 3)
         result = search.find(engine.CARDS, " ".join(args.query), limit)
@@ -119,4 +127,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError, ET.ParseError, RecursionError) as exc:
         result = dict(status="ERROR", detail=str(exc))
     print(json.dumps(dict(version=1, **result)))
-    sys.exit(0 if result["status"] in {"OK", "DRAFT", "READY", "PLAN", "PREPARED", "DEMO_PASSED", "PASSED"} else 1)
+    sys.exit(0 if result["status"] in {"OK", "INSTALLED", "DRAFT", "READY", "PLAN", "PREPARED", "DEMO_PASSED", "PASSED"} else 1)
