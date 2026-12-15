@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
 
@@ -15,12 +16,13 @@ import workflow
 
 
 class Workflow(unittest.TestCase):
+    @patch.dict(os.environ, TESTFORGE_HEADER_TEST="fixture-value-684")
     def test_documented_get(self):
         requests = []
 
         class Service(BaseHTTPRequestHandler):
             def do_GET(self):
-                requests.append(self.path)
+                requests.append((self.path, self.headers.get("x-token"), self.headers.get("X-Other")))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -38,6 +40,7 @@ class Workflow(unittest.TestCase):
             ok = {"responses": {"200": {"description": "OK", "content": {"application/json": {"schema": schema}}}}}
             paths = {
                 "/api/orders/{id}": {"get": dict(ok, parameters=[
+                    dict(name="x-token", **{"in": "header"}, required=True, schema={"type": "string"}),
                     dict(name="id", **{"in": "path"}, required=True, schema={"type": "integer"})])},
                 "/api/other": {"post": ok},
                 "/api/skipped": {"get": dict(ok, parameters=[
@@ -52,12 +55,16 @@ class Workflow(unittest.TestCase):
             first = forge.main([
                 "scenario", "api-explorer", "get", "--out", str(draft), "--run", "--gate",
                 "--set", "spec=" + str(root / "spec.json"), "--set", "port=" + str(server.server_port),
+                "--set", 'headerEnv={"X-Token":"TESTFORGE_HEADER_TEST","X-Other":"TESTFORGE_HEADER_TEST"}',
                 "--set", "basePath=/app", "--set", 'parameters={"id":"7"}', "--set", "maxRequests=5",
                 *(["--offline"] if offline else []),
             ])
             self.assertEqual(first["status"], "PASSED", first)
             self.assertEqual(first["steps"][0]["get"], {"checked": 1, "failed": 0, "skipped": 1})
-            self.assertEqual(requests, ["/app/api/orders/7"])
+            self.assertEqual(requests, [("/app/api/orders/7", "fixture-value-684", None)])
+            for file in draft.rglob("*"):
+                if file.is_file() and file.suffix in (".xml", ".json", ".java", ".log"):
+                    self.assertNotIn(b"fixture-value-684", file.read_bytes(), str(file))
             report = Path(first["steps"][1]["quality"]["report"]).read_text()
             self.assertIn("1 of 4 documented operations called", report)
             self.assertIn("1 API responses checked", report)

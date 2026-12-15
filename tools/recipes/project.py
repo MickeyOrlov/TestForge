@@ -7,7 +7,21 @@ import textwrap
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 
+def spec_text(path, raw):
+    if path.suffix.lower() in (".yaml", ".yml"):
+        from spec_yaml import convert
+        return convert(raw)
+    return raw
+
+
 def validate(key, value, kind, base, bundled):
+    if kind == "headerEnv" and isinstance(value, dict):
+        if (len({name.lower() for name in value}) == len(value) and all(
+                re.fullmatch(r"(?i:X-[a-z0-9-]+|Authorization|Accept-Language)", name)
+                and isinstance(var, str) and re.fullmatch(r"TESTFORGE_HEADER_[A-Z0-9_]+", var)
+                for name, var in value.items())):
+            return
+        raise ValueError("Use unique X-*, Authorization or Accept-Language headers mapped to TESTFORGE_HEADER_*")
     if kind == "budget" and type(value) is int and 1 <= value <= 200:
         return
     if kind == "params" and isinstance(value, dict) and all(
@@ -47,10 +61,11 @@ def validate(key, value, kind, base, bundled):
             if not raw.strip():
                 raise ValueError("Empty file for " + key)
             if kind == "openapi":
+                raw = spec_text(base / value, raw)
                 doc = json.loads(raw)
                 bundled(doc)
                 if not isinstance(doc, dict) or not str(doc.get("openapi", "")).startswith("3."):
-                    raise ValueError("Expected bundled OpenAPI 3 JSON")
+                    raise ValueError("Expected bundled OpenAPI 3 JSON or YAML")
             return raw
     raise ValueError("Invalid " + key + ", expected " + kind)
 
@@ -64,6 +79,8 @@ def load(card, inputs, bundled):
     path = Path(inputs["config"])
     config = json.loads(path.read_text(encoding="utf-8"))
     fields = card["fields"]
+    if "headerEnv" in fields and isinstance(config, dict):
+        config.setdefault("headerEnv", {})
     if not isinstance(config, dict) or set(config) != set(fields):
         raise ValueError("Expected exactly " + ", ".join(fields))
     files = {}

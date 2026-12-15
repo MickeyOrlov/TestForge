@@ -22,6 +22,10 @@ class HttpPrewarmEngineTest {
     void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
+            if (exchange.getRequestHeaders().containsKey("Upgrade")) {
+                exchange.close();
+                return;
+            }
             userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
             switch (exchange.getRequestURI().getPath()) {
                 case "/app" -> {

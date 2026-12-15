@@ -11,7 +11,10 @@ Check the goal and any alternatives. For a named workflow use
 selects a preview only. Supply reviewed values via `--set field=value`.
 Add `--out qa` to draft, `--gate` for quality and `--run` to execute.
 For approved local OpenAPI GET checks use `scenario api-explorer get`,
-supply the spec, port, basePath, scope and example parameters. Report skipped
+supply bundled JSON or YAML, port, basePath, scope (/ for all paths) and
+non-secret path/query parameters. Map declared headers via
+`--set 'headerEnv={"X-Token":"TESTFORGE_HEADER_DEMO"}'` using test environment
+variable names only. Check doctor advice for JDK 21 and Chromium. Report skipped
 GETs and distinguish the gate verdict from overall status. For a single check
 use the starter. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
@@ -28,7 +31,7 @@ as evidence about a project.
 Report stoppedAt, diagnostic, skipped steps and evidence on failure. See tools/recipes/workflows.md in the shared checkout.
 
 - HTTP 200 on an existing local service — `run http --port 8080 --path /health --out qa-http`.
-- Operation catalog from trusted bundled JSON — `run api-discovery --spec openapi.json --out qa-api`.
+- Operation catalog from trusted bundled JSON or YAML — `run api-discovery --spec openapi.json --out qa-api`.
 - Check a sample against a schema — `run contract --schema schema.json --payload sample.json --out qa-contract`.
 - For the other cards, use the JSON object in `show <id>` → `sample` as a
   starting point. Read `usage`, replace sample values with project inputs and

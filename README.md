@@ -145,7 +145,7 @@ flowchart LR
 From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and
@@ -161,7 +161,7 @@ dependencies. To connect from an existing TestForge checkout instead, run
 To keep the runtime inside the application, use this command instead.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I - --local
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I - --local
 ```
 
 Append `--update` to upgrade an existing installation. Both modes support
