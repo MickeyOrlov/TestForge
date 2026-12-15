@@ -34,8 +34,14 @@ public class TestForgeConsoleAutoConfiguration {
     }
 
     @Bean
-    public ConsoleController consoleController(ConsoleFiles files) {
-        return new ConsoleController(files);
+    @ConditionalOnMissingBean
+    public ConsoleModules consoleModules(ConsoleProperties properties, ObjectProvider<ObjectMapper> mapper) {
+        return new ConsoleModules(properties, mapper.getIfAvailable(ObjectMapper::new));
+    }
+
+    @Bean
+    public ConsoleController consoleController(ConsoleFiles files, ConsoleModules modules) {
+        return new ConsoleController(files, modules);
     }
 
     /** Holds the session token a page reads from {@code /api/session}; new on every start. */

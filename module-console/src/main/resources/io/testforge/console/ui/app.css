@@ -159,3 +159,10 @@ pre.diff span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; 
 ul.plain li { overflow-wrap: anywhere; }
 .issues li.issue > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .issue .mono { word-break: break-all; }
+.halves { grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); align-items: start; }
+@media (max-width: 640px) { .halves { grid-template-columns: 1fr; } }
+.head-status { display: inline-flex; gap: 8px; align-items: center; }
+.card > p { margin: 0 0 10px; }
+.card > .scroll + p { margin: 10px 0 0; }
+.card > .scroll + .scroll { margin-top: 12px; }
+details summary { cursor: pointer; color: var(--ink-2); margin: 8px 0; }
