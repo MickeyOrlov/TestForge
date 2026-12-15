@@ -70,6 +70,18 @@ public class TestForgeConsoleAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean
+    public ConsoleDecisions consoleDecisions(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit,
+                                             JobRunner runner) {
+        return new ConsoleDecisions(properties, files, audit, runner, java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    public DecisionController decisionController(ConsoleDecisions decisions) {
+        return new DecisionController(decisions);
+    }
+
+    @Bean
     public JobController jobController(ConsoleProperties properties, JobRunner runner, ConsoleSession session) {
         return new JobController(properties, runner, session.token());
     }

@@ -33,6 +33,10 @@ public class QualityRunner {
             "GIT_BRANCH", "BRANCH_NAME");
     private static final List<String> JOB_VARIABLES = List.of("GITHUB_RUN_ID", "CI_JOB_ID", "BUILD_NUMBER");
 
+    /** {@code owner <name>} in an accepted entry's reason: who carries the risk. */
+    static final java.util.regex.Pattern ACCEPTED_OWNER =
+            java.util.regex.Pattern.compile("\\bowner\\s+([A-Za-z0-9@][A-Za-z0-9._@/-]{0,63})");
+
     private final QualityProperties properties;
     private final ObjectMapper mapper;
     private final ArtifactSink sink;
@@ -269,7 +273,11 @@ public class QualityRunner {
                 continue;
             }
             java.time.LocalDate until = properties.acceptedUntil().get(entry);
-            String owner = report.components().stream().filter(c -> c.issues().contains(key))
+            // the acceptance names its owner ("…; owner team-orders, until …"); else the component's
+            java.util.regex.Matcher named = ACCEPTED_OWNER.matcher(
+                    java.util.Objects.requireNonNullElse(properties.acceptedReasons().get(entry), ""));
+            String owner = named.find() ? named.group(1) : report.components().stream()
+                    .filter(c -> c.issues().contains(key))
                     .map(c -> c.owner() == null ? c.name() : c.owner()).findFirst().orElse(null);
             risks.add(new ReleaseReport.Risk(dimension.name(), key.substring(dimension.name().length() + 1),
                     owner, properties.acceptedReasons().get(entry), until == null ? null : until.toString(),

@@ -580,8 +580,10 @@ forge:
 - **UNKNOWN, not READY,** while a `required` dimension is NOT MEASURED; each is
   named with the reason.
 - **Accepted risks are listed, not hidden:** every `accepted` entry whose issue
-  is present appears with its owner (components / CODEOWNERS), the reason
-  after `#` and its `until`. A FAIL whose every issue is accepted ships as a
+  is present appears with its owner, the reason after `#` and its `until`.
+  The owner is the one the entry names (`# ORD-12 sandbox; owner team-orders,
+  until 2027-01-31`, as `module-console` writes it), else its component's or
+  CODEOWNERS'. A FAIL whose every issue is accepted ships as a
   risk; an expired acceptance blocks.
 - Writes `release.md` (first line `### Release: NOT_READY — …`), `release.json`
   and `release.schema.json` beside the quality report. The everyday `check`

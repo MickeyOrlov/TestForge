@@ -72,7 +72,8 @@ class JobsTest {
                     kind: command
                     comand: ["true"]
                 """);
-        properties = new ConsoleProperties(true, project.toString(), null, null, null, null, null, null, null, 10);
+        properties = new ConsoleProperties(true, project.toString(), null, null, null, null, null, null, null, 10, null,
+                null, null);
         ConsoleAudit audit = new ConsoleAudit(properties.resolve(properties.auditFile()), new ObjectMapper(),
                 Clock.systemUTC());
         runner = new JobRunner(properties, () -> ConsoleJobs.read(properties), Set::of, audit, Clock.systemUTC());

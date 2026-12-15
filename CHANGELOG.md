@@ -23,6 +23,13 @@ semantic versioning for its git tags.
   traffic waits for its targets to be confirmed on the page; a live bounded log; cancel, timeout and shutdown
   end every process the job started; every start, cancel, timeout, finish and refusal in an audit log. The
   only `POST`s need the session token from the same origin.
+- module-console Decisions (step B4): accept an issue, quarantine a failure by its fingerprint, promote the
+  run to the baseline — each a previewed diff of the one file it changes, written only when confirmed and the
+  file is unchanged since, never committed. An acceptance needs an issue the current run reports, a reason, an
+  owner and an `until` at most `max-accept-days` away; the quality config is edited in place and re-parsed. The
+  baseline comes from `testforge-quality baseline` with all its other writes sent to a temporary directory.
+- module-quality `release`: an accepted entry that names its owner (`…; owner team-orders, until …`) carries
+  that owner into the release's accepted risks, ahead of the component's.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - Single-file TestForge.pyz installer with versioned runtimes and SHA-256 checks.

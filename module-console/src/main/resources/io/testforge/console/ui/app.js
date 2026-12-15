@@ -310,9 +310,18 @@ async function quality(args) {
   const gate = report.gate || {};
   let selected = Math.max(0, dims.findIndex(d => d.name === args[0]));
   const root = h("div", {});
+  let decided = { accepted: [], fingerprints: {} };
+  const refresh = async () => {
+    const answer = await live("/decisions");
+    decided = answer.ok ? answer.body : { accepted: [], fingerprints: {}, problem: answer.body.error };
+    draw();
+  };
   const draw = () => {
-    replace(root, 
-      h("h1", { text: "Quality" }),
+    replace(root,
+      h("div", { class: "row-between" }, h("h1", { text: "Quality" }),
+        decided.baselineCommand ? h("button", { type: "button", class: "btn", text: "Promote to baseline…",
+          onclick: () => decisionDialog({ kind: "baseline", title: "Promote run " + report.runId + " to the baseline" },
+            refresh) }) : null),
       h("p", { class: "sub", text: "Every score is a formula over counted facts; the facts and issues below are the "
         + "ones in quality.json for run " + report.runId + "." }),
       h("div", { class: "grid two" },
@@ -325,13 +334,13 @@ async function quality(args) {
           { label: "Issues", num: true, cell: d => fmt((d.issues || []).length) },
         ], dims, (row, i) => { selected = i; history.replaceState(null, "", "#/quality/" + encodeURIComponent(row.name)); draw(); },
         selected)),
-        dims[selected] ? dimensionDetail(dims[selected]) : null));
+        dims[selected] ? dimensionDetail(dims[selected], decided, refresh) : null));
   };
-  draw();
+  await refresh();
   return root;
 }
 
-function dimensionDetail(d) {
+function dimensionDetail(d, decided, refresh) {
   const delta = d.delta || {};
   const fresh = new Set(delta.newIssues || []);
   const accepted = new Set(delta.acceptedIssues || []);
@@ -346,11 +355,123 @@ function dimensionDetail(d) {
       h("dt", { text: "Accepted" }), h("dd", { text: fmt((delta.acceptedIssues || []).length) }),
       h("dt", { text: "Known" }), h("dd", { text: fmt((delta.knownIssues || []).length) }),
       h("dt", { text: "Resolved" }), h("dd", { text: fmt((delta.resolvedIssues || []).length) }))),
-    card("Issues (" + (d.issues || []).length + ")", (d.issues || []).length
-      ? h("ul", { class: "plain" }, d.issues.map(i => h("li", {},
-        fresh.has(i) ? h("span", { class: "new", text: "new" }) : accepted.has(i) ? h("span", { class: "muted", text: "accepted " }) : null,
-        h("span", { class: "mono", text: i }))))
-      : h("p", { class: "muted", text: "None." })));
+    card("Issues (" + (d.issues || []).length + ")",
+      decided.problem ? h("p", { class: "muted", text: "Decisions: " + decided.problem }) : null,
+      (d.issues || []).length
+        ? h("ul", { class: "plain issues" }, d.issues.map(i => issueRow(d, i, fresh, accepted, decided, refresh)))
+        : h("p", { class: "muted", text: "None." })));
+}
+
+function issueRow(d, issue, fresh, accepted, decided, refresh) {
+  const fingerprint = d.name === "functional" ? (decided.fingerprints || {})[issue] : null;
+  const live = (decided.accepted || []).filter(e => !e.expired && e.key === d.name + " " + issue);
+  const canDecide = decided.present && !decided.problem;
+  return h("li", { class: "issue" },
+    h("div", {},
+      fresh.has(issue) ? h("span", { class: "new", text: "new" }) : accepted.has(issue) ? h("span", { class: "muted", text: "accepted " }) : null,
+      h("span", { class: "mono", text: issue }),
+      live.map(e => h("div", { class: "muted small", text: (e.fingerprint ? "quarantined @" + e.fingerprint : "accepted")
+        + " until " + (e.until || "no date") + " — " + (e.reason || "") }))),
+    canDecide && !live.length ? h("div", { class: "issue-actions" },
+      h("button", { type: "button", class: "btn small-btn", text: "Accept…",
+        onclick: () => decisionDialog({ kind: "accept", dimension: d.name, issue, title: "Accept " + d.name + " issue" }, refresh) }),
+      fingerprint ? h("button", { type: "button", class: "btn small-btn", text: "Quarantine…",
+        onclick: () => decisionDialog({ kind: "quarantine", dimension: d.name, issue, fingerprint,
+          title: "Quarantine " + issue }, refresh) }) : null) : null);
+}
+
+function isoDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function diffView(diff) {
+  if (!diff) return h("p", { class: "muted", text: "No change." });
+  return h("pre", { class: "diff", tabindex: "0", "aria-label": "Proposed change" }, diff.split("\n").map(line =>
+    h("span", { class: line.startsWith("+++") || line.startsWith("---") ? "d-file" : line.startsWith("@@") ? "d-hunk"
+      : line.startsWith("+") ? "d-add" : line.startsWith("-") ? "d-del" : null, text: line + "\n" })));
+}
+
+/** Accept, quarantine or promote: a form, then the diff of the one file it changes, then the write. */
+function decisionDialog(decision, done) {
+  const days = 30;
+  const until = h("input", { type: "text", id: "d-until", value: isoDate(new Date(Date.now() + days * 864e5)),
+    pattern: "\\d{4}-\\d{2}-\\d{2}", required: true, autocomplete: "off" });
+  const reason = h("input", { type: "text", id: "d-reason", required: true, maxlength: "200", autocomplete: "off",
+    placeholder: "ticket and why, e.g. SEC-9 internal endpoint only" });
+  const owner = h("input", { type: "text", id: "d-owner", required: true, maxlength: "64", autocomplete: "off",
+    placeholder: "team-orders" });
+  const status = h("p", { class: "alert", role: "alert", hidden: true });
+  const body = h("div", {});
+  const dialog = h("dialog", { class: "modal wide", "aria-labelledby": "d-title" },
+    h("h2", { id: "d-title", text: decision.title }), body, status);
+  const fail = message => { status.textContent = message; status.hidden = false; };
+  const close = () => dialog.close();
+
+  const showDiff = preview => {
+    status.hidden = true;
+    const write = h("button", { type: "button", class: "btn primary", text: "Write to " + preview.file });
+    write.addEventListener("click", async () => {
+      write.disabled = true;
+      const answer = await action("/decisions/" + preview.id + "/apply");
+      if (!answer.ok) { fail(answer.body.error || "not written: " + answer.status); write.disabled = false; return; }
+      replace(body, h("p", {}, pill("PASS", "written"), " ", h("span", { class: "mono", text: preview.file }), " changed."),
+        h("p", { class: "muted", text: "Nothing is committed: review it with git diff and commit it like any other change." }),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn primary", text: "Done", onclick: close })));
+      done();
+    });
+    replace(body,
+      h("p", { class: "muted", text: "This is the whole change. Nothing is written until you confirm, and only if "
+        + preview.file + " is still as it is now." }),
+      diffView(preview.diff),
+      h("div", { class: "modal-actions" },
+        h("button", { type: "button", class: "btn", text: "Back", onclick: () => form() }),
+        h("button", { type: "button", class: "btn", text: "Cancel", onclick: close }), write));
+  };
+
+  const preview = async request => {
+    status.hidden = true;
+    const answer = await action("/decisions/preview", request);
+    if (!answer.ok) { fail(answer.body.error || "refused: " + answer.status); return; }
+    showDiff(answer.body);
+  };
+
+  const form = () => {
+    if (decision.kind === "baseline") {
+      const go = h("button", { type: "button", class: "btn primary", text: "Preview the new baseline" });
+      go.addEventListener("click", async () => { go.disabled = true; go.textContent = "Running testforge-quality baseline…";
+        await preview({ kind: "baseline" }); go.disabled = false; go.textContent = "Preview the new baseline"; });
+      replace(body,
+        h("p", { text: "Every issue of this run becomes known: the gate then fails only on what is new after it." }),
+        h("p", { class: "muted", text: "testforge-quality baseline runs with its output sent to a temporary directory; "
+          + "you see how the baseline file would change before anything is written." }),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", text: "Cancel", onclick: close }), go));
+      return;
+    }
+    const next = h("button", { type: "button", class: "btn primary", text: "Preview change" });
+    next.addEventListener("click", () => {
+      if (!reason.value.trim() || !owner.value.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(until.value.trim())) {
+        fail("Reason, owner and an until date (YYYY-MM-DD) are all required.");
+        return;
+      }
+      preview({ kind: decision.kind, dimension: decision.dimension, issue: decision.issue, reason: reason.value,
+        owner: owner.value, until: until.value.trim() });
+    });
+    replace(body,
+      h("p", {}, h("span", { class: "muted", text: decision.dimension + " · " }), h("span", { class: "mono", text: decision.issue })),
+      decision.kind === "quarantine" ? h("p", { class: "muted", text: "Only this failure, fingerprint " + decision.fingerprint
+        + ", is let through; the test failing any other way is new again." }) : null,
+      h("div", { class: "form" },
+        h("label", { for: "d-reason", text: "Reason" }), reason,
+        h("label", { for: "d-owner", text: "Owner" }), owner,
+        h("label", { for: "d-until", text: "Until (YYYY-MM-DD)" }), until),
+      h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", text: "Cancel", onclick: close }), next));
+    reason.focus();
+  };
+
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  form();
+  dialog.showModal();
 }
 
 // ---------- load ----------

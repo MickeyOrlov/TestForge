@@ -145,3 +145,17 @@ dialog.modal::backdrop { background: rgba(15,23,42,.35); backdrop-filter: blur(3
 .t td.nowrap { white-space: nowrap; }
 .btn { white-space: nowrap; }
 code.cmd { max-width: 460px; }
+
+.issues li.issue { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 4px 0; }
+.issue-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.btn.small-btn { padding: 3px 9px; font-size: 12px; }
+dialog.modal.wide { max-width: 860px; }
+.form { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; align-items: center; margin-top: 10px; }
+.form input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; }
+pre.diff { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; max-height: 420px; overflow: auto; margin: 10px 0 0; }
+pre.diff span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.d-add { background: rgba(18,161,80,.25); } .d-del { background: rgba(220,60,61,.28); }
+.d-hunk { color: #93c5fd; } .d-file { color: #94a3b8; }
+ul.plain li { overflow-wrap: anywhere; }
+.issues li.issue > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.issue .mono { word-break: break-all; }
