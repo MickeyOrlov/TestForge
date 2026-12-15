@@ -6,12 +6,67 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
 
 import engine
+import forge
 import workflow
 
 
 class Workflow(unittest.TestCase):
+    def test_documented_get(self):
+        requests = []
+
+        class Service(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"id":7}' if len(requests) == 1 else b'{}')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = HTTPServer(("127.0.0.1", 0), Service)
+            self.addCleanup(server.server_close)
+            root = Path(tmp)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            schema = dict(type="object", required=["id"], properties={"id": {"type": "integer"}})
+            ok = {"responses": {"200": {"description": "OK", "content": {"application/json": {"schema": schema}}}}}
+            paths = {
+                "/api/orders/{id}": {"get": dict(ok, parameters=[
+                    dict(name="id", **{"in": "path"}, required=True, schema={"type": "integer"})])},
+                "/api/other": {"post": ok},
+                "/api/skipped": {"get": dict(ok, parameters=[
+                    dict(name="key", **{"in": "query"}, required=True, schema={"type": "string"})])},
+                "/outside": {"get": ok},
+            }
+            spec = dict(openapi="3.0.3", info=dict(title="Orders", version="1"), paths=paths)
+            (root / "spec.json").write_text(json.dumps(spec))
+            draft = root / "checks"
+            plan = draft / "forge-plan.json"
+            out = draft / "results"
+            first = forge.main([
+                "scenario", "api-explorer", "get", "--out", str(draft), "--run", "--gate",
+                "--set", "spec=" + str(root / "spec.json"), "--set", "port=" + str(server.server_port),
+                "--set", "basePath=/app", "--set", 'parameters={"id":"7"}', "--set", "maxRequests=5",
+                *(["--offline"] if offline else []),
+            ])
+            self.assertEqual(first["status"], "PASSED", first)
+            self.assertEqual(first["steps"][0]["get"], {"checked": 1, "failed": 0, "skipped": 1})
+            self.assertEqual(requests, ["/app/api/orders/7"])
+            report = Path(first["steps"][1]["quality"]["report"]).read_text()
+            self.assertIn("1 of 4 documented operations called", report)
+            self.assertIn("1 API responses checked", report)
+            failure = workflow.pipeline(plan, out, offline=offline, update=True)
+            self.assertEqual(failure["stoppedAt"], "api-explorer")
+            self.assertEqual(failure["skipped"], ["quality"])
+            self.assertEqual(failure["steps"][0]["diagnostic"]["failed"], ["GET /api/orders/{id}"])
+            self.assertIn("MISSING_REQUIRED_FIELD", (out / "api-explorer/build/project/contract-guard.json").read_text())
+
     def test_project(self):
         with tempfile.TemporaryDirectory() as directory:
             app = Path(directory) / "sample app"

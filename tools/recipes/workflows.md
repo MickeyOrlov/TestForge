@@ -105,6 +105,34 @@ skipped steps and JUnit paths. The quality step combines executed test cases
 from the selected successful steps and requires at least one per source.
 Skipped steps can have files left over from earlier runs. Use the current report.
 
+## Check a local OpenAPI service
+
+Use a reviewed, bundled OpenAPI 3 JSON document from a disposable local
+test service. From the application root with forge installed, run
+
+```sh
+./.testforge/forge init api-explorer --live api-explorer --gate --out qa
+# Save the spec in qa/openapi.json. Edit qa/api-explorer.live.json.
+./.testforge/forge pipeline qa/forge-plan.json --plan
+./.testforge/forge pipeline qa/forge-plan.json --out qa/results
+```
+
+Set `port`, the application context `basePath` (e.g. /petclinic), the
+documented path prefix `scope` (e.g. /api), `parameters` (a map such as
+`{"ownerId":"1","petId":"1"}`) and `maxRequests` (1–200). Only approved
+loopback GETs are sent. The client ignores spec servers and rejects redirects.
+Use simple path and query values. Required unsupported inputs, missing
+values, requests with bodies and the request limit produce explicit skips in
+build/project/live.json. Check the skipped count even on success. A zero-call
+run, non-2xx response or contract mismatch fails the step.
+
+Quality reads JUnit and the selected current steps' contract guard, API coverage,
+event shape, database diff, saved k6 metrics, passive findings and flow evidence. Captured responses count toward
+contract checks only. Live coverage uses the entire spec as denominator.
+Read the quality step's `quality.overall` and `quality.gate` separately. A WARN
+in a report-only dimension can accompany a passing gate. A failed preceding
+step still stops the pipeline. Inspect its own evidence in that case.
+
 ## Repeat a check
 
 `rerun qa/api` uses the generated build, current edits and saved inputs.
@@ -129,7 +157,7 @@ only. Neither command starts GitHub Actions.
 ## Context measurement
 
 With tiktoken installed, run `python3 tools/recipes/measure_context.py --tasks`.
-On the 28 fixed queries in task_queries.json, the total o200k_base count
+For the original starter implementation, on the 28 fixed queries in task_queries.json, the total o200k_base count
 for CLI replies fell from 6,570 tokens for `find --limit 1` plus `show` to
 3,326 for `find --starter` (49.4% fewer). Both paths check the expected
 top result. The starter omits source links, fixture metadata and live

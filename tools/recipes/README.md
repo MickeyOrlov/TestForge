@@ -19,6 +19,8 @@ integer `version` and string `status`. Help is human-readable.
 |---|---|
 | `find "check API authorization"` | Up to three ranked matches with ID, goal, inputs, live support and next command. Use `--limit 1` through `--limit 10`. |
 | `find "check API authorization" --starter` | One match by default with run arguments, optional templates, usage and required files. |
+| `scenario http` | List named checks and their cases. See [scenario examples](scenarios.md). |
+| `scenario http probes --set port=8080 --out qa --run` | Run readiness and liveness steps against a reviewed test service. |
 | `init http db --gate --out qa` | DRAFT in a new directory. Edit the samples and supply inputs before validation. |
 | `inspect .` | Optional project scan for stack hints and input candidates. |
 | `install ../app` | INSTALLED with destination and changed paths. Add `--dry-run` for a PLAN. |
@@ -108,11 +110,12 @@ Install the matching Chromium for a11y and web-playwright with
 
 ### Local service alternatives
 
-Four cards also expose `live.sample` and `live.fields`. Pass the selected
+Five cards also expose `live.sample` and `live.fields`. Pass the selected
 object separately via `--live-config` in place of `--config`. Only use owned,
 isolated test services. Other HTTP recipes already use local endpoints with
 their normal inputs. Gradle offline mode does not turn off service calls.
 
+- api-explorer checks [documented GETs on a local application](workflows.md#check-a-local-openapi-service).
 - db uses a loopback PostgreSQL port and a parameterized value comparison.
   Set TESTFORGE_DB_USER and TESTFORGE_DB_PASSWORD for a read-only test account.
   Use an unqualified table on its search path and a simple column name.

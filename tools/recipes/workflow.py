@@ -39,7 +39,11 @@ def parse(path):
                 if not isinstance(args[key], str):
                     raise ValueError("Expected file path for " + key)
                 args[key] = path.parent / args[key]
-        engine.inputs_for(name, args)
+        try:
+            engine.inputs_for(name, args)
+        except (OSError, ValueError, KeyError) as exc:
+            error = FileNotFoundError if isinstance(exc, FileNotFoundError) else ValueError
+            raise error(f"Step {ident} ({name}): {exc}") from exc
         result[ident] = (name, args)
     return result
 
@@ -61,6 +65,51 @@ def quality_inputs(root, ids, completed):
     config = root / "quality.json"
     config.write_text(json.dumps({"junit": "results.xml", "minTests": len(ids)}))
     return {"config": config}
+
+
+def quality_reports(ids, completed):
+    """Import only known producer formats from the selected, successful steps."""
+    reports = []
+    for ident in ids:
+        result = completed[ident]
+        recipe = result["recipe"]
+        root = Path(result["output"])
+        project = root / "build/project"
+
+        def add(category, filename, data):
+            reports.append(("module-" + recipe, category, filename, data))
+
+        if recipe == "api-explorer":
+            for category in ("contract-guard", "api-coverage"):
+                path = project / (category + ".json")
+                if path.is_file():
+                    add(category, path.name, json.loads(path.read_text()))
+        elif recipe == "contract-monitor":
+            diff = json.loads((project / "diff.json").read_text())
+            if diff["baselinePresent"]:
+                changed = any(diff[key] for key in ("added", "removed", "changed"))
+                add(recipe, "report.json", {"cases": [{"name": ident, "failed": changed}]})
+        elif recipe == "db-contract":
+            changes = json.loads((project / "changes.json").read_text())
+            if changes == []:
+                add(recipe, "report.json", {"changes": changes})
+        elif recipe == "load":
+            # The consumer has already asserted the thresholds and latency budget.
+            metrics = json.loads((project / "metrics.json").read_text())
+            add("load", "report.json", dict(formatVersion=1, runId=ident, outcome="PASSED",
+                                            metrics=metrics, detail="Validated saved k6 summary"))
+        elif recipe == "security":
+            passive = json.loads((project / "passive.json").read_text())
+            passive["measured"] = any(row["status"] == "measured" for row in passive["coverage"])
+            add("security", "security-findings.json", passive)
+        elif recipe == "flow":
+            edges = json.loads((root / "inputs/config.json").read_text())["edges"]
+            actual = json.loads((project / "path.json").read_text())
+            transitions = [a + " -> " + b for a, b in edges.items()]
+            taken = [a + " -> " + b for a, b in zip(actual, actual[1:])]
+            add("flow-coverage", "flow-coverage.json", {"flows": [
+                dict(flow=ident, declared=len(transitions), transitions=transitions, taken=taken)]})
+    return reports
 
 
 def pipeline(path, out, plan_only=False, offline=False, update=False):
@@ -90,9 +139,11 @@ def pipeline(path, out, plan_only=False, offline=False, update=False):
     for ident, (name, inputs) in steps.items():
         try:
             with tempfile.TemporaryDirectory() as tmp:
+                reports = None
                 if "from" in inputs:
+                    reports = quality_reports(inputs["from"], completed)
                     inputs = quality_inputs(Path(tmp), inputs["from"], completed)
-                result = engine.execute("run", name, out / ident, inputs, offline, update and (out / ident).exists())
+                result = engine.execute("run", name, out / ident, inputs, offline, update and (out / ident).exists(), reports)
                 completed[ident] = result
         except (ValueError, KeyError, OSError) as exc:
             result = dict(status="ERROR", detail=str(exc))
@@ -100,6 +151,8 @@ def pipeline(path, out, plan_only=False, offline=False, update=False):
         summary["executed"] += result.get("executed", 0)
         if result["status"] != "PASSED":
             summary.update(status="FAILED", stoppedAt=ident, skipped=list(steps)[len(summary["steps"]):])
+            if "diagnostic" in result:
+                summary["diagnostic"] = result["diagnostic"]
             break
     else:
         summary["status"] = "PASSED"
@@ -113,6 +166,7 @@ def ci(offline=False, quick=False):
     checks = [
         ("engine", [sys.executable, "tools/recipes/test_engine.py"]),
         ("workflow", [sys.executable, "tools/recipes/test_workflow.py"]),
+        ("scenarios", [sys.executable, "tools/recipes/test_scenarios.py"]),
         ("build", ["./gradlew", "build", "--max-workers=4", "--console=plain", *flag]),
         ("integration", [sys.executable, "tools/recipes/workflow_acceptance.py", *flag]),
     ]
@@ -120,6 +174,8 @@ def ci(offline=False, quick=False):
         checks.extend([
             ("demos", [sys.executable, "tools/recipes/acceptance.py", *flag]),
             ("projects", [sys.executable, "tools/recipes/project_acceptance.py", *flag]),
+            ("variants", [sys.executable, "tools/recipes/scenario_acceptance.py", "--execute",
+                          "--variants-only", *flag]),
         ])
     parent = engine.ROOT / "build/recipe-ci"
     parent.mkdir(parents=True, exist_ok=True)

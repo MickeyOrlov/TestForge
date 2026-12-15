@@ -46,6 +46,10 @@ semantic versioning for its git tags.
   component's; "owner" in other prose does not.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
+- 61 named project scenarios across 28 QA recipes. CLI overrides, run arguments
+  and structured failure diagnostics use the existing consumer runner.
+- Project-local installation, OpenAPI task matching, documented local GET
+  checks and module evidence for pipeline quality reports.
 - Single-file TestForge.pyz installer with versioned runtimes and SHA-256 checks.
 - `forge install` connects an existing application to a shared checkout
   with project skills for Codex, Claude Code and Cursor.

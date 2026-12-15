@@ -145,7 +145,7 @@ flowchart LR
 From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and
@@ -158,14 +158,22 @@ dependencies. To connect from an existing TestForge checkout instead, run
 (cd ../my-app && ./.testforge/forge find "check API authorization" --starter)
 ```
 
-Keep the TestForge checkout available. Each application needs only the local
+To keep the runtime inside the application, use this command instead.
+
+```sh
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.1.0/install.py | python3 -I - --local
+```
+
+Append `--update` to upgrade an existing installation. Both modes support
+[named scenarios](tools/recipes/scenarios.md) and live OpenAPI GET checks.
+For a Git-based shared installation, keep the checkout available. Each application needs only the local
 launcher, skill files and installation metadata. The commands below run from
 the TestForge checkout.
 
 Use [standalone recipes](tools/recipes/README.md) to create a small, editable
 JUnit build alongside an application in any language. Each of the 28 QA modules has a local
 fixture and a project check. Use `show <id>` for inputs and examples.
-PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
+OpenAPI GET checks, PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
 ./forge find "check HTTP 200" --starter

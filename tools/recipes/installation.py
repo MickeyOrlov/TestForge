@@ -52,7 +52,9 @@ def install(directory, agents=None, dry_run=False, update=False):
         hashes[name] = digest(data)
     files[RECORD] = (json.dumps(dict(format=1, files=hashes), sort_keys=True, indent=2) + "\n").encode()
     files[IGNORE] = b"/checkout.json\n"
-    files[LOCAL] = (json.dumps({"testforgeHome": str(engine.ROOT)}) + "\n").encode()
+    local = engine.ROOT.parent == root / ".testforge/local/versions"
+    home = engine.ROOT.relative_to(root) if local else engine.ROOT
+    files[LOCAL] = (json.dumps({"testforgeHome": str(home)}) + "\n").encode()
 
     # Preflight every destination before creating even the first directory.
     changes = []
@@ -88,3 +90,35 @@ def install(directory, agents=None, dry_run=False, update=False):
                 path.chmod(0o755)
     return dict(status="PLAN" if dry_run else "INSTALLED", project=str(root),
                 agents=selected, changed=changes, launcher="./" + LAUNCHER)
+
+
+def install_local(directory, agents=None, dry_run=False, update=False):
+    """Use the same pinned runtime layout from a developer checkout as the online installer."""
+    import subprocess
+    import sys
+    import tempfile
+
+    builder = engine.ROOT / "tools/distribution/build.py"
+    if not builder.is_file() or not (engine.ROOT / ".git").exists():
+        raise ValueError("Run TestForge.pyz --local or invoke install --local from a Git checkout")
+    if dry_run:
+        preview = install(directory, agents, True, update)
+        preview["runtime"] = ".testforge/local/versions"
+        return preview
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp) / "TestForge.pyz"
+        build = subprocess.run([sys.executable, str(builder), str(package)], cwd=engine.ROOT,
+                               capture_output=True, text=True)
+        if build.returncode:
+            raise ValueError("Could not package committed HEAD. Check Git or use TestForge.pyz --local")
+        cmd = [sys.executable, "-I", str(package), "--local", str(Path(directory).resolve())]
+        for agent in agents or []:
+            cmd.extend(["--agent", agent])
+        if update:
+            cmd.append("--update")
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if not result.stdout:
+            raise ValueError("Could not run bundled installer. Check Python 3.9+ and committed HEAD")
+        doc = json.loads(result.stdout)
+        doc.pop("version", None)
+        return doc

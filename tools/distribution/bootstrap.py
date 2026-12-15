@@ -39,7 +39,9 @@ def provision(archive, prefix):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("project", nargs="?", default=".", type=Path)
-    parser.add_argument("--prefix", type=Path, help="directory for shared runtime versions")
+    location = parser.add_mutually_exclusive_group()
+    location.add_argument("--local", action="store_true", help="keep the runtime inside this project")
+    location.add_argument("--prefix", type=Path, help="directory for shared runtime versions")
     parser.add_argument("--agent", action="append", choices=["codex", "claude", "cursor"])
     parser.add_argument("--update", action="store_true", help="switch this project to the bundled version")
     args = parser.parse_args()
@@ -49,6 +51,17 @@ def main():
         raise ValueError("Choose an existing application directory")
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     prefix = (args.prefix or data / "testforge/versions").expanduser().resolve()
+    if args.local:
+        prefix = args.project.resolve() / ".testforge/local/versions"
+        ignore = prefix / ".gitignore"
+        if prefix.resolve() != prefix or ignore.is_symlink():
+            raise ValueError("Refusing linked project runtime")
+        prefix.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not ignore.exists():
+            with ignore.open("x") as handle:
+                handle.write("*\n")
+        elif ignore.read_bytes() != b"*\n":
+            raise ValueError("Preserved existing runtime .gitignore")
     with zipfile.ZipFile(sys.argv[0]) as archive:
         runtime, revision = provision(archive, prefix)
     cmd = [sys.executable, str(runtime / "tools/recipes/forge.py"), "install", str(args.project.resolve())]

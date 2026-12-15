@@ -14,6 +14,8 @@ def main():
         home = binding.get("testforgeHome") if isinstance(binding, dict) else None
         if not isinstance(home, str):
             home = ""
+        if home.startswith(".testforge/local/versions/") and ".." not in Path(home).parts:
+            home = Path(__file__).resolve().parents[1] / home
     root = Path(home)
     cli = root / "tools/recipes/forge.py"
     if not root.is_absolute() or not cli.is_file():
