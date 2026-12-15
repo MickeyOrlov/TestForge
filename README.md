@@ -142,15 +142,15 @@ flowchart LR
 
 ## Start in a new project
 
-With the [standalone installer](tools/recipes/install.md) saved in Downloads,
-run one command from your application root on Linux or macOS with Python 3.9+.
+From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-python3 ~/Downloads/TestForge.pyz
+curl -qfsSL --proto =https https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and
-Cursor. Git and pip are optional. The first JUnit build needs a JDK and Gradle
+Cursor. The [installer](tools/recipes/install.md) verifies the archive SHA-256.
+Git and pip are optional. The first JUnit build needs a JDK and Gradle
 dependencies. To connect from an existing TestForge checkout instead, run
 
 ```sh
@@ -163,7 +163,7 @@ launcher, skill files and installation metadata. The commands below run from
 the TestForge checkout.
 
 Use [standalone recipes](tools/recipes/README.md) to create a small, editable
-JUnit build alongside an application in any language. Each of the 28 modules has a local
+JUnit build alongside an application in any language. Each of the 28 QA modules has a local
 fixture and a project check. Use `show <id>` for inputs and examples.
 PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 

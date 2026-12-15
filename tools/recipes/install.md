@@ -1,5 +1,19 @@
 # Connect TestForge to an application
 
+## One-command installation
+
+Run this from the application root with curl and Python 3.9+ on Linux or macOS.
+
+```sh
+curl -qfsSL --proto =https https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+```
+
+This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py)
+from the pinned release. It downloads the archive into a temporary directory,
+checks the SHA-256 embedded in the script and runs it. Only use this command
+if you trust the release. For an existing installation append `--update`
+after the final dash. See below for offline installation and runtime locations.
+
 ## Install from one file
 
 Save the trusted TestForge.pyz installer in Downloads. From an existing
@@ -102,7 +116,8 @@ Installation never edits AGENTS.md, CLAUDE.md or Cursor rules.
 ## Build a distribution
 
 From a developer checkout run `python3 tools/distribution/build.py` to create
-`build/dist/TestForge.pyz` and its SHA-256 file. Only committed inputs from HEAD
+`build/dist/TestForge.pyz` and its SHA-256 file. Pass `--tag installer-vX.Y.Z` to also generate install.py with the archive checksum.
+Upload all three assets together under that exact tag. Only committed inputs from HEAD
 are packaged. Git is required for packaging. Test the installer with
 `python3 tools/distribution/test_installer.py`. For a release, also run
 `./.testforge/forge ci --quick` from a fresh application after installation.

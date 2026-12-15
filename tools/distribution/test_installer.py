@@ -16,7 +16,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             package = root / "TestForge.pyz"
-            build(package)
+            build(package, "installer-v1.0.0")
             checksum = hashlib.sha256(package.read_bytes()).hexdigest()
             build(package)
             self.assertEqual(hashlib.sha256(package.read_bytes()).hexdigest(), checksum)
@@ -32,7 +32,19 @@ class Installer(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 return json.loads(result.stdout)
 
-            first = run(package)
+            # Exercise the release entry point with a local curl stand-in.
+            download = root / "empty/curl"
+            download.parent.mkdir()
+            download.write_text('#!/bin/sh\nwhile [ "$1" != "--output" ]; do shift; done\n/bin/cp "$ARCHIVE" "$2"\n')
+            download.chmod(0o755)
+            script = root / "install.py"
+            env["ARCHIVE"] = str(script)
+            bad = subprocess.run([sys.executable, "-I", script], cwd=app, env=env, capture_output=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn(b"checksum mismatch", bad.stderr)
+            self.assertFalse((app / ".testforge").exists())
+            env["ARCHIVE"] = str(package)
+            first = run("-I", script)
             self.assertEqual(first["status"], "INSTALLED")
             runtime = Path(first["runtime"])
             self.assertFalse((runtime / ".git").exists())

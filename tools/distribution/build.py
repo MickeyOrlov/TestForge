@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import zipfile
 
@@ -21,7 +22,10 @@ def put(archive, name, data):
     archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
 
 
-def build(output):
+def build(output, tag=None):
+    if tag and (not re.fullmatch(r"installer-v[0-9]+\.[0-9]+\.[0-9]+", tag)
+                or output.name != "TestForge.pyz"):
+        raise ValueError("Expected installer-vX.Y.Z and TestForge.pyz")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     data = subprocess.check_output(["git", "archive", "--format=zip", revision, "--", *INCLUDE], cwd=ROOT)
     files = {}
@@ -42,10 +46,17 @@ def build(output):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload)
     output.with_name(output.name + ".sha256").write_text(checksum + "  " + output.name + "\n")
+    if tag:
+        template = subprocess.check_output(
+            ["git", "show", revision + ":tools/distribution/install.py.in"], cwd=ROOT, text=True)
+        script = template.replace("@TAG@", tag).replace("@CHECKSUM@", checksum)
+        output.with_name("install.py").write_text(script, encoding="utf-8")
     print(json.dumps(dict(path=str(output), revision=revision, sha256=checksum, bytes=len(payload))))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, nargs="?", default=ROOT / "build/dist/TestForge.pyz")
-    build(parser.parse_args().output)
+    parser.add_argument("--tag", help="generate install.py for an installer-vX.Y.Z GitHub release")
+    args = parser.parse_args()
+    build(args.output, args.tag)

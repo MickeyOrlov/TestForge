@@ -53,7 +53,7 @@ as a network service.
 
 ## Using a project configuration
 
-All 28 modules support a project check. HTTP, discovery and contract use
+All 28 QA modules support a project check. HTTP, discovery and contract use
 the flags above. For the other 25, read `show <id>` and copy only its
 `sample` object into a local JSON file. The `fields` object gives required
 types. Extra or missing fields are errors. File names inside the config are
