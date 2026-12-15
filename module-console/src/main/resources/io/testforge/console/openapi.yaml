@@ -1,0 +1,623 @@
+openapi: 3.0.3
+info:
+  title: TestForge Console API
+  version: "1"
+  description: >
+    The JSON API the console's page reads and acts through, on 127.0.0.1 only. Reports are served as their
+    modules wrote them (their own formats, open here); the console's own answers are described field by field.
+    GET is always allowed. A POST passes only with the session token from GET /api/session in
+    X-Console-Token, an Origin of the console itself and Sec-Fetch-Site same-origin; anything else is 403.
+    ConsoleContractTest (example-tests) holds the console to this document with module-api-explorer's
+    contract guard in fail mode and calls every operation in it.
+servers:
+  - url: http://127.0.0.1:8787
+paths:
+  /api/openapi.yaml:
+    get:
+      operationId: openapi
+      summary: This document
+      responses:
+        '200':
+          description: The document
+          content:
+            application/yaml:
+              schema: { type: string }
+  /api/summary:
+    get:
+      operationId: summary
+      summary: Where the console reads from, and what it found there
+      responses:
+        '200':
+          description: The summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+  /api/quality:
+    get:
+      operationId: quality
+      summary: quality.json of the last judged run, as module-quality wrote it
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QualityReport' }
+        '404':
+          $ref: '#/components/responses/Missing'
+  /api/release:
+    get:
+      operationId: release
+      summary: release.json of the last release check, as module-quality wrote it
+      responses:
+        '200':
+          description: The release verdict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseReport' }
+        '404':
+          $ref: '#/components/responses/Missing'
+  /api/history:
+    get:
+      operationId: history
+      summary: The quality history entries, oldest first; unreadable ones listed, never an error
+      responses:
+        '200':
+          description: The history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, skipped]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: '#/components/schemas/HistoryEntry' }
+                  skipped:
+                    type: array
+                    items: { type: string }
+  /api/runs:
+    get:
+      operationId: runs
+      summary: Every run directory with a manifest, newest first
+      responses:
+        '200':
+          description: The runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Run' }
+  /api/runs/{run}:
+    parameters:
+      - $ref: '#/components/parameters/Run'
+    get:
+      operationId: run
+      summary: A run's manifest, each artifact marked served or with why not
+      responses:
+        '200':
+          description: The manifest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Manifest' }
+        '404':
+          $ref: '#/components/responses/Missing'
+  /api/runs/{run}/artifacts/{index}:
+    parameters:
+      - $ref: '#/components/parameters/Run'
+      - name: index
+        in: path
+        required: true
+        schema: { type: integer, minimum: 0 }
+    get:
+      operationId: artifact
+      summary: The file of a manifest entry; never HTML, never a path from the request
+      responses:
+        '200':
+          description: The file as its module wrote it
+          content:
+            application/json:
+              schema: {}
+            text/plain:
+              schema: { type: string }
+        '404':
+          $ref: '#/components/responses/Missing'
+        '413':
+          $ref: '#/components/responses/Missing'
+        '415':
+          $ref: '#/components/responses/Missing'
+  /api/modules:
+    get:
+      operationId: modules
+      summary: Every TestForge module set against the project's build and configuration files
+      responses:
+        '200':
+          description: The catalog
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Modules' }
+  /api/session:
+    get:
+      operationId: session
+      summary: The token a POST must carry; new on every start of the console
+      responses:
+        '200':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+  /api/jobs:
+    get:
+      operationId: jobs
+      summary: The jobs testforge.yml declares, and the job runs since the console started
+      responses:
+        '200':
+          description: Jobs and executions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Jobs' }
+  /api/jobs/{job}/start:
+    parameters:
+      - name: job
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$' }
+    post:
+      operationId: startJob
+      summary: Start a declared job; one at a time; a job with traffic needs confirmTraffic
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmTraffic: { type: boolean }
+      responses:
+        '200':
+          description: The execution started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Execution' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Refused'
+        '409':
+          $ref: '#/components/responses/Refused'
+        '428':
+          $ref: '#/components/responses/Refused'
+  /api/executions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Execution'
+      - name: after
+        in: query
+        schema: { type: integer, minimum: 0 }
+        description: the last log line already read
+    get:
+      operationId: execution
+      summary: An execution and its log lines after `after`
+      responses:
+        '200':
+          description: The execution and its newer lines
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExecutionWithLog' }
+        '404':
+          $ref: '#/components/responses/Missing'
+  /api/executions/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Execution'
+    post:
+      operationId: cancelExecution
+      summary: End every process the job started
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: The execution, cancelled or already finished
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Execution' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /api/decisions:
+    get:
+      operationId: decisions
+      summary: The quality config's accepted entries, and what a decision may need
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decisions' }
+  /api/decisions/preview:
+    post:
+      operationId: previewDecision
+      summary: The diff a decision would make; nothing is written
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionRequest' }
+      responses:
+        '200':
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Missing'
+        '422':
+          $ref: '#/components/responses/Missing'
+        '500':
+          $ref: '#/components/responses/Missing'
+  /api/decisions/{id}/apply:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-f-]{36}$' }
+    post:
+      operationId: applyDecision
+      summary: Write a previewed change, only while the file is as it was previewed
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: Written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Applied' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Missing'
+        '409':
+          $ref: '#/components/responses/Missing'
+        '422':
+          $ref: '#/components/responses/Missing'
+components:
+  parameters:
+    Run:
+      name: run
+      in: path
+      required: true
+      description: the run directory's name under the runs directory
+      schema: { type: string }
+    Execution:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-f-]{36}$' }
+    Token:
+      name: X-Console-Token
+      in: header
+      required: true
+      schema: { type: string }
+  responses:
+    Missing:
+      description: Not there, or refused; the message is safe to show
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Refused:
+      description: A job refused, with what the page needs to ask again
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Refusal' }
+    Forbidden:
+      description: >
+        403: not from the console's own page, or without its token. 405: a POST to a path the console does not
+        take, an id of the wrong shape included (Allow: GET, HEAD).
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Refusal:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        confirm: { type: boolean }
+        traffic: { type: string, enum: [NONE, PASSIVE, ACTIVE] }
+        targets:
+          type: array
+          items: { type: string }
+      additionalProperties: true
+    Summary:
+      type: object
+      required: [root, qualityDir, runsDir, historyDir, quality, release, runs, history]
+      properties:
+        root: { type: string }
+        qualityDir: { type: string }
+        runsDir: { type: string }
+        historyDir: { type: string }
+        quality: { type: boolean }
+        release: { type: boolean }
+        runs: { type: integer }
+        history: { type: integer }
+    QualityReport:
+      description: module-quality's quality.json; its own format, versioned by formatVersion
+      type: object
+      required: [runId, dimensions]
+      properties:
+        runId: { type: string }
+        overall: { type: string }
+        dimensions:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name: { type: string }
+              status: { type: string }
+            additionalProperties: true
+      additionalProperties: true
+    ReleaseReport:
+      description: module-quality's release.json; its own format, versioned by formatVersion
+      type: object
+      required: [runId, verdict]
+      properties:
+        runId: { type: string }
+        verdict: { type: string, enum: [READY, NOT_READY, UNKNOWN] }
+      additionalProperties: true
+    HistoryEntry:
+      description: one module-quality history entry, as written
+      type: object
+      required: [recordedAt]
+      properties:
+        recordedAt: { type: string }
+      additionalProperties: true
+    Run:
+      type: object
+      required: [dir]
+      properties:
+        dir: { type: string }
+        unreadable: { type: boolean }
+        runId: { type: string }
+        artifacts: { type: integer }
+        reportingProblems: { type: integer }
+        sources:
+          type: array
+          items: { type: string }
+    Manifest:
+      description: module-reporting's manifest.json, each artifact with index and served added
+      type: object
+      required: [artifacts]
+      properties:
+        runId: { type: string }
+        artifacts:
+          type: array
+          items:
+            type: object
+            required: [index, served]
+            properties:
+              index: { type: integer }
+              served: { type: boolean }
+              unavailable: { type: string }
+            additionalProperties: true
+      additionalProperties: true
+    Modules:
+      type: object
+      required: [modules, unmatchedSettings, scanned]
+      properties:
+        modules:
+          type: array
+          items:
+            type: object
+            required: [id, group, purpose, prefixes, dimensions, readme, used, declaredIn, settings]
+            properties:
+              id: { type: string }
+              group: { type: string }
+              tool: { type: string, nullable: true }
+              purpose: { type: string }
+              prefixes:
+                type: array
+                items: { type: string }
+              dimensions:
+                type: array
+                items: { type: string }
+              readme: { type: string }
+              used: { type: boolean }
+              declaredIn:
+                type: array
+                items: { type: string }
+              settings:
+                type: array
+                items: { $ref: '#/components/schemas/Setting' }
+        unmatchedSettings:
+          type: array
+          items: { $ref: '#/components/schemas/Setting' }
+        scanned:
+          type: object
+          required: [buildFiles, configFiles, truncated]
+          properties:
+            buildFiles:
+              type: array
+              items: { type: string }
+            configFiles:
+              type: array
+              items: { type: string }
+            truncated: { type: boolean }
+    Setting:
+      type: object
+      required: [key, value, file]
+      properties:
+        key: { type: string }
+        value: { type: string, description: "(hidden) when the key looks like a secret" }
+        file: { type: string }
+    Jobs:
+      type: object
+      required: [file, present, problems, jobs, executions]
+      properties:
+        file: { type: string }
+        present: { type: boolean }
+        problems:
+          type: array
+          items: { type: string }
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/Job' }
+        executions:
+          type: array
+          items: { $ref: '#/components/schemas/Execution' }
+    Job:
+      type: object
+      required: [id, title, kind, command, environment, traffic, targets, timeout, env]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        kind: { type: string, enum: [gradle, quality, security-audit, load, command] }
+        command:
+          type: array
+          items: { type: string }
+        environment: { type: string }
+        traffic: { type: string, enum: [NONE, PASSIVE, ACTIVE] }
+        targets:
+          type: array
+          items: { type: string }
+        timeout: { type: string, description: ISO-8601 duration }
+        workdir: { type: string, nullable: true }
+        env:
+          type: array
+          description: the names of the variables set, never their values
+          items: { type: string }
+        description: { type: string, nullable: true }
+    Execution:
+      type: object
+      required: [id, job, title, traffic, state, startedAt, seconds, newRuns]
+      properties:
+        id: { type: string }
+        job: { type: string }
+        title: { type: string }
+        traffic: { type: string, enum: [NONE, PASSIVE, ACTIVE] }
+        state: { type: string, enum: [RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT, NOT_STARTED] }
+        startedAt: { type: string }
+        finishedAt: { type: string, nullable: true }
+        seconds: { type: integer }
+        exitCode: { type: integer, nullable: true }
+        detail: { type: string, nullable: true }
+        newRuns:
+          type: array
+          items: { type: string }
+    ExecutionWithLog:
+      type: object
+      required: [id, job, title, traffic, state, startedAt, seconds, newRuns, lines, last, dropped]
+      properties:
+        id: { type: string }
+        job: { type: string }
+        title: { type: string }
+        traffic: { type: string, enum: [NONE, PASSIVE, ACTIVE] }
+        state: { type: string, enum: [RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT, NOT_STARTED] }
+        startedAt: { type: string }
+        finishedAt: { type: string, nullable: true }
+        seconds: { type: integer }
+        exitCode: { type: integer, nullable: true }
+        detail: { type: string, nullable: true }
+        newRuns:
+          type: array
+          items: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [seq, text]
+            properties:
+              seq: { type: integer }
+              text: { type: string }
+        last: { type: integer }
+        dropped: { type: integer }
+    Decisions:
+      type: object
+      required: [configFile, maxAcceptDays, baselineCommand, fingerprints, present, accepted]
+      properties:
+        configFile: { type: string }
+        maxAcceptDays: { type: integer }
+        baselineCommand: { type: boolean }
+        fingerprints:
+          type: object
+          description: failing test → its 12-hex fingerprint
+          additionalProperties: { type: string }
+        present: { type: boolean }
+        problem: { type: string }
+        accepted:
+          type: array
+          items:
+            type: object
+            required: [entry, key, expired]
+            properties:
+              entry: { type: string }
+              key: { type: string }
+              fingerprint: { type: string, nullable: true }
+              reason: { type: string, nullable: true }
+              until: { type: string, nullable: true }
+              expired: { type: boolean }
+    DecisionRequest:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [accept, quarantine, baseline] }
+        dimension: { type: string }
+        issue: { type: string }
+        reason: { type: string, maxLength: 200 }
+        owner: { type: string, maxLength: 64 }
+        until: { type: string, format: date }
+    Preview:
+      type: object
+      required: [id, kind, file, diff]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [ACCEPT, QUARANTINE, BASELINE] }
+        file: { type: string }
+        diff: { type: string }
+        entry: { type: string }
+        dimension: { type: string }
+        issue: { type: string }
+        fingerprint: { type: string, nullable: true }
+        owner: { type: string }
+        until: { type: string }
+        reason: { type: string }
+        baselineFile: { type: string }
+        runId: { type: string, nullable: true }
+    Applied:
+      type: object
+      required: [written, kind, diff]
+      properties:
+        written: { type: string }
+        kind: { type: string, enum: [ACCEPT, QUARANTINE, BASELINE] }
+        diff: { type: string }
+        entry: { type: string }
+        dimension: { type: string }
+        issue: { type: string }
+        fingerprint: { type: string, nullable: true }
+        owner: { type: string }
+        until: { type: string }
+        reason: { type: string }
+        baselineFile: { type: string }
+        runId: { type: string, nullable: true }

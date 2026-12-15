@@ -163,6 +163,14 @@ as any other — the release lists its owner.
 - **Off elsewhere.** Only the launcher sets `forge.console.enabled`; any other
   application with this module on its classpath is left as it was.
 
+## API
+
+The page reads and acts through a JSON API under `/api`, described in OpenAPI and served by the console itself
+at `/api/openapi.yaml` (17 operations). Reports are passed through as their modules wrote them; the console's own
+answers are described field by field. `ConsoleContractTest` in example-tests calls every operation through
+`ApiClient` with module-api-explorer's contract guard in `fail` mode, so a response that drifts from the
+document — a field added, dropped or retyped, a status not declared — fails the default build.
+
 ## Static export
 
 The read-only views as one HTML file, for a CI artifact or a link in a review:

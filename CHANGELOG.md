@@ -43,6 +43,10 @@ semantic versioning for its git tags.
   embedded, so it opens from disk and asks for nothing; its Content Security Policy allows only that inline code
   by hash and no connection. No token, no decision state and no control that acts; artifacts are embedded judged
   runs first up to `--max-bytes` (25 MiB), and one left out says so.
+- module-console API in OpenAPI: `/api/openapi.yaml` describes all 17 operations, the console's own answers field
+  by field and every status they answer with, 405 for a POST to a path the console does not take included.
+  `ConsoleContractTest` (example-tests, default build) calls each one through `ApiClient` with the contract guard
+  in `fail` mode and checks that no documented operation went uncalled.
 - module-console judged by TestForge itself: `:example-tests:consoleBrowserTest` (`ConsoleBrowserIT`) draws every
   view, the file drawer and both dialogs in Chromium over real reports and checks them with axe (module-a11y) at
   serious and above, allows no request outside the console and no console error, starts a declared job and leaves
