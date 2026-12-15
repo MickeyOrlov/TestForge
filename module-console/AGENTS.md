@@ -74,7 +74,13 @@ The page itself is judged by TestForge: `./gradlew :example-tests:consoleBrowser
 in Chromium over real reports (`example-tests/src/test/resources/console-project`), axe from module-a11y at
 serious and above, no request outside the console and no console error; a job started and a traffic job left
 unconfirmed from the page; an acceptance previewed and written; the export opened from disk. Run it after any
-change to the page; a new view goes into its `VIEWS`. `ui/history.js` holds the History and Compare counts as pure
+change to the page; a new view goes into its `VIEWS`.
+
+`./gradlew :example-tests:consoleZapTest` (the pinned ZAP image pulled; tag `containers`) runs `ConsoleZapIT`:
+module-security's ZAP in `api` mode over this API's GET operations (the fixture's real run, artifact and
+execution in place of path parameters) and in `baseline` mode over the page. Nothing at medium or above, every
+route measured, the audit log unchanged by the scan. Run it after a change to the guard, the headers or an
+answer; `ConsoleFixture` starts the console with the launcher's own `ConsoleApplication.DEFAULTS`. `ui/history.js` holds the History and Compare counts as pure
 functions with no DOM: run them in node against real history entries after changing them. `node --check` the
 page scripts after editing them; draw every view
 against a real run directory before calling a change to the page done.

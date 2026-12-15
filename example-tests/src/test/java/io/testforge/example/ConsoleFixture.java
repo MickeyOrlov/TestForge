@@ -40,16 +40,16 @@ final class ConsoleFixture {
 
     /** The console over {@code project} on a free loopback port, with none of this suite's settings. */
     static ConfigurableApplicationContext start(Path project) {
-        return new SpringApplicationBuilder(ConsoleApplication.class).properties(Map.of(
-                "forge.console.enabled", "true",
+        // the launcher's own settings, then this project and a free port
+        Map<String, Object> settings = new java.util.HashMap<>(ConsoleApplication.DEFAULTS);
+        settings.putAll(Map.of(
                 "forge.console.root", project.toString(),
                 "forge.console.quality-dir", "reports/quality",
                 "forge.console.runs-dir", "reports/runs",
                 "forge.console.history-dir", "reports/quality/history",
-                "server.address", "127.0.0.1",
                 "server.port", "0",
-                "spring.config.location", "optional:classpath:/console-none/",
-                "spring.main.banner-mode", "off")).run();
+                "spring.config.location", "optional:classpath:/console-none/"));
+        return new SpringApplicationBuilder(ConsoleApplication.class).properties(settings).run();
     }
 
     static String base(ConfigurableApplicationContext console) {

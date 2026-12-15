@@ -47,6 +47,10 @@ semantic versioning for its git tags.
   by field and every status they answer with, 405 for a POST to a path the console does not take included.
   `ConsoleContractTest` (example-tests, default build) calls each one through `ApiClient` with the contract guard
   in `fail` mode and checks that no documented operation went uncalled.
+- module-console scanned by OWASP ZAP: `:example-tests:consoleZapTest` (`ConsoleZapIT`, tag `containers`) runs
+  module-security's pinned ZAP against a real console in `api` mode over the GET operations of its own
+  `openapi.yaml` and in `baseline` mode over the page; nothing at medium or above, every route measured, no job or
+  decision from the scan. Not part of the default build.
 - module-console judged by TestForge itself: `:example-tests:consoleBrowserTest` (`ConsoleBrowserIT`) draws every
   view, the file drawer and both dialogs in Chromium over real reports and checks them with axe (module-a11y) at
   serious and above, allows no request outside the console and no console error, starts a declared job and leaves
