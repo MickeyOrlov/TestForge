@@ -1,0 +1,508 @@
+{
+  "formatVersion" : 1,
+  "enabled" : true,
+  "measured" : true,
+  "complete" : true,
+  "healthy" : true,
+  "findings" : [ {
+    "id" : "authenticated-cache GET /api/{value}/admin/audit",
+    "check" : "authenticated-cache",
+    "severity" : "low",
+    "target" : "GET /api/{value}/admin/audit",
+    "evidence" : "authenticated response does not declare no-store",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "authenticated-cache GET /api/{value}/status/{value}",
+    "check" : "authenticated-cache",
+    "severity" : "low",
+    "target" : "GET /api/{value}/status/{value}",
+    "evidence" : "authenticated response does not declare no-store",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "authenticated-cache GET /api/{value}/tasks",
+    "check" : "authenticated-cache",
+    "severity" : "low",
+    "target" : "GET /api/{value}/tasks",
+    "evidence" : "authenticated response does not declare no-store",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "authenticated-cache GET /api/{value}/tasks/{value}",
+    "check" : "authenticated-cache",
+    "severity" : "low",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "evidence" : "authenticated response does not declare no-store",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "missing-nosniff GET /api/{value}/admin/audit",
+    "check" : "missing-nosniff",
+    "severity" : "low",
+    "target" : "GET /api/{value}/admin/audit",
+    "evidence" : "response does not declare nosniff",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "missing-nosniff GET /api/{value}/status/{value}",
+    "check" : "missing-nosniff",
+    "severity" : "low",
+    "target" : "GET /api/{value}/status/{value}",
+    "evidence" : "response does not declare nosniff",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "missing-nosniff GET /api/{value}/tasks",
+    "check" : "missing-nosniff",
+    "severity" : "low",
+    "target" : "GET /api/{value}/tasks",
+    "evidence" : "response does not declare nosniff",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  }, {
+    "id" : "missing-nosniff GET /api/{value}/tasks/{value}",
+    "check" : "missing-nosniff",
+    "severity" : "low",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "evidence" : "response does not declare nosniff",
+    "owasp" : "API8:2023",
+    "status" : "new",
+    "reason" : null
+  } ],
+  "coverage" : [ {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "authenticated-cache",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "card-exposure",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "card-exposure",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "card-exposure",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "card-exposure",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "cors-credentials-wildcard",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "cors-credentials-wildcard",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "cors-credentials-wildcard",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "cors-credentials-wildcard",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "cors-untrusted-reflection",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "cors-untrusted-reflection",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "cors-untrusted-reflection",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "cors-untrusted-reflection",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "error-disclosure",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "forbidden-fields",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "forbidden-fields",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "forbidden-fields",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "internal-address",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-csp",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-csp",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-csp",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-csp",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-frame-protection",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-frame-protection",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-frame-protection",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-frame-protection",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-hsts",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-hsts",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-hsts",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-hsts",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "not_applicable",
+    "reason" : "response context does not require this rule"
+  }, {
+    "check" : "missing-nosniff",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "missing-nosniff",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "missing-nosniff",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "missing-nosniff",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : "admin",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : "anonymous",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : "member",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : "admin",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks",
+    "role" : "admin",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks",
+    "role" : "anonymous",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks",
+    "role" : "member",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : "admin",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : "anonymous",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "passive-response",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : "member",
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "token-exposure",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "token-exposure",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "token-exposure",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "token-exposure",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "version-disclosure",
+    "target" : "GET /api/{value}/admin/audit",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "version-disclosure",
+    "target" : "GET /api/{value}/status/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "version-disclosure",
+    "target" : "GET /api/{value}/tasks",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  }, {
+    "check" : "version-disclosure",
+    "target" : "GET /api/{value}/tasks/{value}",
+    "role" : null,
+    "status" : "measured",
+    "reason" : null
+  } ],
+  "newCounts" : {
+    "critical" : 0,
+    "high" : 0,
+    "info" : 0,
+    "low" : 8,
+    "medium" : 0
+  }
+}

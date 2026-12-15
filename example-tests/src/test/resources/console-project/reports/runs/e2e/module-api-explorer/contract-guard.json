@@ -1,0 +1,46 @@
+{
+  "formatVersion" : 1,
+  "checkedResponses" : 11,
+  "distinctFindings" : 5,
+  "findings" : [ {
+    "operation" : "GET /api/v1/admin/audit",
+    "target" : "GET /api/v1/admin/audit",
+    "status" : 200,
+    "kind" : "UNDOCUMENTED_OPERATION",
+    "location" : "$",
+    "detail" : "the document has no operation for this method and path",
+    "count" : 3
+  }, {
+    "operation" : "GET /api/v1/tasks",
+    "target" : "GET /api/v1/tasks",
+    "status" : 200,
+    "kind" : "MISSING_REQUIRED_FIELD",
+    "location" : "$.items[].status",
+    "detail" : "declared required but absent",
+    "count" : 3
+  }, {
+    "operation" : "GET /api/v1/tasks/t-1",
+    "target" : "GET /api/v1/tasks/t-1",
+    "status" : 200,
+    "kind" : "UNDOCUMENTED_OPERATION",
+    "location" : "$",
+    "detail" : "the document has no operation for this method and path",
+    "count" : 3
+  }, {
+    "operation" : "GET /api/v1/status/42",
+    "target" : "GET /api/v1/status/42",
+    "status" : 503,
+    "kind" : "UNDOCUMENTED_OPERATION",
+    "location" : "$",
+    "detail" : "the document has no operation for this method and path",
+    "count" : 1
+  }, {
+    "operation" : "GET /api/v1/tasks",
+    "target" : "GET /api/v1/tasks",
+    "status" : 401,
+    "kind" : "UNDOCUMENTED_STATUS",
+    "location" : "$",
+    "detail" : "status 401 is not declared for GET /api/v1/tasks",
+    "count" : 1
+  } ]
+}

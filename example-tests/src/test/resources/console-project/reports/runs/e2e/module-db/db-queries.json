@@ -1,0 +1,34 @@
+{
+  "formatVersion" : 1,
+  "statements" : 3,
+  "slowMillis" : 1000,
+  "droppedShapes" : 0,
+  "shapes" : [ {
+    "shape" : "CREATE TABLE e2e_orders (id BIGINT PRIMARY KEY, amount NUMERIC(?,?))",
+    "kind" : "OTHER",
+    "count" : 1,
+    "errors" : 0,
+    "maxMillis" : 0,
+    "totalMillis" : 0,
+    "unboundedWrite" : false,
+    "slow" : false
+  }, {
+    "shape" : "ALTER TABLE e2e_orders DROP COLUMN amount",
+    "kind" : "OTHER",
+    "count" : 1,
+    "errors" : 0,
+    "maxMillis" : 0,
+    "totalMillis" : 0,
+    "unboundedWrite" : false,
+    "slow" : false
+  }, {
+    "shape" : "UPDATE e2e_orders SET id = id",
+    "kind" : "UPDATE",
+    "count" : 1,
+    "errors" : 0,
+    "maxMillis" : 0,
+    "totalMillis" : 0,
+    "unboundedWrite" : true,
+    "slow" : false
+  } ]
+}

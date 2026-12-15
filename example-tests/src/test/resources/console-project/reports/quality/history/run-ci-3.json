@@ -1,0 +1,8 @@
+{"formatVersion": 1, "runId": "ci-3", "recordedAt": "2026-10-23T10:00:00Z",
+ "revision": "9f8e7d", "overall": "PASS", "scores": {"functional": 100},
+ "outcomes": {"io.acme.OrdersTest.paysAnOrder()": "PASSED",
+              "io.acme.OrdersTest.listsOrders()": "PASSED",
+              "io.acme.OrdersTest.exportsOrders()": "PASSED"},
+ "durations": {"io.acme.OrdersTest.paysAnOrder()": 400,
+               "io.acme.OrdersTest.listsOrders()": 300,
+               "io.acme.OrdersTest.exportsOrders()": 2000}}

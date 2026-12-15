@@ -1,0 +1,15 @@
+{
+  "formatVersion" : 1,
+  "scopes" : 1,
+  "stubs" : 1,
+  "scopesWithUnusedStubs" : 1,
+  "unusedStubs" : [ {
+    "stub" : "POST /downstream/refunds → 409",
+    "scopes" : 1
+  } ],
+  "unmatchedRequests" : [ {
+    "request" : "POST /downstream/ledger",
+    "count" : 1
+  } ],
+  "droppedEntries" : 0
+}

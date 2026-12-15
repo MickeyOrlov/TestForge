@@ -43,6 +43,11 @@ semantic versioning for its git tags.
   embedded, so it opens from disk and asks for nothing; its Content Security Policy allows only that inline code
   by hash and no connection. No token, no decision state and no control that acts; artifacts are embedded judged
   runs first up to `--max-bytes` (25 MiB), and one left out says so.
+- module-console judged by TestForge itself: `:example-tests:consoleBrowserTest` (`ConsoleBrowserIT`) draws every
+  view, the file drawer and both dialogs in Chromium over real reports and checks them with axe (module-a11y) at
+  serious and above, allows no request outside the console and no console error, starts a declared job and leaves
+  a traffic job unconfirmed from the page, writes an acceptance after its preview, and opens the static export
+  from disk. Not part of the default build.
 - module-quality `testforge-quality baseline --to <file>`: the baseline `baseline` would write, from the same
   inputs (history and current baseline included), written to `<file>` instead, with the run not recorded in the
   history; prints one JSON line naming the real baseline file.
@@ -71,6 +76,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- module-console accessibility, found by axe in `ConsoleBrowserIT`: muted text on a selected table row was below
+  WCAG AA contrast (4.3:1; now at least 5:1 on every surface), and the file drawer's scrolling text could not be
+  reached by keyboard.
 - API discovery reports unhealthy when disabled, unconfigured or given an empty catalog.
   Explicit `assertHealthy()` calls now fail in these cases.
 - CI's nightly container suite failed every ZAP test (`SecurityZapIT`, `SecurityAuditZapIT`) with
