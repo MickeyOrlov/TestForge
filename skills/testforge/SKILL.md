@@ -4,8 +4,14 @@ description: Prepare or run isolated TestForge QA checks for APIs, data, brokers
 ---
 
 Set TF to the absolute path of this checkout. From the application workspace run
-`python3 "$TF/tools/recipes/forge.py" list` and `show <id>`. Read only that card's
-example if you need to change the generated Java. Use a fresh output directory.
+`"$TF/forge" inspect .`. Use `show <id>` and `doctor <id>` on relevant cards.
+Fall back to `list` if detection misses the stack. Review missing inputs and
+the local target before running. Never infer a live endpoint or credentials.
+Use a fresh output directory on first run. Use `rerun <out>` for existing
+snapshots or repeat the original command with `--update` to refresh them.
+For several checks, review `inspect . --write` output and the generated file,
+then use `pipeline forge-plan.json --plan` before `pipeline forge-plan.json --out qa`.
+Report stoppedAt and skipped steps on failure. See tools/recipes/workflows.md.
 
 - HTTP 200 on an existing local service — `run http --port 8080 --path /health --out qa-http`.
 - Operation catalog from trusted bundled JSON — `run api-discovery --spec openapi.json --out qa-api`.

@@ -147,9 +147,15 @@ fixture and a project check. Use `show <id>` for inputs and examples.
 PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
-python3 tools/recipes/forge.py list
-python3 tools/recipes/forge.py run http --demo --out ../qa-demo
+./forge inspect ../my-app
+./forge doctor http
+./forge run http --demo --out ../qa-demo
+./forge rerun ../qa-demo
 ```
+
+[Project workflows](tools/recipes/workflows.md) covers generating a plan,
+refreshing inputs while preserving edits, and combining results in a quality gate.
+Run `./forge ci` locally for the build and recipe suites. Use `--quick` during development.
 
 ## Quick start
 

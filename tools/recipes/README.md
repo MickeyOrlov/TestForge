@@ -5,6 +5,8 @@ No pip installation is required. Set TF to the path of the checkout.
 The first build downloads Gradle and dependencies. Later calls may use
 `--offline` with a warm Gradle cache. No package registry credentials are required.
 
+See [project workflows](workflows.md) for `inspect`, `pipeline`, `rerun`, `--update` and local CI.
+
 ## Local integration contract v1
 
 Invoke `python3 "$TF/tools/recipes/forge.py"` with an argument array from
@@ -16,7 +18,7 @@ integer `version` and string `status`. Help is human-readable.
 |---|---|
 | `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
 | `show db` | Module closure, source example, fixture and guide. |
-| `doctor` | Checks the local wrapper and Java launcher. Gradle resolves its JDK 21 toolchain and dependencies at build time. |
+| `doctor` | Checks the local wrapper, Java, JDK and available tools. Add a recipe ID for its specific prerequisites. Gradle resolves its JDK 21 toolchain and dependencies at build time. |
 | `plan http --port 8080 --path /health` | Validate input and return mode and module closure without creating files. |
 | `prepare db --demo --out qa-db` | Materialize an editable local build with its own H2 fixture. |
 | `run http --demo --out qa-wiremock` | Prepare and run a WireMock check including request correlation. |
@@ -30,10 +32,10 @@ fixture tests diagnostic bookkeeping without driving a browser. Use the
 card's example for the full integration. Demo fixtures can reference
 package-private internals and are tied to the source version.
 
-Choose a new directory for each prepare or run. The engine executes the
+Choose a new directory on first use. The engine executes the
 checkout's Gradle wrapper, publishing selected artifacts into the generated
 directory's .local-maven. It does not publish remotely. To rerun after editing
-the JUnit sources use `"$TF/gradlew" -p qa-http test`. Regenerate on a new
+the JUnit sources use `"$TF/forge" rerun qa-http`. Regenerate on a new
 machine or configure a persistent Maven repository. JSON files are private
 snapshots, not live links. Refresh them when the source changes.
 
@@ -66,7 +68,7 @@ when produced. Use prepare instead of run to stop before tests. Each project
 check has a limited scope, named in `check`. A successful import or preflight
 only establishes what that check says. The first 20 output files are listed
 with artifactCount and artifactRoot. Keep all generated inputs and evidence
-private. Use a fresh directory to prevent mixing runs.
+private. Use `--update` to refresh the same managed check.
 
 | Recipe | What the project check does |
 |---|---|

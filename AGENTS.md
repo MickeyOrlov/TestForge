@@ -8,7 +8,8 @@ probably one of: (a) adapt the template to a concrete project/system,
 ## Using TestForge from another project
 
 Start with [the consumer skill](skills/testforge/SKILL.md) and
-`python3 tools/recipes/forge.py list`. Generate only the selected module and its
+`./forge inspect <application-directory>`. Use `./forge show <id>` for selected
+cards and `./forge ci --quick` for local workflow checks. Generate only the selected module and its
 dependencies in a fresh directory. DEMO_PASSED only exercises a fixture.
 The sections below cover maintaining or forking the template.
 

@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- Local `forge` commands for stack detection, prerequisite checks, managed
+  updates, reruns, ordered project checks with a JUnit quality gate and local CI.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained

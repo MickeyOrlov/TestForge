@@ -5,9 +5,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 import project
+import managed
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -16,7 +18,7 @@ SMOKE = ROOT / "smoke-tests/library-consumer/src/test"
 PACKAGE = Path("java/io/testforge/smoke")
 
 
-def doctor():
+def launcher():
     home = os.environ.get("JAVA_HOME")
     java = str(Path(home) / "bin/java") if home else shutil.which("java")
     version = ""
@@ -66,7 +68,7 @@ def inputs_for(name, inputs):
         port = inputs.get("port")
         path = inputs.get("path", "/health")
         if (type(port) is not int or not 1 <= port <= 65535
-                or not re.fullmatch(r"/[A-Za-z0-9._~/-]*", path)
+                or not isinstance(path, str) or not re.fullmatch(r"/[A-Za-z0-9._~/-]*", path)
                 or "//" in path or ".." in path.split("/")):
             raise ValueError("Expected port 1..65535 and a simple absolute path")
         return {"port": str(port), "path": path}
@@ -142,7 +144,7 @@ def generate(name, out, data, versions, live=False):
     (out / "build.gradle").write_text(build)
     (out / "settings.gradle").write_text("rootProject.name = 'qa-" + name + "'\n")
     (out / "gradle.properties").write_text("forgeRepo=.local-maven\n")
-    (out / ".gitignore").write_text("build/\n.gradle/\n.local-maven/\n*.log\ninputs/\nsrc/test/resources/*.json\n")
+    (out / ".gitignore").write_text("build/\n.gradle/\n.local-maven/\n*.log\n.testforge.json\ninputs/\nsrc/test/resources/*.json\n")
 
 
 def artifacts(out):
@@ -176,12 +178,12 @@ def verdict(out, plan):
     return dict(plan, **evidence, status="PASSED" if plan["mode"] == "project" else "DEMO_PASSED")
 
 
-def execute(action, name, out, inputs, offline=False):
+def execute(action, name, out, inputs, offline=False, update=False):
     if name not in CARDS:
         raise ValueError("Unknown recipe")
     data = inputs_for(name, inputs)
     out = Path(out).absolute()
-    if out.exists() or out.is_symlink():
+    if (out.exists() or out.is_symlink()) and not update:
         raise ValueError("Choose a fresh output directory to preserve previous edits")
     plan = dict(recipe=name, modules=modules(name), output=str(out), mode="project" if data else "demo")
     live = "live_config" in inputs
@@ -192,20 +194,48 @@ def execute(action, name, out, inputs, offline=False):
         return dict(plan, status="PLAN")
     if action not in ("prepare", "run"):
         raise ValueError("Unknown action")
-    if doctor()["status"] != "READY":
+    if launcher()["status"] != "READY":
         return dict(plan, status="BLOCKED", stage="doctor")
     versions = dict(re.findall(r'^([a-z-]+)\s*=\s*"([\w.+-]+)"',
                                (ROOT / "gradle/libs.versions.toml").read_text(), re.M))
-    out.mkdir(parents=True, exist_ok=False)
-    generate(name, out, data, versions, live)
-    gradle = [str(ROOT / "gradlew"), "--console=plain"] + (["--offline"] if offline else [])
+    identity = dict(recipe=name, mode=plan["mode"], live=live)
+    changes = managed.sync(out, identity, lambda stage: generate(name, stage, data, versions, live), update)
+    plan["updatedFiles"] = len(changes)
     tasks = [":" + m + ":publishMavenJavaPublicationToTestForgeRepository" for m in plan["modules"]]
     tasks += ["-PtestforgeRepositoryUrl=" + (out / ".local-maven").as_uri(),
               "-PtestforgeGroup=io.testforge", "-PtestforgeVersion=" + versions["testforge"]]
     commands = [("publish-local", ROOT, tasks)]
     if action == "run":
         commands.append(("test", out, ["test", "--rerun-tasks"]))
+    return build(out, plan, commands, offline, action == "prepare")
+
+
+def rerun(out, offline=False):
+    out = Path(out).absolute()
+    record = managed.read(out)
+    name = record["recipe"]
+    card = CARDS[name]["live"] if record["live"] else CARDS[name]
+    plan = dict(recipe=name, mode=record["mode"], modules=modules(name), output=str(out))
+    if plan["mode"] == "project":
+        plan["check"] = card["goal"]
+    return build(out, plan, [("test", out, ["test", "--rerun-tasks"])], offline, False)
+
+
+def build(out, plan, commands, offline, prepare):
+    gradle = [str(ROOT / "gradlew"), "--console=plain"] + (["--offline"] if offline else [])
     log = out / "gradle.log"
+    if log.is_symlink():
+        raise ValueError("Refusing linked log file")
+    # Preserve old evidence outside the paths used to judge this invocation.
+    archive = None
+    for rel in ("build/test-results/test", "build/project", "build/api-discovery/current"):
+        source = out / rel
+        if source.resolve() != out.resolve() / rel or source.is_symlink():
+            raise ValueError("Refusing linked evidence: " + rel)
+        if source.exists():
+            if archive is None:
+                archive = Path(tempfile.mkdtemp(prefix="previous-", dir=out / "build"))
+            source.rename(archive / source.name)
     with log.open("w") as stream:
         for stage, directory, args in commands:
             result = subprocess.run(gradle + args, cwd=directory, stdout=stream, stderr=subprocess.STDOUT)
@@ -213,4 +243,4 @@ def execute(action, name, out, inputs, offline=False):
                 evidence = out / "build/test-results/test"
                 return dict(plan, status="FAILED", stage=stage, log=str(log),
                             junit=[str(p) for p in sorted(evidence.glob("TEST-*.xml"))], **artifacts(out))
-    return dict(plan, status="PREPARED") if action == "prepare" else verdict(out, plan)
+    return dict(plan, status="PREPARED") if prepare else verdict(out, plan)

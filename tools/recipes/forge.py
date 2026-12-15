@@ -5,7 +5,12 @@ import json
 import sys
 import xml.etree.ElementTree as ET
 
+from pathlib import Path
+
 import engine
+import diagnostics
+import discovery
+import workflow
 
 
 class Parser(argparse.ArgumentParser):
@@ -16,14 +21,33 @@ class Parser(argparse.ArgumentParser):
 def main(argv):
     parser = Parser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
-    for action in ("list", "doctor"):
-        actions.add_parser(action)
+    actions.add_parser("list")
+    cmd = actions.add_parser("inspect")
+    cmd.add_argument("directory", nargs="?", default=".")
+    cmd.add_argument("--write", action="store_true", help="create forge-plan.json at the project root")
+    cmd = actions.add_parser("doctor")
+    cmd.add_argument("recipe", nargs="?", choices=engine.CARDS)
+    cmd.add_argument("--live", action="store_true")
+    cmd = actions.add_parser("rerun")
+    cmd.add_argument("out")
+    cmd.add_argument("--offline", action="store_true")
+    cmd = actions.add_parser("pipeline")
+    cmd.add_argument("file")
+    cmd.add_argument("--out")
+    cmd.add_argument("--plan", action="store_true")
+    cmd.add_argument("--offline", action="store_true")
+    cmd.add_argument("--update", action="store_true")
+    cmd = actions.add_parser("ci")
+    cmd.add_argument("--quick", action="store_true")
+    cmd.add_argument("--offline", action="store_true")
     for action in ("show", "plan", "prepare", "run"):
         cmd = actions.add_parser(action, allow_abbrev=False)
         cmd.add_argument("recipe", choices=engine.CARDS)
         if action == "show":
             continue
         cmd.add_argument("--out", required=action != "plan", help="fresh consumer directory")
+        if action != "plan":
+            cmd.add_argument("--update", action="store_true", help="refresh a managed consumer")
         cmd.add_argument("--port", type=int, help="HTTP on 127.0.0.1")
         cmd.add_argument("--path", help="HTTP GET path, defaults to /health")
         cmd.add_argument("--live-config", help="explicit local service connection, see show")
@@ -38,7 +62,27 @@ def main(argv):
         return dict(status="OK", recipes=[dict(id=k, goal=v["goal"], inputs=v["inputs"], live="live" in v)
                                            for k, v in engine.CARDS.items()])
     if args.action == "doctor":
-        return engine.doctor()
+        if args.live and "live" not in engine.CARDS.get(args.recipe, {}):
+            raise ValueError("Select a recipe with live mode")
+        return diagnostics.check(engine.ROOT, args.recipe, args.live)
+    if args.action == "inspect":
+        result = discovery.inspect_project(args.directory)
+        if args.write:
+            path = Path(args.directory) / "forge-plan.json"
+            if not result["ready"]:
+                raise ValueError("No candidate inputs found. Use inspect without --write for missing inputs")
+            with path.open("x") as stream:
+                json.dump(result["pipeline"], stream, indent=2)
+            result["file"] = str(path)
+        return result
+    if args.action == "ci":
+        return workflow.ci(args.offline, args.quick)
+    if args.action == "rerun":
+        return engine.rerun(args.out, args.offline)
+    if args.action == "pipeline":
+        if not args.out and not args.plan:
+            raise ValueError("--out required unless using --plan")
+        return workflow.pipeline(args.file, args.out or ".", args.plan, args.offline, args.update)
     if args.action == "show":
         return dict(status="OK", recipe=args.recipe, modules=engine.modules(args.recipe),
                     guide="module-" + args.recipe + "/README.md", **engine.CARDS[args.recipe])
@@ -46,7 +90,7 @@ def main(argv):
               if k in ("port", "path", "config", "live_config", "spec", "schema", "payload") and v is not None}
     if args.demo == bool(inputs):
         raise ValueError("Choose either --demo or explicit project inputs")
-    return engine.execute(args.action, args.recipe, args.out or "qa-" + args.recipe, inputs, args.offline)
+    return engine.execute(args.action, args.recipe, args.out or "qa-" + args.recipe, inputs, args.offline, getattr(args, "update", False))
 
 
 if __name__ == "__main__":
