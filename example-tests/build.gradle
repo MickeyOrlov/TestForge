@@ -258,6 +258,18 @@ tasks.register("consoleBrowserTest", Test) {
     outputs.upToDateWhen { false }
 }
 
+// The console scanned by the pinned ZAP image through module-security (api mode over its openapi.yaml, baseline
+// over its page). Pull the image first; never run by the default build.
+tasks.register("consoleZapTest", Test) {
+    group = "verification"
+    description = "module-console scanned by ZAP: nothing at medium or above, every route measured, no action"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "containers" }
+    filter { includeTestsMatching "*ConsoleZapIT*" }
+    outputs.upToDateWhen { false }
+}
+
 // Explicit native axe acceptance; never run by the default build.
 tasks.register("a11yTest", Test) {
     group = "verification"

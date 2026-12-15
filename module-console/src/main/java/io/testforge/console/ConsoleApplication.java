@@ -17,7 +17,8 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 @EnableAutoConfiguration
 public class ConsoleApplication {
 
-    static final Map<String, Object> DEFAULTS = Map.of(
+    /** The launcher's settings; tests that start the console in-process use the same ones. */
+    public static final Map<String, Object> DEFAULTS = Map.of(
             "forge.console.enabled", "true",
             "server.address", "127.0.0.1",
             "server.port", "8787",

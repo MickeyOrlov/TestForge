@@ -171,6 +171,13 @@ answers are described field by field. `ConsoleContractTest` in example-tests cal
 `ApiClient` with module-api-explorer's contract guard in `fail` mode, so a response that drifts from the
 document — a field added, dropped or retyped, a status not declared — fails the default build.
 
+The same document drives an OWASP ZAP scan of the console through module-security
+(`./gradlew :example-tests:consoleZapTest`, the pinned image pulled first): `api` mode over its GET operations
+with the reviewed CRLF and reflected-XSS rules, `baseline` mode over the page and its scripts. Nothing at medium
+or above may be found, every route must be measured, and the scan must not start a job or write a decision. The
+last run found three informational alerts and nothing else: comments in the page scripts (10027) and the session
+token answer `/api/session` is there to give (10112).
+
 ## Static export
 
 The read-only views as one HTML file, for a CI artifact or a link in a review:
