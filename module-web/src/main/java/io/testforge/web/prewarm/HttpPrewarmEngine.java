@@ -26,7 +26,13 @@ public final class HttpPrewarmEngine implements PrewarmEngine {
             public PrewarmVisit visit(String url) {
                 long started = System.currentTimeMillis();
                 try {
-                    HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    URI uri = URI.create(url);
+                    HttpRequest.Builder builder = HttpRequest.newBuilder(uri);
+                    // Some development servers close cleartext h2c upgrade requests without replying.
+                    if ("http".equalsIgnoreCase(uri.getScheme())) {
+                        builder.version(HttpClient.Version.HTTP_1_1);
+                    }
+                    HttpRequest request = builder
                             .timeout(properties.navigationTimeout())
                             .header("Accept", "text/html,*/*")
                             .header("User-Agent", USER_AGENT)

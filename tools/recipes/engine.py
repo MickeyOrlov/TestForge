@@ -156,11 +156,16 @@ def artifacts(out):
     return dict(artifactRoot=str(directory), artifactCount=len(files), artifacts=files[:20])
 
 
-def verdict(out, plan):
-    suites = sorted((out / "build/test-results/test").glob("TEST-*.xml"))
+def junit_evidence(suites):
     counts = [ET.parse(p).getroot().attrib for p in suites]
     ran = sum(int(c["tests"]) - int(c["skipped"]) for c in counts)
-    evidence = dict(executed=ran, junit=[str(p) for p in suites])
+    return counts, dict(executed=ran, junit=[str(p) for p in suites])
+
+
+def verdict(out, plan):
+    suites = sorted((out / "build/test-results/test").glob("TEST-*.xml"))
+    counts, evidence = junit_evidence(suites)
+    ran = evidence["executed"]
     if any(int(c["failures"]) or int(c["errors"]) for c in counts):
         return dict(plan, **evidence, status="FAILED",
                     diagnostic=feedback.failure(plan["recipe"], "test", out, suites))
@@ -267,7 +272,12 @@ def build(out, plan, commands, offline, prepare):
             if result.returncode:
                 evidence = out / "build/test-results/test"
                 suites = sorted(evidence.glob("TEST-*.xml"))
+                try:
+                    _, details = junit_evidence(suites)
+                except (ET.ParseError, OSError, KeyError, ValueError):
+                    # An interrupted build can leave partial XML. Keep the Gradle failure.
+                    details = dict(junit=[str(p) for p in suites])
                 return dict(plan, status="FAILED", stage=stage, log=str(log),
                             diagnostic=feedback.failure(plan["recipe"], stage, out, suites),
-                            junit=[str(p) for p in suites], **artifacts(out))
+                            **details, **artifacts(out))
     return dict(plan, status="PREPARED") if prepare else verdict(out, plan)

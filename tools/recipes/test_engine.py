@@ -2,12 +2,33 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import engine
 import forge
 
 
 class RecipeTest(unittest.TestCase):
+    def test_gradle_failure_keeps_executed_count_and_ignores_stale_xml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            xml = out / "build/test-results/test/TEST-test.xml"
+
+            def fail(*args, **kwargs):
+                xml.parent.mkdir(parents=True)
+                xml.write_text('<testsuite tests="3" failures="1" errors="0" skipped="1"/>')
+                return engine.subprocess.CompletedProcess([], 1)
+
+            with patch.object(engine.subprocess, "run", side_effect=fail):
+                result = engine.build(out, dict(recipe="web"), [("test", out, ["test"])], True, False)
+            self.assertEqual(result["executed"], 2)
+            self.assertEqual(result["status"], "FAILED")
+            self.assertEqual(result["diagnostic"]["code"], "CHECK_FAILED")
+            with patch.object(engine.subprocess, "run", return_value=engine.subprocess.CompletedProcess([], 1)):
+                result = engine.build(out, dict(recipe="web"), [("test", out, ["test"])], True, False)
+            self.assertEqual(result["executed"], 0)
+            self.assertEqual(result["junit"], [])
+
     def test_inventory(self):
         modules = {p.name for p in engine.ROOT.glob("module-*") if (p / "build.gradle").is_file()}
         # The console displays existing reports and has no standalone QA recipe.
