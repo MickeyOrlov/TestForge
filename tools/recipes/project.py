@@ -8,6 +8,15 @@ TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 
 def validate(key, value, kind, base, bundled):
+    if kind == "budget" and type(value) is int and 1 <= value <= 200:
+        return
+    if kind == "params" and isinstance(value, dict) and all(
+            k.strip() and isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9_~-][a-zA-Z0-9_.~-]*", v)
+            for k, v in value.items()):
+        return
+    if (kind == "route" and isinstance(value, str) and re.fullmatch(r"/[a-zA-Z0-9_.~/-]*", value)
+            and "//" not in value and not {".", ".."}.intersection(value.split("/"))):
+        return
     if kind == "port":
         if type(value) is int and 1 <= value <= 65535:
             return

@@ -40,6 +40,16 @@ Existing projects keep their previous runtime until updated individually.
 Use `--agent` to select destinations as described below. An existing
 `TESTFORGE_HOME` overrides the project's runtime path. Unset it to use the bundle.
 
+## Keep the runtime in the project
+
+With a bundle built from this revision run `python3 TestForge.pyz --local`.
+From a developer Git checkout run `./forge install ../my-app --local` to
+package committed HEAD. The project keeps a movable relative binding and
+an ignored runtime under .testforge/local/versions. This affects TestForge
+files only. Gradle and browser caches retain their own settings. Unset
+TESTFORGE_HOME to use the project binding. Use --update to switch locations.
+The published installer-v1.0.0 predates this option.
+
 ## Install from a developer checkout
 
 If you already maintain a TestForge checkout, run this from its root instead.

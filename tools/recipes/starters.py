@@ -36,6 +36,8 @@ def draft(name, live=False):
 def enrich(hit):
     name = hit["id"]
     args, files, required = draft(name)
+    if name == "api-explorer":
+        hit["livePlan"] = ["init", name, "--live", name, "--gate", "--out", "qa-api"]
     hit.pop("next")
     hit.pop("inputs")
     if files:

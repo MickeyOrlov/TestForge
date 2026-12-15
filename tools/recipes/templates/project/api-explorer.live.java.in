@@ -1,0 +1,63 @@
+import io.testforge.api.discovery.*;
+import io.testforge.http.ApiClient;
+import io.testforge.http.HttpProperties;
+// test
+String location = "file:inputs/spec";
+var parser = new OpenApiSpecParser();
+var selector = new OperationSelector();
+var api = parser.parse(new ApiSpecSource("project", location));
+var discovery = new ApiDiscoveryProperties(true, null, null, null, null,
+        Map.of("project", new ApiDiscoveryProperties.Spec(location)));
+var guard = new ContractGuard(parser, selector, new ResponseContractChecker(mapper), discovery,
+        new ContractGuardProperties(true, null, null));
+var http = new HttpProperties("http://127.0.0.1:" + text("port"), null, null,
+        Duration.ofSeconds(3), Duration.ofSeconds(10), null, null, null, null, null);
+var client = new ApiClient(http, List.of(), List.of());
+String base = text("basePath").replaceFirst("/$", "");
+String scope = text("scope").replaceFirst("/$", "");
+var params = input.required("parameters");
+var rows = new TreeMap<String, Object>();
+var skipped = new TreeMap<String, String>();
+var failures = new ArrayList<String>();
+for (var op : selector.select("project", api)) {
+    String path = op.pathTemplate();
+    if (!"GET".equals(op.method()) || !(path.equals(scope) || path.startsWith(scope + "/"))) continue;
+    if (op.operation().getRequestBody() != null) {
+        skipped.put(op.key(), "request body");
+        continue;
+    }
+    var query = new TreeMap<String, String>();
+    for (var param : op.parameters()) {
+        String key = param.getName();
+        if ("path".equals(param.getIn()) && params.has(key)) {
+            path = path.replace("{" + key + "}", params.get(key).asText());
+        } else if ("query".equals(param.getIn()) && params.has(key)) {
+            query.put(key, params.get(key).asText());
+        } else if (Boolean.TRUE.equals(param.getRequired())) {
+            skipped.put(op.key(), "required " + param.getIn() + " parameter " + key);
+        }
+    }
+    if (skipped.containsKey(op.key())) continue;
+    if (!path.matches("/[A-Za-z0-9._~/-]*") || path.contains("//")
+            || Arrays.stream(path.split("/")).anyMatch(p -> p.equals(".") || p.equals(".."))) {
+        skipped.put(op.key(), "unresolved or unsupported path");
+        continue;
+    }
+    if (rows.size() >= input.required("maxRequests").intValue()) {
+        skipped.put(op.key(), "request budget");
+        continue;
+    }
+    var response = client.request().redirects().follow(false).queryParams(query).get(base + path);
+    var exchange = new RuntimeExchange(Map.of(), null, response.statusCode(), response.contentType(),
+            Map.of(), response.asString(), 0L, null);
+    var issues = guard.check("GET", path, exchange);
+    rows.put(op.key(), Map.of("status", response.statusCode(), "issues", issues.size()));
+    if (response.statusCode() / 100 != 2 || !issues.isEmpty()) failures.add(op.key());
+}
+mapper.writeValue(output.resolve("live.json").toFile(),
+        Map.of("checked", rows, "skipped", skipped, "failed", failures));
+mapper.writeValue(output.resolve("contract-guard.json").toFile(),
+        Map.of("checkedResponses", guard.checkedResponses(), "findings", guard.findings()));
+mapper.writeValue(output.resolve("api-coverage.json").toFile(), guard.coverage());
+assertFalse(rows.isEmpty(), "No eligible GET operation. Check scope and supplied parameters");
+assertTrue(failures.isEmpty(), failures.toString());

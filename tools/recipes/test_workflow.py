@@ -25,6 +25,13 @@ class TaskSearch(unittest.TestCase):
                         self.assertEqual(hit["id"], name)
                         self.assertEqual(forge.main(hit["next"].split())["recipe"], name)
 
+    def test_openapi_intent(self):
+        for query in ("проверить контракт OpenAPI на живом API", "validate Swagger contract",
+                      "check all GET endpoints in OpenAPI"):
+            hit = forge.main(["find", query, "--starter"])["matches"][0]
+            self.assertEqual(hit["id"], "api-explorer")
+        self.assertIn("alternatives", forge.main(["find", "openapi", "--starter"]))
+
     def test_boundaries(self):
         self.assertEqual(forge.main(["find", "check", "API", "authorization"])["matches"][0]["id"], "auth")
         self.assertEqual(forge.main(["find", "check Kafka message payload"])["matches"][0]["id"], "kafka")
@@ -137,7 +144,7 @@ class Workflows(unittest.TestCase):
                 root = self.root / name
                 draft = forge.main(["init", name, "--live", name, "--out", str(root)])
                 for filename in draft["supply"]:
-                    (root / filename).write_text("{}")
+                    (root / filename).write_text('{"openapi":"3.0.3"}')
                 self.assertTrue(forge.main(draft["validate"])["steps"][0]["live"])
 
     def test_inspect(self):

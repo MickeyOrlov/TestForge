@@ -63,7 +63,28 @@
       "status": 200,
       "response": "response.json"
     },
-    "usage": "Supply a captured JSON body and exact METHOD /path-template key from the spec."
+    "usage": "Supply a captured JSON body and exact METHOD /path-template key from the spec.",
+    "live": {
+      "goal": "Check documented GET operations on an approved local test service using supplied parameters",
+      "fields": {
+        "spec": "openapi",
+        "port": "port",
+        "basePath": "route",
+        "scope": "route",
+        "parameters": "params",
+        "maxRequests": "budget"
+      },
+      "sample": {
+        "spec": "openapi.json",
+        "port": 8080,
+        "basePath": "/",
+        "scope": "/api",
+        "parameters": {
+          "id": "1"
+        },
+        "maxRequests": 50
+      }
+    }
   },
   "api-fuzz": {
     "goal": "Redact query values and user info from a captured URL list",

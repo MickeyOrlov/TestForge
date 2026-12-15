@@ -59,6 +59,17 @@ class Installer(unittest.TestCase):
             launcher = first["launcher"]
             self.assertEqual(len(run(launcher, "list")["recipes"]), 28)
             self.assertEqual(run(launcher, "find", "проверить авторизацию API")["matches"][0]["id"], "auth")
+            local = root / "portable app"
+            local.mkdir()
+            linked = run(package, local, "--local")
+            self.assertTrue(Path(linked["runtime"]).is_relative_to(local))
+            self.assertEqual(run(package, local, "--local")["changed"], [])
+            moved = local.rename(root / "moved")
+            self.assertEqual(run(moved / ".testforge/forge", "find", "auth")["matches"][0]["id"], "auth")
+            trap = root / "linked"
+            trap.mkdir()
+            (trap / ".testforge").symlink_to(other / ".testforge", target_is_directory=True)
+            self.assertIn("linked", run(package, trap, "--local", expected=1)["detail"])
             (runtime / "forge").write_text("modified")
             self.assertIn("Runtime file changed", run(package, expected=1)["detail"])
             self.assertEqual((runtime / "forge").read_text(), "modified")

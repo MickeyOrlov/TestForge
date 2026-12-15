@@ -108,11 +108,12 @@ Install the matching Chromium for a11y and web-playwright with
 
 ### Local service alternatives
 
-Four cards also expose `live.sample` and `live.fields`. Pass the selected
+Five cards also expose `live.sample` and `live.fields`. Pass the selected
 object separately via `--live-config` in place of `--config`. Only use owned,
 isolated test services. Other HTTP recipes already use local endpoints with
 their normal inputs. Gradle offline mode does not turn off service calls.
 
+- api-explorer checks [documented GETs on a local application](workflows.md#check-a-local-openapi-service).
 - db uses a loopback PostgreSQL port and a parameterized value comparison.
   Set TESTFORGE_DB_USER and TESTFORGE_DB_PASSWORD for a read-only test account.
   Use an unqualified table on its search path and a simple column name.

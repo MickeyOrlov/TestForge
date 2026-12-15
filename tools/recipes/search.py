@@ -17,6 +17,8 @@ TASKS = {
         "каталог api", "ручки api",
     ),
     "api-explorer": (
+        "контракт* openapi", "контракт* swagger", "contract* openapi", "contract* swagger",
+        "get openapi", "get swagger", "get операц*", "all get", "все get", "всех get",
         "ответ* json openapi", "json response openapi", "response openapi", "response swagger",
         "ответ* openapi", "ответ* swagger", "ответ* api", "response api",
     ),
@@ -118,4 +120,10 @@ def find(cards, query, limit):
         card = cards[key]
         results.append(dict(id=key, goal=card["goal"], inputs=card["inputs"],
                             live="live" in card, next="show " + key))
-    return dict(status="OK", matches=results) if results else dict(status="OK", matches=[], next="list")
+    if not results:
+        return dict(status="OK", matches=[], next="list")
+    answer = dict(status="OK", matches=results)
+    if len(ranked) > 1 and (ranks[ranked[0]] < 10 or ranks[ranked[0]] // 10 == ranks[ranked[1]] // 10):
+        answer["alternatives"] = [dict(id=k, goal=cards[k]["goal"]) for k in ranked[1:3]
+                                  if ranks[k] // 10 == ranks[ranked[0]] // 10]
+    return answer

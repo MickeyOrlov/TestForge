@@ -63,6 +63,42 @@ def quality_inputs(root, ids, completed):
     return {"config": config}
 
 
+def quality_reports(ids, completed):
+    """Import only known producer formats from the selected, successful steps."""
+    reports = []
+    for ident in ids:
+        result = completed[ident]
+        recipe = result["recipe"]
+        root = Path(result["output"])
+        project = root / "build/project"
+
+        def add(category, filename, data):
+            reports.append(("module-" + recipe, category, filename, data))
+
+        if recipe == "api-explorer":
+            for category in ("contract-guard", "api-coverage"):
+                path = project / (category + ".json")
+                if path.is_file():
+                    add(category, path.name, json.loads(path.read_text()))
+        elif recipe == "contract-monitor":
+            diff = json.loads((project / "diff.json").read_text())
+            if diff["baselinePresent"]:
+                changed = any(diff[key] for key in ("added", "removed", "changed"))
+                add(recipe, "report.json", {"cases": [{"name": ident, "failed": changed}]})
+        elif recipe == "db-contract":
+            changes = json.loads((project / "changes.json").read_text())
+            if changes == []:
+                add(recipe, "report.json", {"changes": changes})
+        elif recipe == "flow":
+            edges = json.loads((root / "inputs/config.json").read_text())["edges"]
+            actual = json.loads((project / "path.json").read_text())
+            transitions = [a + " -> " + b for a, b in edges.items()]
+            taken = [a + " -> " + b for a, b in zip(actual, actual[1:])]
+            add("flow-coverage", "flow-coverage.json", {"flows": [
+                dict(flow=ident, declared=len(transitions), transitions=transitions, taken=taken)]})
+    return reports
+
+
 def pipeline(path, out, plan_only=False, offline=False, update=False):
     steps = parse(Path(path).resolve())
     out = Path(out).absolute()
@@ -90,9 +126,11 @@ def pipeline(path, out, plan_only=False, offline=False, update=False):
     for ident, (name, inputs) in steps.items():
         try:
             with tempfile.TemporaryDirectory() as tmp:
+                reports = None
                 if "from" in inputs:
+                    reports = quality_reports(inputs["from"], completed)
                     inputs = quality_inputs(Path(tmp), inputs["from"], completed)
-                result = engine.execute("run", name, out / ident, inputs, offline, update and (out / ident).exists())
+                result = engine.execute("run", name, out / ident, inputs, offline, update and (out / ident).exists(), reports)
                 completed[ident] = result
         except (ValueError, KeyError, OSError) as exc:
             result = dict(status="ERROR", detail=str(exc))

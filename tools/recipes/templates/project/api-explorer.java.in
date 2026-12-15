@@ -7,4 +7,6 @@ var exchange = new RuntimeExchange(Map.of(), null, input.get("status").intValue(
         Map.of(), Files.readString(file("response")), 0L, null);
 var mismatches = new ResponseContractChecker(mapper).check(op, exchange);
 mapper.writeValue(output.resolve("mismatches.json").toFile(), mismatches);
+mapper.writeValue(output.resolve("contract-guard.json").toFile(),
+        Map.of("checkedResponses", 1, "findings", mismatches, "operation", op.key()));
 assertTrue(mismatches.isEmpty());

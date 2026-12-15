@@ -29,6 +29,7 @@ def main(argv):
     cmd.add_argument("directory")
     cmd.add_argument("--agent", action="append", choices=installation.AGENTS)
     cmd.add_argument("--dry-run", action="store_true")
+    cmd.add_argument("--local", action="store_true", help="bundle committed HEAD inside the project")
     cmd.add_argument("--update", action="store_true")
     cmd = actions.add_parser("find", help="find recipes by task in English or Russian", allow_abbrev=False)
     cmd.add_argument("query", nargs="+")
@@ -76,7 +77,8 @@ def main(argv):
         cmd.add_argument("--demo", action="store_true", help="use repository fixtures")
     args = parser.parse_args(argv)
     if args.action == "install":
-        return installation.install(args.directory, args.agent, args.dry_run, args.update)
+        installer = installation.install_local if args.local else installation.install
+        return installer(args.directory, args.agent, args.dry_run, args.update)
     if args.action == "find":
         limit = args.limit if args.limit is not None else (1 if args.starter else 3)
         result = search.find(engine.CARDS, " ".join(args.query), limit)

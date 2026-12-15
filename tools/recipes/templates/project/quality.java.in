@@ -4,5 +4,5 @@ Files.copy(file("junit"), results.resolve("TEST-project.xml"), StandardCopyOptio
 int minimum = input.get("minTests").intValue();
 assertTrue(minimum > 0);
 int status = QualityCli.run(new String[]{"check", "--set", "junit-results[0]=build/imported",
-        "--set", "output-dir=build/project", "--set", "min-tests=" + minimum, "--json"}, System.out, System.err);
+        "--set", "artifacts-root=inputs/reports", "--set", "output-dir=build/project", "--set", "min-tests=" + minimum, "--json"}, System.out, System.err);
 assertEquals(0, status, "Quality gate failed or evidence missing");
