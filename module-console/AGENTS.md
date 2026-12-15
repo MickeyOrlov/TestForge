@@ -6,7 +6,8 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
 **Scope:** `ConsoleFiles` (what is read and served), `ConsoleModules` and `modules.json` (the module catalog
 against the project's build and configuration files), `ConsoleController` (the JSON API), `ConsoleJobs` (the
 declared jobs), `JobRunner` (start, log, cancel), `ConsoleDecisions` and `TextDiff` (accept, quarantine, baseline as
-previewed file changes), `ConsoleAudit`, `JobController`, `DecisionController`, `ConsoleGuardFilter`
+previewed file changes), `ConsoleAudit`, `ConsoleExport` and `ConsoleExportCli` (the read-only views as one HTML file),
+`JobController`, `DecisionController`, `ConsoleGuardFilter`
 (method, host, token and headers), `ConsoleApplication` (the launcher) and the page under
 `src/main/resources/io/testforge/console/ui`. Spec: [issue #187](https://github.com/MickeyOrlov/TestForge/issues/187).
 
@@ -39,6 +40,12 @@ read as plain JSON from files, never through their classes: a module that is not
   configuration; a value whose key looks like a secret is `(hidden)` and a URL loses its user information
   before it leaves `ConsoleModules`. `modules.json` lists exactly the modules `settings.gradle` includes, each
   prefix one its module binds (`ModulesTest`): a new module gets its row in the same change.
+- The export embeds what the GET API answers, read by the same classes, and nothing more: no session token,
+  no decision state, no job execution, no HTML artifact. Its page asks for nothing (a CSP with only the inline
+  script and style by hash, no `connect-src`) and every action answers "read-only" in it. Embedded JSON never
+  holds `<`, `>` or `&` as themselves (`ConsoleExport.inlineJson`). The export inlines `history.js` by its
+  top-level `export` declarations and drops `app.js`'s one import of it: keep both in that shape, or teach
+  `ConsoleExport.script` the new one (`ExportTest` fails first).
 - A file is served only through a manifest entry, resolved with links followed inside its run directory or,
   by `location`, inside the project. Never by a path taken from the request. Never HTML.
 - No request leaves loopback: no CDN, font or script from elsewhere; the CSP in `ConsoleGuardFilter` says so.
@@ -53,7 +60,10 @@ the page, the auto-configuration being off elsewhere), `JobsTest` (an undeclared
 job waits for confirmation, cancel and timeout leave no process, one job at a time, the bounded log, the audit),
 `DecisionsTest` (the diff is the only effect, reason/owner/expiry enforced, only reported issues, a file changed
 since the preview is not overwritten, the edit in every layout of the config, the baseline through the command),
-`ModulesTest` (the catalog matches the build, used from build files only, settings without a credential). `ui/history.js` holds the History and Compare counts as pure
+`ModulesTest` (the catalog matches the build, used from build files only, settings without a credential),
+`ExportTest` (one file, every answer, the policy's hashes match the inline code, a report cannot close the data
+element, the budget, the CLI's arguments). After changing the page, export a real run and `node --check` its
+inline script. `ui/history.js` holds the History and Compare counts as pure
 functions with no DOM: run them in node against real history entries after changing them. `node --check` the
 page scripts after editing them; draw every view
 against a real run directory before calling a change to the page done.

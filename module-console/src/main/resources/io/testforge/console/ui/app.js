@@ -102,7 +102,22 @@ const pct = n => n === null || n === undefined ? "—" : fmt(n * 100, 2) + "%";
 
 const state = { cache: new Map() };
 
+// A static export (testforge-console export) embeds every answer the views ask for: there is no server to ask,
+// and nothing to start or decide.
+const EXPORT = (() => {
+  const el = document.getElementById("testforge-export");
+  if (!el) return null;
+  try { return JSON.parse(el.textContent); } catch (e) { return { api: {}, broken: e.message }; }
+})();
+const READ_ONLY = "this is a read-only export: start jobs and make decisions in the local console";
+const exported = path => Object.prototype.hasOwnProperty.call(EXPORT.api, path);
+
 async function api(path) {
+  if (EXPORT) {
+    return exported(path) ? EXPORT.api[path] : { missing: path.includes("/artifacts/")
+      ? "not in this export: the file was larger than the export's budget, or could not be read"
+      : "not in this export" };
+  }
   if (state.cache.has(path)) return state.cache.get(path);
   const promise = fetch("/api" + path, { headers: { Accept: "application/json" } }).then(async response => {
     const type = response.headers.get("Content-Type") || "";
@@ -189,7 +204,9 @@ async function project() {
   const box = document.getElementById("project");
   if (!present(summary)) { box.replaceChildren(summary.missing); return; }
   box.replaceChildren(h("strong", { text: "Project" }), summary.root,
-    h("div", { class: "muted", text: summary.runs + " runs · " + summary.history + " history entries" }));
+    h("div", { class: "muted", text: summary.runs + " runs · " + summary.history + " history entries" }),
+    EXPORT ? h("div", { class: "export-note", text: "Read-only export of " + when(EXPORT.exportedAt)
+      + (EXPORT.left ? " · " + EXPORT.left + " files left out" : "") }) : null);
 }
 
 function openFile(title, text) {
@@ -1207,12 +1224,17 @@ function timingCard(title, all) {
 // ---------- jobs ----------
 
 async function live(path, options) {
+  if (EXPORT) {
+    const has = !(options && options.method) && exported(path);
+    return { ok: has, status: has ? 200 : 404, body: has ? EXPORT.api[path] : { error: READ_ONLY } };
+  }
   const response = await fetch("/api" + path, { ...options, headers: { Accept: "application/json", ...(options && options.headers) } });
   const body = await response.json().catch(() => ({}));
   return { ok: response.ok, status: response.status, body };
 }
 
 async function action(path, body) {
+  if (EXPORT) return { ok: false, status: 0, body: { error: READ_ONLY } };
   const session = await api("/session");
   return live(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Console-Token": session.token },
     body: JSON.stringify(body || {}) });
@@ -1312,7 +1334,7 @@ async function jobsView(args) {
         { label: "Traffic", cell: j => h("div", {}, trafficPill(j.traffic),
           j.targets.length ? h("div", { class: "mono muted small", text: j.targets.join(", ") }) : null) },
         { label: "Command", cell: j => h("code", { class: "cmd", text: j.command.join(" ") }) },
-        { label: "", nowrap: true, cell: j => h("button", { type: "button", class: "btn primary", disabled: !!running,
+        { label: "", nowrap: true, cell: j => EXPORT ? h("span", { class: "muted", text: "local console only" }) : h("button", { type: "button", class: "btn primary", disabled: !!running,
           title: running ? running.title + " is running" : null, onclick: () => startJob(j),
           text: j.traffic === "NONE" ? "Start" : "Start…" }) },
       ], c.jobs)) : null,
