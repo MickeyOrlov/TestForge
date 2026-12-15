@@ -38,6 +38,11 @@ semantic versioning for its git tags.
   information dropped), what its dimensions said in the judged run or why they are NOT MEASURED, its files in
   the run and its declared jobs. The catalog is checked against `settings.gradle` and each module's bound
   prefixes.
+- module-console static export: `testforge-console export [project] --to <file>` writes the read-only views as
+  one HTML file for a CI artifact. Page, style and script are inlined and every answer the views read is
+  embedded, so it opens from disk and asks for nothing; its Content Security Policy allows only that inline code
+  by hash and no connection. No token, no decision state and no control that acts; artifacts are embedded judged
+  runs first up to `--max-bytes` (25 MiB), and one left out says so.
 - module-quality `testforge-quality baseline --to <file>`: the baseline `baseline` would write, from the same
   inputs (history and current baseline included), written to `<file>` instead, with the run not recorded in the
   history; prints one JSON line naming the real baseline file.
