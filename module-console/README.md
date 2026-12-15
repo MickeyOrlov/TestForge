@@ -48,11 +48,21 @@ testforge-console path/to/project \
 | Load and capacity | outcome, k6 metrics and thresholds; per step offered vs successful requests/s, p95, errors, held or broke and why; sustained, breaking, peak; capacity history; the Grafana link | `module-load` `report.json`, history |
 | Vulnerabilities | every finding most severe first, filtered by severity and engine; what each engine checked and did not | `module-security` `security-findings.json`, `module-security-audit` reports |
 | Release | READY / NOT_READY / UNKNOWN, blockers, unmeasured, open issues per dimension, accepted risks with owner and expiry | `release.json` |
+| History | every recorded run with its overall verdict and revision; score per dimension over the runs; flaky tests (passed on a retry, or passed and failed on one revision); tests and operations slower than their median; capacity per scenario and plan | history `run-*.json` |
+| Compare two runs | any two recorded runs: scores and their change, tests whose outcome changed (broke, fixed, new, gone), durations and operation p95 recorded in both, capacity under the same plan or marked not comparable | history `run-*.json` |
 | Runs and artifacts | each run's manifest; opens a listed JSON, Markdown or text file | `manifest.json` |
 
 The judged run is the one `quality.json` names (`runId`, comma-separated for
 several JVMs); without a quality report, the newest run that is not a gate's
 own. A view with nothing to read says what to run, never an empty chart.
+
+History and Compare count from the entries `testforge-quality check` records
+in `forge.quality.history.dir` — nothing else; with no history directory
+configured they say how to switch it on. A count the entries do not hold
+directly says how it was taken: the mean of a run's recorded scores; "slower"
+as the newest value against the median of at least three earlier runs that
+recorded it. The gate's own verdicts (`stability`, `efficiency`, `load`)
+stay in `quality.json`.
 
 ## Guarantees
 
@@ -71,6 +81,6 @@ own. A view with nothing to read says what to run, never an empty chart.
 
 ## Not yet
 
-History and comparing two runs (B2), modules catalog and coverage views,
+Modules catalog and coverage views,
 jobs (B3), decisions such as accepting an issue (B4), and a static export for
 CI artifacts. See the delivery steps in the spec.

@@ -13,6 +13,11 @@ semantic versioning for its git tags.
   modules wrote them; serves a file only through a manifest entry inside its run or the project, never HTML;
   answers only `GET` on a loopback `Host` under a strict Content Security Policy. The page is plain ES
   modules with no build step and no request beyond loopback.
+- module-console History and Compare (step B2): every recorded run with its verdict and revision, score per
+  dimension over the runs, flaky tests and slower tests or operations counted as module-quality counts them,
+  capacity per scenario and plan; any two runs side by side — score changes, tests that broke, were fixed,
+  appeared or went, durations and p95 recorded in both, capacity only under the same plan. Counted from the
+  quality history entries alone.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained

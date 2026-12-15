@@ -25,5 +25,7 @@ read as plain JSON from files, never through their classes: a module that is not
 ## Checks
 
 `ConsoleFilesTest` (what is and is not served, ordering), `ConsoleApiTest` (the API, the guard, the page, the
-auto-configuration being off elsewhere). `node --check` the page script after editing it; draw every view
+auto-configuration being off elsewhere). `ui/history.js` holds the History and Compare counts as pure
+functions with no DOM: run them in node against real history entries after changing them. `node --check` the
+page scripts after editing them; draw every view
 against a real run directory before calling a change to the page done.
