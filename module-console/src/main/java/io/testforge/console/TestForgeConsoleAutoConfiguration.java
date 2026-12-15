@@ -60,13 +60,31 @@ public class TestForgeConsoleAutoConfiguration {
     }
 
     @Bean
+    public ConsoleBusy consoleBusy() {
+        return new ConsoleBusy();
+    }
+
+    @Bean
     @ConditionalOnMissingBean
-    public JobRunner jobRunner(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit) {
+    public JobRunner jobRunner(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit,
+                               ConsoleBusy busy) {
         return new JobRunner(properties, () -> ConsoleJobs.read(properties), () -> {
             java.util.Set<String> dirs = new java.util.LinkedHashSet<>();
             files.runs().forEach(run -> dirs.add(run.path("dir").asText()));
             return dirs;
-        }, audit, java.time.Clock.systemUTC());
+        }, audit, busy, java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ConsoleDecisions consoleDecisions(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit,
+                                             ConsoleBusy busy) {
+        return new ConsoleDecisions(properties, files, audit, busy, java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    public DecisionController decisionController(ConsoleDecisions decisions) {
+        return new DecisionController(decisions);
     }
 
     @Bean

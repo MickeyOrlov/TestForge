@@ -4,13 +4,16 @@ A local web console over one project's runs: the quality verdict
 with every dimension's formula, facts and issues; load and capacity per step;
 every security finding in one list; the release verdict with accepted risks;
 each run's artifacts as the evidence behind a number; and the jobs the
-project declares, started, watched and cancelled from the page. Spec:
-[issue #187](https://github.com/MickeyOrlov/TestForge/issues/187) (steps B1–B3).
+project declares, started, watched and cancelled from the page; and
+decisions — accept an issue, quarantine a failure, promote the baseline — as
+file changes you see as a diff first. Spec:
+[issue #187](https://github.com/MickeyOrlov/TestForge/issues/187) (steps B1–B4).
 
 It reads the files the other modules already write — `quality.json`,
-`release.json`, the quality history and each run's `manifest.json`. The
-only thing it runs is a job declared in `testforge.yml`; the only file it
-writes is its audit log. It makes no request beyond loopback.
+`release.json`, the quality history and each run's `manifest.json`. It runs
+only a job declared in `testforge.yml` (and `testforge-quality baseline` for a
+baseline preview); it writes only its audit log and a decision you confirmed
+after seeing its diff. It commits nothing and makes no request beyond loopback.
 
 ## Run it
 
@@ -42,13 +45,16 @@ testforge-console path/to/project \
 | `forge.console.jobs-file` | `testforge.yml` | the jobs the console may start |
 | `forge.console.audit-file` | `build/testforge-console/audit.jsonl` | one line per start, cancel, timeout, finish and refusal |
 | `forge.console.max-log-lines` | 2000 | newest output lines kept per job run |
+| `forge.console.quality-config` | `quality.yml` | the forge.quality YAML that accept and quarantine edit |
+| `forge.console.quality-command` | none | `testforge-quality` — a name on `PATH` or a path in the project — for promoting the baseline; it needs `baseline --to` (module-quality 1.4); without it there is no promotion |
+| `forge.console.max-accept-days` | 90 | the furthest `until` an acceptance may have |
 
 ## Views
 
 | View | Shows | Reads |
 |---|---|---|
 | Overview | gate verdict, mean score and its trend, measured N of M, release verdict, sustained capacity, new issues, every dimension | `quality.json`, `release.json`, history, the judged run's load `report.json` |
-| Quality | each dimension's role, status, score, formula, facts, hint, issues (new / accepted) and baseline delta | `quality.json` |
+| Quality | each dimension's role, status, score, formula, facts, hint, issues (new / accepted) and baseline delta; accept, quarantine, promote to baseline | `quality.json`, the quality config |
 | Load and capacity | outcome, k6 metrics and thresholds; per step offered vs successful requests/s, p95, errors, held or broke and why; sustained, breaking, peak; capacity history; the Grafana link | `module-load` `report.json`, history |
 | Vulnerabilities | every finding most severe first, filtered by severity and engine; what each engine checked and did not | `module-security` `security-findings.json`, `module-security-audit` reports |
 | Release | READY / NOT_READY / UNKNOWN, blockers, unmeasured, open issues per dimension, accepted risks with owner and expiry | `release.json` |
@@ -107,14 +113,37 @@ as the newest value against the median of at least three earlier runs that
 recorded it. The gate's own verdicts (`stability`, `efficiency`, `load`)
 stay in `quality.json`.
 
+## Decisions
+
+Each decision changes one file, and you see that change as a unified diff
+before anything is written. It is written only when you confirm the preview
+and the file is still as previewed (otherwise: preview again). Nothing is
+committed — review it with `git diff` and commit it like any other change.
+
+| Decision | Changes | Rules |
+|---|---|---|
+| Accept an issue | one line added to `forge.quality.accepted` in `quality-config`: `"<dimension> <issue>  # <reason>; owner <owner>, until <date>"` | the issue is one the current `quality.json` reports; reason, owner and `until` required; `until` after today and at most `max-accept-days` away; not while a live acceptance exists |
+| Quarantine a failure | the same line pinned to the failure: `"functional <test> @<fingerprint>  # …"` | a failed test whose fingerprint `quality.json` lists; any other failure of it is new again |
+| Promote to baseline | the baseline file, replaced | `testforge-quality baseline --to` proposes it from the real inputs (history and current baseline included), records nothing and names the baseline file the gate reads; not while a job runs, and no job starts meanwhile |
+
+The configuration is edited in place: one line inserted where the list is
+(or the list started under `forge.quality`), comments, order and line endings
+kept. The edited file is parsed again and written only if it is the same
+configuration plus exactly that entry. An inline list (`accepted: ["…"]`) or
+mapping is not edited: make it a block first. A linked config or baseline file
+is changed where it lives, and refused when that is outside the project. `module-quality` reads the entry
+as any other — the release lists its owner.
+
 ## Guarantees
 
-- **Reads, or starts a declared job.** `GET` and `HEAD` read; the only `POST`s
-  start a declared job or cancel one, and need the session token the page
+- **Reads, starts a declared job, writes a previewed decision.** `GET` and
+  `HEAD` read; the only `POST`s start a declared job, cancel one, preview a
+  decision or write a previewed one, and need the session token the page
   reads from `/api/session` plus, where the browser sends them, a same-origin
   `Origin` and `Sec-Fetch-Site`. A page on another site can neither read the
   token nor send the header: the console grants no CORS. Every start, cancel,
-  timeout, finish and refusal is appended to the audit log.
+  timeout, finish, decision preview, decision and refusal is appended to the
+  audit log.
 - **Loopback.** It binds to `127.0.0.1`, and refuses any `Host` outside
   `allowed-hosts` (a page elsewhere cannot reach it through DNS rebinding).
 - **Only listed files.** An artifact is served only when a run's manifest
@@ -129,5 +158,4 @@ stay in `quality.json`.
 
 ## Not yet
 
-Modules catalog and coverage views, decisions such as accepting an issue
-(B4), and a static export for CI artifacts. See the delivery steps in the spec.
+Modules catalog and coverage views, and a static export for CI artifacts. See the delivery steps in the spec.

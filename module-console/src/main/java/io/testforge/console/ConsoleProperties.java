@@ -22,6 +22,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     jobs-file: testforge.yml             # the only commands the console can start
  *     audit-file: build/testforge-console/audit.jsonl   # one line per start, cancel, refusal
  *     max-log-lines: 2000                  # newest output lines kept per job run
+ *     quality-config: quality.yml          # where decisions add forge.quality.accepted entries
+ *     quality-command: module-quality/build/install/testforge-quality/bin/testforge-quality  # promotes the baseline
+ *     max-accept-days: 90                  # the furthest an acceptance may run until
  * </pre>
  *
  * @param enabled      serve the console; the {@code testforge-console} launcher switches it on
@@ -34,11 +37,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param jobsFile     the declared jobs ({@link ConsoleJobs}); without it the console starts nothing
  * @param auditFile    where every action is appended
  * @param maxLogLines  newest output lines kept per job run
+ * @param qualityConfig  the project's forge.quality YAML, the file accept and quarantine edit
+ * @param qualityCommand testforge-quality, which a baseline promotion runs; without it there is none
+ * @param maxAcceptDays  the furthest {@code until} an acceptance may have
  */
 @ConfigurationProperties(prefix = "forge.console")
 public record ConsoleProperties(boolean enabled, String root, String qualityDir, String runsDir, String historyDir,
                                 Long maxFileBytes, List<String> allowedHosts, String jobsFile, String auditFile,
-                                Integer maxLogLines) {
+                                Integer maxLogLines, String qualityConfig, String qualityCommand,
+                                Integer maxAcceptDays) {
 
     public ConsoleProperties {
         root = blank(root) ? "." : root;
@@ -51,11 +58,14 @@ public record ConsoleProperties(boolean enabled, String root, String qualityDir,
         jobsFile = blank(jobsFile) ? "testforge.yml" : jobsFile;
         auditFile = blank(auditFile) ? "build/testforge-console/audit.jsonl" : auditFile;
         maxLogLines = maxLogLines == null || maxLogLines < 1 ? 2000 : maxLogLines;
+        qualityConfig = blank(qualityConfig) ? "quality.yml" : qualityConfig;
+        qualityCommand = blank(qualityCommand) ? null : qualityCommand;
+        maxAcceptDays = maxAcceptDays == null || maxAcceptDays < 1 ? 90 : maxAcceptDays;
     }
 
     /** The defaults, reading the project in {@code root}. */
     public static ConsoleProperties of(String root) {
-        return new ConsoleProperties(true, root, null, null, null, null, null, null, null, null);
+        return new ConsoleProperties(true, root, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     Path rootPath() {

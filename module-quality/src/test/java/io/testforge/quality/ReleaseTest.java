@@ -173,6 +173,25 @@ class ReleaseTest {
     }
 
     @Test
+    void anAcceptanceThatNamesItsOwnerCarriesItIntoTheRisk() throws IOException {
+        Path config = project("<testcase classname=\"io.acme.orders.OrdersTest\" name=\"pays\">"
+                + "<failure message=\"x\"/></testcase>", "PASSED");
+
+        assertThat(release(config, "accepted[0]=functional io.acme.orders.OrdersTest.pays  # ORD-12 sandbox; "
+                + "owner alice, until 2099-12-31")).isEqualTo(QualityCli.PASS);
+
+        assertThat(read().risks()).singleElement().satisfies(risk -> {
+            assertThat(risk.owner()).as("named in the acceptance, ahead of the component").isEqualTo("alice");
+            assertThat(risk.until()).isEqualTo("2099-12-31");
+        });
+
+        assertThat(release(config, "accepted[0]=functional io.acme.orders.OrdersTest.pays  # ORD-12, the owner "
+                + "approved it, until 2099-12-31")).isEqualTo(QualityCli.PASS);
+        assertThat(read().risks()).singleElement().satisfies(risk -> assertThat(risk.owner())
+                .as("'owner' in prose names nobody: the component's owner").isEqualTo("team-orders"));
+    }
+
+    @Test
     void anAcceptedIssueTheBaselineAlreadyKnewShipsAsARiskToo() throws IOException {
         Path config = project("<testcase classname=\"io.acme.orders.OrdersTest\" name=\"pays\">"
                 + "<failure message=\"x\"/></testcase>", "PASSED");

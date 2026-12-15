@@ -120,6 +120,13 @@ class ConsoleApiTest {
         mvc.perform(get("/api/executions/" + id)).andExpect(jsonPath("$.lines[0].text").value("hello"));
         mvc.perform(post("/api/runs/r1/artifacts/0").header("X-Console-Token", token))
                 .andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/decisions/preview").contentType("application/json").content("{\"kind\":\"baseline\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/decisions/preview").header("X-Console-Token", token).contentType("application/json")
+                .content("{\"kind\":\"accept\",\"dimension\":\"x\",\"issue\":\"y\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers
+                        .containsString("quality.yml")));
+        mvc.perform(get("/api/decisions")).andExpect(jsonPath("$.present").value(false));
     }
 
     @Test

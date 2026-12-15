@@ -155,16 +155,18 @@ public class JobRunner implements DisposableBean {
     private final Supplier<ConsoleJobs.Catalog> catalog;
     private final Supplier<Set<String>> runs;
     private final ConsoleAudit audit;
+    private final ConsoleBusy busy;
     private final Clock clock;
     private final ScheduledExecutorService timer;
     private final Map<String, Execution> executions = new LinkedHashMap<>();
 
     public JobRunner(ConsoleProperties properties, Supplier<ConsoleJobs.Catalog> catalog,
-                     Supplier<Set<String>> runs, ConsoleAudit audit, Clock clock) {
+                     Supplier<Set<String>> runs, ConsoleAudit audit, ConsoleBusy busy, Clock clock) {
         this.properties = properties;
         this.catalog = catalog;
         this.runs = runs;
         this.audit = audit;
+        this.busy = busy;
         this.clock = clock;
         ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, r -> {
             Thread thread = new Thread(r, "testforge-console-timeout");
@@ -198,6 +200,11 @@ public class JobRunner implements DisposableBean {
             throw new Refused(428, jobId + " sends " + job.traffic().name().toLowerCase() + " traffic: confirm its targets",
                     Map.of("confirm", true, "traffic", job.traffic().name(), "targets", job.targets()));
         }
+        String holder = "job " + jobId;
+        if (!busy.acquire(holder)) {
+            audit.record("refused", Map.of("job", jobId, "reason", "busy: " + busy.holder()));
+            throw new Refused(409, "the console is busy: " + busy.holder(), Map.of());
+        }
         Execution execution = new Execution(UUID.randomUUID().toString(), job, clock.instant(),
                 new LinkedHashSet<>(runs.get()));
         ProcessBuilder builder = new ProcessBuilder(job.command())
@@ -210,6 +217,7 @@ public class JobRunner implements DisposableBean {
             execution.state = State.NOT_STARTED;
             execution.detail = "could not start " + job.command().getFirst() + ": " + e.getMessage();
             execution.finishedAt = clock.instant();
+            busy.release(holder);
             remember(execution);
             audit.record("start", Map.of("job", jobId, "execution", execution.id, "outcome", "NOT_STARTED",
                     "detail", execution.detail));
@@ -325,6 +333,7 @@ public class JobRunner implements DisposableBean {
         if (execution.timeout != null) {
             execution.timeout.cancel(false);
         }
+        busy.release("job " + execution.job.id());
         execution.exitCode = execution.process.exitValue();
         execution.finishedAt = clock.instant();
         List<String> after = new ArrayList<>(runs.get());
