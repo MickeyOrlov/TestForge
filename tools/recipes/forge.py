@@ -80,7 +80,7 @@ def main(argv):
         cmd.add_argument("--path", help="HTTP GET path, defaults to /health")
         cmd.add_argument("--live-config", help="explicit local service connection, see show")
         cmd.add_argument("--config", help="recipe JSON file, see show")
-        cmd.add_argument("--spec", help="bundled OpenAPI 3 JSON")
+        cmd.add_argument("--spec", help="bundled OpenAPI 3 JSON or YAML")
         cmd.add_argument("--schema", help="bundled JSON Schema")
         cmd.add_argument("--payload", help="sample JSON document")
         cmd.add_argument("--offline", action="store_true", help="Gradle offline mode")

@@ -31,7 +31,7 @@ integer `version` and string `status`. Help is human-readable.
 | `prepare db --demo --out qa-db` | Materialize an editable local build with its own H2 fixture. |
 | `run http --demo --out qa-wiremock` | Prepare and run a WireMock check including request correlation. |
 | `run http --port 8080 --path /health --out qa-http` | Expect 200 from GET on 127.0.0.1. No redirects. Path defaults to /health. |
-| `run api-discovery --spec openapi.json --out qa-api` | Catalog a bundled OpenAPI 3 JSON snapshot. At least one operation is required. |
+| `run api-discovery --spec openapi.json --out qa-api` | Catalog a bundled OpenAPI 3 JSON or YAML snapshot. At least one operation is required. |
 | `run contract --schema schema.json --payload sample.json --out qa-json` | Check a sample against a bundled JSON Schema. |
 
 Use `--demo` for a repository example on any card. Each demo exercises one
@@ -80,7 +80,7 @@ private. Use `--update` to refresh the same managed check.
 
 | Recipe | What the project check does |
 |---|---|
-| api-codegen | Generate and compile Java clients from bundled OpenAPI 3 JSON. |
+| api-codegen | Generate and compile Java clients from bundled OpenAPI 3 JSON or YAML. |
 | api-explorer | Compare a saved JSON response and status with a documented METHOD /path. |
 | api-fuzz | Strip user info and mask query values in a list of captured URLs. No active fuzzing. |
 | auth | GET a trusted local path with TESTFORGE_ROLE_TOKEN from the environment, with redirects disabled. |
@@ -104,6 +104,13 @@ private. Use `--update` to refresh the same managed check.
 | web | Warm a trusted local HTTP page and require 200. This engine follows redirects. |
 | web-playwright | Check visible text on a local Chromium page with same-origin requests. |
 | a11y | Check a trusted HTML snapshot offline in Chromium with axe. |
+
+In `doctor`, `java` is the active launcher. `jdk21` indicates availability,
+`jdk21Active` checks the current compiler and runtime, and `advice` includes
+a shell command to select the detected JDK when needed. For Chromium the
+driver bundle supplies the expected revision. A cold Gradle cache uses the
+pinned revision for this Playwright version. An unknown revision returns
+`installed: null`.
 
 Install the matching Chromium for a11y and web-playwright with
 `./gradlew :module-web-playwright:playwrightInstall` in the TestForge checkout.

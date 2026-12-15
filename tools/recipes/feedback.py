@@ -6,8 +6,8 @@ import xml.etree.ElementTree as ET
 HINTS = {
     "a11y": "Open the axe report and check the failing rule and element in the saved HTML.",
     "api-codegen": "Check bundled references and inspect the first generated client compile error.",
-    "api-discovery": "Supply a bundled OpenAPI 3 JSON document with at least one operation.",
-    "api-explorer": "Compare the exact method, template, status and response schema. For live GETs check scope and parameters in live.json.",
+    "api-discovery": "Supply a bundled OpenAPI 3 JSON or YAML document with at least one operation.",
+    "api-explorer": "Compare the exact method, template, status and response schema. For live GETs review skipped operations in live.json, scope (/ for all paths), parameters and headerEnv.",
     "api-fuzz": "Use one absolute URL per line without fragments. Remove secrets from paths first.",
     "auth": "Verify TESTFORGE_ROLE_TOKEN is set for the selected test role and review the expected status.",
     "contract": "Compare the payload with the required fields and types in the bundled schema.",

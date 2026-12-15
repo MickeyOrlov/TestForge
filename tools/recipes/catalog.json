@@ -29,7 +29,7 @@
     "sample": {
       "spec": "api.json"
     },
-    "usage": "Trusted bundled OpenAPI 3 JSON. Compiles generated sources under build/project/codegen."
+    "usage": "Trusted bundled OpenAPI 3 JSON or YAML. Compiles generated sources under build/project/codegen."
   },
   "api-discovery": {
     "goal": "Catalog operations in a bundled OpenAPI document",
@@ -72,6 +72,7 @@
         "basePath": "route",
         "scope": "route",
         "parameters": "params",
+        "headerEnv": "headerEnv",
         "maxRequests": "budget"
       },
       "sample": {
@@ -82,6 +83,7 @@
         "parameters": {
           "id": "1"
         },
+        "headerEnv": {},
         "maxRequests": 50
       }
     }

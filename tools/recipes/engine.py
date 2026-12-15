@@ -78,13 +78,15 @@ def inputs_for(name, inputs):
     data = {}
     for key, filename in inputs.items():
         raw = Path(filename).read_text(encoding="utf-8")
+        if key == "spec":
+            raw = project.spec_text(Path(filename), raw)
         if key != "payload":
             obj = json.loads(raw)
             bundled(obj)
             if not isinstance(obj, dict) or not obj:
                 raise ValueError("Expected a nonempty JSON object")
             if key == "spec" and not str(obj.get("openapi", "")).startswith("3."):
-                raise ValueError("Expected OpenAPI 3 JSON")
+                raise ValueError("Expected OpenAPI 3 JSON or YAML")
         data[key] = raw
     return data
 

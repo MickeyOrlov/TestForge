@@ -36,7 +36,7 @@ After changing the source input, repeat the pipeline with `--update`.
 ## Check a running local API
 
 Only use an approved, disposable local service and a trusted bundled OpenAPI
-3 JSON document. The Petclinic example assumes the app is already running,
+3 JSON or YAML document. The Petclinic example assumes the app is already running,
 the database contains the example IDs and openapi.json is in the current folder.
 
 ```sh
@@ -44,6 +44,26 @@ the database contains the example IDs and openapi.json is in the current folder.
   --set spec=openapi.json --set port=9966 --set basePath=/petclinic --set scope=/api \
   --set 'parameters={"ownerId":"1","petId":"1","petTypeId":"1","specialtyId":"1","vetId":"1","visitId":"1"}'
 ```
+
+For a spec with paths such as /items use `--set scope=/`. The default /api
+selects paths in the spec before basePath is added. Direct .yaml and .yml
+inputs also work with discovery, codegen and config files. Use one document
+with scalar keys and JSON-compatible values. Bundle external references
+first. Explicit tags, duplicate keys and merge keys are rejected.
+
+For a documented header such as X-Token, arrange for a test-only environment
+variable to be available to Gradle. Add this option to the command above.
+
+```sh
+--set 'headerEnv={"X-Token":"TESTFORGE_HEADER_DEMO"}'
+```
+
+Only declared header parameters receive matching values, ignoring case.
+Supported names are X-*, Authorization and Accept-Language. This does not
+resolve OpenAPI security schemes. Values must be printable ASCII. Use
+TESTFORGE_HEADER_ names with uppercase letters, digits and underscores.
+Keep secrets out of parameters, command lines and saved inputs. Use only a
+trusted service and spec. Avoid debug HTTP logging and responses echoing secrets.
 
 Read checked, skipped and failed operations in
 `qa-api/results/api-explorer/build/project/live.json`. This check sends no

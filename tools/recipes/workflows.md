@@ -73,7 +73,7 @@ Keep output directories and private project inputs out of version control.
 For cards with a config, start from the sample returned by `show <id>`.
 Save project values in `.testforge/<id>.json` with file references relative
 to that config. Keep private data and output directories out of version control.
-With a matching config or one bundled OpenAPI 3 JSON spec, run
+With a matching config or one bundled OpenAPI 3 JSON or YAML spec, run
 `"$TF/forge" inspect . --write` to create forge-plan.json once.
 Review the generated steps before executing them. Supply ports explicitly.
 
@@ -107,7 +107,7 @@ Skipped steps can have files left over from earlier runs. Use the current report
 
 ## Check a local OpenAPI service
 
-Use a reviewed, bundled OpenAPI 3 JSON document from a disposable local
+Use a reviewed, bundled OpenAPI 3 JSON or YAML document from a disposable local
 test service. From the application root with forge installed, run
 
 ```sh
@@ -121,7 +121,8 @@ Set `port`, the application context `basePath` (e.g. /petclinic), the
 documented path prefix `scope` (e.g. /api), `parameters` (a map such as
 `{"ownerId":"1","petId":"1"}`) and `maxRequests` (1–200). Only approved
 loopback GETs are sent. The client ignores spec servers and rejects redirects.
-Use simple path and query values. Required unsupported inputs, missing
+Use simple non-secret path and query values. For declared headers, set
+`headerEnv` as described in [named scenarios](scenarios.md#check-a-running-local-api). Required unsupported inputs, missing
 values, requests with bodies and the request limit produce explicit skips in
 build/project/live.json. Check the skipped count even on success. A zero-call
 run, non-2xx response or contract mismatch fails the step.

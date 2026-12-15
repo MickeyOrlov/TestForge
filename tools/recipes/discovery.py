@@ -61,7 +61,7 @@ def inspect_project(directory):
             truncated = True
             break
         for filename in sorted(names):
-            if filename not in MANIFESTS and filename not in {"openapi.json", "swagger.json", "openapi.yaml", "openapi.yml"}:
+            if filename not in MANIFESTS and filename not in {"openapi.json", "swagger.json", "openapi.yaml", "openapi.yml", "swagger.yaml", "swagger.yml"}:
                 continue
             path = base / filename
             rel = str(path.relative_to(root))
@@ -75,9 +75,8 @@ def inspect_project(directory):
                     found.setdefault("OpenAPI", []).append(rel)
                     for name in ("api-discovery", "api-codegen", "api-explorer"):
                         recipes.setdefault(name, []).append(rel)
-                    if filename.endswith(".json"):
-                        engine.inputs_for("api-discovery", {"spec": path})
-                        specs.append(rel)
+                    engine.inputs_for("api-discovery", {"spec": path})
+                    specs.append(rel)
                     continue
                 text = manifest(path)
             except (ValueError, OSError, RecursionError):

@@ -16,6 +16,14 @@ var client = new ApiClient(http, List.of(), List.of());
 String base = text("basePath").replaceFirst("/$", "");
 String scope = text("scope").replaceFirst("/$", "");
 var params = input.required("parameters");
+var supplied = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+input.required("headerEnv").fields().forEachRemaining(entry -> {
+    String variable = entry.getValue().asText();
+    String value = System.getenv(variable);
+    assertTrue(value != null && !value.isBlank() && value.chars().allMatch(c -> c >= 32 && c <= 126),
+            "Set a nonempty printable HTTP header in " + variable);
+    supplied.put(entry.getKey(), value);
+});
 var rows = new TreeMap<String, Object>();
 var skipped = new TreeMap<String, String>();
 var failures = new ArrayList<String>();
@@ -26,6 +34,7 @@ for (var op : selector.select("project", api)) {
         skipped.put(op.key(), "request body");
         continue;
     }
+    var headers = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
     var query = new TreeMap<String, String>();
     for (var param : op.parameters()) {
         String key = param.getName();
@@ -33,6 +42,8 @@ for (var op : selector.select("project", api)) {
             path = path.replace("{" + key + "}", params.get(key).asText());
         } else if ("query".equals(param.getIn()) && params.has(key)) {
             query.put(key, params.get(key).asText());
+        } else if ("header".equals(param.getIn()) && supplied.containsKey(key)) {
+            headers.put(key, supplied.get(key));
         } else if (Boolean.TRUE.equals(param.getRequired())) {
             skipped.put(op.key(), "required " + param.getIn() + " parameter " + key);
         }
@@ -47,7 +58,7 @@ for (var op : selector.select("project", api)) {
         skipped.put(op.key(), "request budget");
         continue;
     }
-    var response = client.request().redirects().follow(false).queryParams(query).get(base + path);
+    var response = client.request().redirects().follow(false).headers(headers).queryParams(query).get(base + path);
     var exchange = new RuntimeExchange(Map.of(), null, response.statusCode(), response.contentType(),
             Map.of(), response.asString(), 0L, null);
     var issues = guard.check("GET", path, exchange);

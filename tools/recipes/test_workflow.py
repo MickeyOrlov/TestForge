@@ -165,6 +165,12 @@ class Workflows(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             forge.main(["inspect", str(self.root), "--write"])
 
+    def test_inspect_yaml(self):
+        (self.root/"openapi.yml").write_text("openapi: 3.0.3\npaths: {}")
+        data = forge.main(["inspect", str(self.root), "--write"])
+        self.assertEqual(data["ready"], 1)
+        self.assertEqual(forge.main(["pipeline", data["file"], "--plan"])["status"], "PLAN")
+
     def test_inspect_config(self):
         cfg = self.root/".testforge"
         cfg.mkdir()

@@ -29,6 +29,60 @@ class RecipeTest(unittest.TestCase):
             self.assertEqual(result["executed"], 0)
             self.assertEqual(result["junit"], [])
 
+    def test_yaml_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = root / "api.yaml"
+            spec.write_text("openapi: 3.1.0\npaths: {}\nexample: &a {200: true, on: '09', date: 2020-01-02}\ncopy: *a")
+            direct = engine.inputs_for("api-discovery", {"spec": spec})
+            self.assertEqual(json.loads(direct["spec"])["copy"], {"200": True, "on": "09", "date": "2020-01-02"})
+            config = root / "config.json"
+            config.write_text(json.dumps({"spec": spec.name}))
+            self.assertEqual(engine.inputs_for("api-codegen", {"config": config})["spec"], direct["spec"])
+            for fragment in ["openapi: 3.1.0", "schema: {$ref: 'file:other.yml'}", "x: !!python/object:foo {}",
+                             "x: &loop [*loop]", "x: [", "---\nopenapi: 3.0.1"]:
+                spec.write_text("openapi: 3.0.3\n" + fragment)
+                with self.assertRaises(ValueError):
+                    engine.inputs_for("api-discovery", {"spec": spec})
+
+    def test_header_environment_is_optional_and_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"openapi.json").write_text('{"openapi":"3.0.3"}')
+            config = root/"live.json"
+            sample = dict(engine.CARDS["api-explorer"]["live"]["sample"])
+            sample.pop("headerEnv")
+            config.write_text(json.dumps(sample))
+            data = engine.inputs_for("api-explorer", {"live_config":config})
+            self.assertEqual(json.loads(data["config.json"])["headerEnv"], {})
+            for hdr in [{"X-ID":"literal"}, {"Host":"TESTFORGE_HEADER_ID"}, {"X-ID":"HOME"},
+                        {"X-ID":"TESTFORGE_HEADER_ID","x-id":"TESTFORGE_HEADER_ALT"}]:
+                config.write_text(json.dumps(dict(sample, headerEnv=hdr)))
+                with self.assertRaises(ValueError):
+                    engine.inputs_for("api-explorer", {"live_config":config})
+
+    def test_cold_browser_cache_and_jdk(self):
+        import diagnostics
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root/"JDK 21"
+            (home/"bin").mkdir(parents=True)
+            (home/"release").write_text('JAVA_VERSION="21.0.3"')
+            shell = root/"chromium_headless_shell-1217/linux/chrome-headless-shell"
+            shell.parent.mkdir(parents=True)
+            for binary in [home/"bin/java", home/"bin/javac", shell]:
+                binary.touch()
+                binary.chmod(0o755)
+            with patch.dict("os.environ", PLAYWRIGHT_BROWSERS_PATH=tmp, JAVA_HOME=str(home),
+                            GRADLE_USER_HOME=tmp), patch("diagnostics.probe", return_value='version "17"'):
+                result = diagnostics.check(engine.ROOT, "web-playwright")
+                self.assertTrue(result["chromium"]["installed"])
+                self.assertFalse(result["jdk21Active"])
+                self.assertEqual(result["jdk21Home"], str(home))
+                self.assertIn("export JAVA_HOME=", result["advice"][0])
+                shell.unlink()
+                self.assertEqual(diagnostics.check(engine.ROOT, "a11y")["status"], "BLOCKED")
+
     def test_inventory(self):
         modules = {p.name for p in engine.ROOT.glob("module-*") if (p / "build.gradle").is_file()}
         # The console displays existing reports and has no standalone QA recipe.
