@@ -46,7 +46,7 @@ testforge-console path/to/project \
 | `forge.console.audit-file` | `build/testforge-console/audit.jsonl` | one line per start, cancel, timeout, finish and refusal |
 | `forge.console.max-log-lines` | 2000 | newest output lines kept per job run |
 | `forge.console.quality-config` | `quality.yml` | the forge.quality YAML that accept and quarantine edit |
-| `forge.console.quality-command` | none | `testforge-quality`, for promoting the baseline; without it there is no promotion |
+| `forge.console.quality-command` | none | `testforge-quality` — a name on `PATH` or a path in the project — for promoting the baseline; it needs `baseline --to` (module-quality 1.4); without it there is no promotion |
 | `forge.console.max-accept-days` | 90 | the furthest `until` an acceptance may have |
 
 ## Views
@@ -124,13 +124,14 @@ committed — review it with `git diff` and commit it like any other change.
 |---|---|---|
 | Accept an issue | one line added to `forge.quality.accepted` in `quality-config`: `"<dimension> <issue>  # <reason>; owner <owner>, until <date>"` | the issue is one the current `quality.json` reports; reason, owner and `until` required; `until` after today and at most `max-accept-days` away; not while a live acceptance exists |
 | Quarantine a failure | the same line pinned to the failure: `"functional <test> @<fingerprint>  # …"` | a failed test whose fingerprint `quality.json` lists; any other failure of it is new again |
-| Promote to baseline | the baseline file, replaced | `testforge-quality baseline` computes it with every file it writes sent to a temporary directory; not while a job runs |
+| Promote to baseline | the baseline file, replaced | `testforge-quality baseline --to` proposes it from the real inputs (history and current baseline included), records nothing and names the baseline file the gate reads; not while a job runs, and no job starts meanwhile |
 
 The configuration is edited in place: one line inserted where the list is
 (or the list started under `forge.quality`), comments, order and line endings
 kept. The edited file is parsed again and written only if it is the same
 configuration plus exactly that entry. An inline list (`accepted: ["…"]`) or
-mapping is not edited: make it a block first. `module-quality` reads the entry
+mapping is not edited: make it a block first. A linked config or baseline file
+is changed where it lives, and refused when that is outside the project. `module-quality` reads the entry
 as any other — the release lists its owner.
 
 ## Guarantees

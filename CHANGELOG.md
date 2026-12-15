@@ -27,9 +27,15 @@ semantic versioning for its git tags.
   run to the baseline — each a previewed diff of the one file it changes, written only when confirmed and the
   file is unchanged since, never committed. An acceptance needs an issue the current run reports, a reason, an
   owner and an `until` at most `max-accept-days` away; the quality config is edited in place and re-parsed. The
-  baseline comes from `testforge-quality baseline` with all its other writes sent to a temporary directory.
-- module-quality `release`: an accepted entry that names its owner (`…; owner team-orders, until …`) carries
-  that owner into the release's accepted risks, ahead of the component's.
+  baseline is proposed by `testforge-quality baseline --to`, from the real history and baseline, into the file
+  the gate reads; a linked config or baseline is changed where it lives; a baseline preview and a job never
+  overlap.
+- module-quality `testforge-quality baseline --to <file>`: the baseline `baseline` would write, from the same
+  inputs (history and current baseline included), written to `<file>` instead, with the run not recorded in the
+  history; prints one JSON line naming the real baseline file.
+- module-quality `release`: an accepted entry that names its owner in the form module-console writes
+  (`…; owner team-orders, until …`) carries that owner into the release's accepted risks, ahead of the
+  component's; "owner" in other prose does not.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - Single-file TestForge.pyz installer with versioned runtimes and SHA-256 checks.

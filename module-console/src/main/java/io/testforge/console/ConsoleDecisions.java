@@ -58,11 +58,12 @@ import org.yaml.snakeyaml.nodes.SequenceNode;
  * comments and layout kept — and parsed again: the change is written only if
  * the configuration is the same but for that one new entry.
  *
- * <p>The baseline is promoted by {@code testforge-quality baseline} itself, with every file it
- * writes sent to a temporary directory; the console then shows how the baseline file would change
- * and replaces only that file.
+ * <p>The baseline is proposed by {@code testforge-quality baseline --to <temp>} itself: it reads the
+ * project's real inputs — history and current baseline included — records nothing, writes the
+ * would-be baseline to the temporary file and says where the real one lives. The console shows how
+ * that file would change and replaces only it.
  */
-public class ConsoleDecisions {
+public class ConsoleDecisions implements org.springframework.beans.factory.DisposableBean {
 
     public enum Kind { ACCEPT, QUARANTINE, BASELINE }
 
@@ -93,22 +94,31 @@ public class ConsoleDecisions {
     static final Pattern ENTRY_FINGERPRINT = Pattern.compile("^(.*?)\\s+@([0-9a-f]{12})$");
     static final Pattern UNTIL = Pattern.compile("\\buntil\\s+(\\d{4}-\\d{2}-\\d{2})");
     static final Pattern FACT_FINGERPRINT = Pattern.compile("\\[fingerprint ([0-9a-f]{12})]$");
-    static final String DEFAULT_BASELINE = "build/quality/baseline/quality-baseline.json";
 
     private final ConsoleProperties properties;
     private final ConsoleFiles files;
     private final ConsoleAudit audit;
-    private final JobRunner runner;
+    private final ConsoleBusy busy;
     private final Clock clock;
     private final Map<String, Pending> pending = new LinkedHashMap<>();
+    private volatile Process baseline;
 
-    public ConsoleDecisions(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit, JobRunner runner,
+    public ConsoleDecisions(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit, ConsoleBusy busy,
                             Clock clock) {
         this.properties = properties;
         this.files = files;
         this.audit = audit;
-        this.runner = runner;
+        this.busy = busy;
         this.clock = clock;
+    }
+
+    /** Stopping the console stops a baseline preview's process too. */
+    @Override
+    public void destroy() {
+        Process running = baseline;
+        if (running != null && running.isAlive()) {
+            JobRunner.kill(running);
+        }
     }
 
     // ---------------------------------------------------------------- state
@@ -145,7 +155,6 @@ public class ConsoleDecisions {
                 accepted.add(e);
             }
             out.put("accepted", accepted);
-            out.put("baselineFile", located.baselineFile());
         } catch (Refused | IOException e) {
             out.put("problem", e.getMessage());
             out.put("accepted", List.of());
@@ -155,9 +164,11 @@ public class ConsoleDecisions {
 
     // ---------------------------------------------------------------- preview
 
-    /** The change a decision would make, as a diff; nothing is written. */
-    public synchronized Pending preview(Map<String, Object> request) {
-        expire();
+    /**
+     * The change a decision would make, as a diff; nothing is written. Not under the lock: a baseline
+     * preview runs a process for minutes, and other previews and writes go on meanwhile.
+     */
+    public Pending preview(Map<String, Object> request) {
         Kind kind;
         try {
             kind = Kind.valueOf(String.valueOf(request.get("kind")).toUpperCase(java.util.Locale.ROOT));
@@ -165,9 +176,12 @@ public class ConsoleDecisions {
             throw refused(400, "kind is accept, quarantine or baseline", request);
         }
         Pending preview = kind == Kind.BASELINE ? previewBaseline() : previewAcceptance(kind, request);
-        pending.put(preview.id(), preview);
-        while (pending.size() > KEEP_PREVIEWS) {
-            pending.remove(pending.keySet().iterator().next());
+        synchronized (this) {
+            expire();
+            pending.put(preview.id(), preview);
+            while (pending.size() > KEEP_PREVIEWS) {
+                pending.remove(pending.keySet().iterator().next());
+            }
         }
         audit.record("decision-preview", details(preview, Map.of()));
         return preview;
@@ -179,6 +193,7 @@ public class ConsoleDecisions {
             throw refused(409, "no " + properties.qualityConfig() + " in the project to record the decision in",
                     request);
         }
+        config = realTarget(config, properties.qualityConfig());
         String dimension = text(request, "dimension");
         String issue = text(request, "issue");
         String reason = text(request, "reason");
@@ -264,63 +279,80 @@ public class ConsoleDecisions {
     }
 
     private Pending previewBaseline() {
-        Path command = properties.qualityCommand() == null ? null : properties.resolve(properties.qualityCommand());
-        if (command == null || !Files.isRegularFile(command)) {
+        String command = properties.qualityCommand();
+        if (command == null) {
             throw refused(409, "set forge.console.quality-command to testforge-quality to promote a baseline", Map.of());
+        }
+        // a path is the project's; a bare name is a file in the project if there is one, else looked up on PATH
+        boolean onPath = !command.contains("/") && !command.contains("\\")
+                && !Files.isRegularFile(properties.resolve(command));
+        if (!onPath && !Files.isRegularFile(properties.resolve(command))) {
+            throw refused(409, "no " + command + " in the project: forge.console.quality-command names testforge-quality",
+                    Map.of());
         }
         Path config = configPath();
         if (config == null || !Files.isRegularFile(config)) {
             throw refused(409, "no " + properties.qualityConfig() + " in the project", Map.of());
         }
-        if (runner.executions().stream().anyMatch(e -> e.state() == JobRunner.State.RUNNING)) {
-            throw refused(409, "a job is running: promote the baseline after it finished", Map.of());
+        String holder = "baseline preview";
+        if (!busy.acquire(holder)) {
+            throw refused(409, "the console is busy: " + busy.holder() + "; promote the baseline after it", Map.of());
         }
-        String baselineName;
-        try {
-            baselineName = locate(Files.readString(config)).baselineFile();
-        } catch (IOException e) {
-            throw refused(409, "could not read " + properties.qualityConfig(), Map.of());
-        }
-        Path baseline = inside(properties.resolve(baselineName), "the baseline file");
         Path temp = null;
+        Process process = null;
         try {
             temp = Files.createTempDirectory("testforge-console-baseline");
-            List<String> argv = List.of(command.toString(), "baseline", "--config", config.toString(),
-                    "--set", "baseline-file=" + temp.resolve("baseline.json"),
-                    "--set", "output-dir=" + temp.resolve("out"),
-                    "--set", "history.dir=" + temp.resolve("history"));
-            Process process = new ProcessBuilder(argv).directory(properties.rootPath().toFile())
+            Path proposal = temp.resolve("baseline.json");
+            List<String> argv = List.of(onPath ? command : properties.resolve(command).toString(), "baseline",
+                    "--config", config.toString(), "--to", proposal.toString(),
+                    "--set", "output-dir=" + temp.resolve("out"));
+            process = new ProcessBuilder(argv).directory(properties.rootPath().toFile())
                     .redirectErrorStream(true).start();
+            baseline = process;
             Deque<String> output = new ArrayDeque<>();
-            Thread reader = new Thread(() -> drain(process, output), "testforge-console-baseline");
+            Process started = process;
+            Thread reader = new Thread(() -> drain(started, output), "testforge-console-baseline");
             reader.setDaemon(true);
             reader.start();
             if (!process.waitFor(BASELINE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-                JobRunner.kill(process);
                 throw refused(504, "testforge-quality baseline took longer than " + BASELINE_TIMEOUT.toMinutes()
                         + " minutes", Map.of());
             }
             reader.join(5000);
-            Path proposed = temp.resolve("baseline.json");
-            if (process.exitValue() != 0 || !Files.isRegularFile(proposed)) {
-                throw refused(422, "testforge-quality baseline did not write a baseline (exit " + process.exitValue()
-                        + "): " + String.join(" | ", lastLines(output, 3)), Map.of());
+            String answer;
+            synchronized (output) {
+                answer = output.stream().filter(l -> l.startsWith("{\"baselineFile\"")).reduce((a, b) -> b).orElse(null);
             }
-            String after = Files.readString(proposed);
-            String before = Files.isRegularFile(baseline) ? Files.readString(baseline) : "";
+            if (process.exitValue() != 0 || answer == null || !Files.isRegularFile(proposal)) {
+                throw refused(422, "testforge-quality baseline proposed no baseline (exit " + process.exitValue()
+                        + "): " + String.join(" | ", lastLines(output, 3))
+                        + (process.exitValue() == 64 ? " — it needs testforge-quality with baseline --to" : ""), Map.of());
+            }
+            JsonNode said = new com.fasterxml.jackson.databind.ObjectMapper().readTree(answer);
+            String baselineName = said.path("baselineFile").asText();
+            Path target = realTarget(properties.resolve(baselineName), "the baseline file " + baselineName);
+            String shown = properties.rootPath().toRealPath().relativize(target).toString();
+            String after = Files.readString(proposal);
+            String before = Files.isRegularFile(target) ? Files.readString(target) : "";
             Map<String, Object> details = new LinkedHashMap<>();
-            details.put("baselineFile", baselineName);
-            JsonNode proposedRun = new com.fasterxml.jackson.databind.ObjectMapper().readTree(after);
-            details.put("runId", proposedRun.path("runId").asText(null));
-            return new Pending(UUID.randomUUID().toString(), Kind.BASELINE, baseline, baselineName,
-                    Files.isRegularFile(baseline) ? sha(before) : null, after.getBytes(StandardCharsets.UTF_8),
-                    TextDiff.unified(baselineName, before, after), details, clock.instant());
+            details.put("baselineFile", shown);
+            details.put("runId", said.path("runId").isNull() ? null : said.path("runId").asText());
+            return new Pending(UUID.randomUUID().toString(), Kind.BASELINE, target, shown,
+                    Files.isRegularFile(target) ? sha(before) : null, after.getBytes(StandardCharsets.UTF_8),
+                    TextDiff.unified(shown, before, after), details, clock.instant());
         } catch (IOException e) {
             throw refused(500, "could not run testforge-quality baseline: " + e.getMessage(), Map.of());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw refused(500, "interrupted", Map.of());
         } finally {
+            // every way out — a timeout, an interrupt, a failure after start — ends the process before its
+            // temporary directory goes
+            if (process != null && process.isAlive()) {
+                JobRunner.kill(process);
+            }
+            baseline = null;
+            busy.release(holder);
             deleteTree(temp);
         }
     }
@@ -369,7 +401,7 @@ public class ConsoleDecisions {
     // ---------------------------------------------------------------- YAML
 
     /** The quality mapping of the config and what it holds, with the nodes' positions in the text. */
-    record Located(MappingNode quality, NodeTuple acceptedTuple, List<String> accepted, String baselineFile) {
+    record Located(MappingNode quality, NodeTuple acceptedTuple, List<String> accepted) {
     }
 
     Located locate(String text) {
@@ -410,12 +442,22 @@ public class ConsoleDecisions {
                 throw new Refused(422, "forge.quality.accepted is not a list");
             }
         }
-        String baseline = value(quality, "baseline-file") instanceof ScalarNode s ? s.getValue()
-                : value(quality, "baselineFile") instanceof ScalarNode s2 ? s2.getValue() : DEFAULT_BASELINE;
-        return new Located(quality, accepted, List.copyOf(values), baseline.isBlank() ? DEFAULT_BASELINE : baseline);
+        return new Located(quality, accepted, List.copyOf(values));
     }
 
     /** {@code text} with {@code entry} added as the last item of forge.quality.accepted, layout kept. */
+    /** A SnakeYAML mark counts code points; a Java string counts UTF-16 units. */
+    private static int at(String text, org.yaml.snakeyaml.error.Mark mark) {
+        return text.offsetByCodePoints(0, Math.min(mark.getIndex(), text.codePointCount(0, text.length())));
+    }
+
+    /** The column of {@code mark} in UTF-16 units of its own line. */
+    private static int column(String text, org.yaml.snakeyaml.error.Mark mark) {
+        int index = at(text, mark);
+        int lineStart = text.lastIndexOf('\n', Math.max(0, index - 1)) + 1;
+        return index - lineStart;
+    }
+
     static String append(String text, Located located, String entry) {
         String nl = text.contains("\r\n") ? "\r\n" : "\n";
         String item = "- " + quote(entry);
@@ -425,34 +467,34 @@ public class ConsoleDecisions {
                 if (!seq.getValue().isEmpty()) {
                     throw new Refused(422, "forge.quality.accepted is written inline ([…]): make it a block list first");
                 }
-                int start = seq.getStartMark().getIndex();
-                int end = seq.getEndMark().getIndex();
-                String indent = " ".repeat(accepted.getKeyNode().getStartMark().getColumn() + 2);
+                int start = at(text, seq.getStartMark());
+                int end = at(text, seq.getEndMark());
+                String indent = " ".repeat(column(text, accepted.getKeyNode().getStartMark()) + 2);
                 return stripTrailingSpaces(text.substring(0, start)) + nl + indent + item + text.substring(end);
             }
             Node first = seq.getValue().getFirst();
-            String firstLine = line(text, first.getStartMark().getIndex());
-            int dash = firstLine.lastIndexOf('-', first.getStartMark().getColumn() - 1);
+            String firstLine = line(text, at(text, first.getStartMark()));
+            int dash = firstLine.lastIndexOf('-', column(text, first.getStartMark()) - 1);
             if (dash < 0) {
                 throw new Refused(422, "could not find where forge.quality.accepted's items start");
             }
             Node last = seq.getValue().getLast();
-            int at = endOfLine(text, Math.max(last.getStartMark().getIndex(), last.getEndMark().getIndex() - 1));
+            int at = endOfLine(text, Math.max(at(text, last.getStartMark()), at(text, last.getEndMark()) - 1));
             return text.substring(0, at) + nl + " ".repeat(dash) + item + text.substring(at);
         }
         if (accepted != null) {
-            int at = endOfLine(text, accepted.getKeyNode().getStartMark().getIndex());
-            String indent = " ".repeat(accepted.getKeyNode().getStartMark().getColumn() + 2);
+            int at = endOfLine(text, at(text, accepted.getKeyNode().getStartMark()));
+            String indent = " ".repeat(column(text, accepted.getKeyNode().getStartMark()) + 2);
             return text.substring(0, at) + nl + indent + item + text.substring(at);
         }
         List<NodeTuple> tuples = located.quality().getValue();
-        String keyIndent = " ".repeat(tuples.getFirst().getKeyNode().getStartMark().getColumn());
+        String keyIndent = " ".repeat(column(text, tuples.getFirst().getKeyNode().getStartMark()));
         Node lastValue = tuples.getLast().getValueNode();
-        int end = lastValue.getEndMark().getIndex();
+        int end = at(text, lastValue.getEndMark());
         while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) {
             end--;
         }
-        int at = endOfLine(text, Math.max(lastValue.getStartMark().getIndex(), end - 1));
+        int at = endOfLine(text, Math.max(at(text, lastValue.getStartMark()), end - 1));
         return text.substring(0, at) + nl + keyIndent + "accepted:" + nl + keyIndent + "  " + item
                 + text.substring(at);
     }
@@ -535,7 +577,10 @@ public class ConsoleDecisions {
                 for (JsonNode fact : d.path("facts")) {
                     String text = fact.asText();
                     String prefix = "failed: " + id;
-                    if (text.startsWith(prefix) && (text.length() == prefix.length() || text.charAt(prefix.length()) == ' ')) {
+                    String rest = text.startsWith(prefix) ? text.substring(prefix.length()) : null;
+                    // exactly what QualityAssessor writes after the id: an id that merely starts another is not it
+                    if (rest != null && (rest.isEmpty() || rest.startsWith(" — ") || rest.startsWith(" [error]")
+                            || rest.startsWith(" [fingerprint "))) {
                         Matcher m = FACT_FINGERPRINT.matcher(text);
                         if (m.find()) {
                             out.put(id, m.group(1));
@@ -555,11 +600,30 @@ public class ConsoleDecisions {
         return config.startsWith(properties.rootPath()) ? config : null;
     }
 
-    private Path inside(Path file, String what) {
-        if (!file.normalize().startsWith(properties.rootPath())) {
-            throw new Refused(422, what + " is outside the project");
+    /**
+     * The file a write really changes: links followed, so a linked {@code quality.yml} is edited where it
+     * lives rather than replaced by a copy — and refused when that is outside the project.
+     */
+    Path realTarget(Path file, String what) {
+        try {
+            Path root = properties.rootPath().toRealPath();
+            Path existing = file.normalize();
+            Path rest = existing.getFileSystem().getPath("");
+            while (existing != null && !Files.exists(existing)) {
+                rest = existing.getFileName().resolve(rest);
+                existing = existing.getParent();
+            }
+            if (existing == null) {
+                throw new Refused(422, what + " is outside the project");
+            }
+            Path real = existing.toRealPath().resolve(rest).normalize();
+            if (!real.startsWith(root)) {
+                throw new Refused(422, what + " is, or links to, a file outside the project");
+            }
+            return real;
+        } catch (IOException e) {
+            throw new Refused(409, "could not resolve " + what + ": " + e.getMessage());
         }
-        return file.normalize();
     }
 
     private Refused refused(int status, String message, Map<String, Object> request) {

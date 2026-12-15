@@ -364,7 +364,9 @@ function dimensionDetail(d, decided, refresh) {
 
 function issueRow(d, issue, fresh, accepted, decided, refresh) {
   const fingerprint = d.name === "functional" ? (decided.fingerprints || {})[issue] : null;
-  const live = (decided.accepted || []).filter(e => !e.expired && e.key === d.name + " " + issue);
+  // a quarantine covers only the failure it pinned: the same test failing another way is new and decidable
+  const live = (decided.accepted || []).filter(e => !e.expired && e.key === d.name + " " + issue
+    && (!e.fingerprint || e.fingerprint === fingerprint));
   const canDecide = decided.present && !decided.problem;
   return h("li", { class: "issue" },
     h("div", {},

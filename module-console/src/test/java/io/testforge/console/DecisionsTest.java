@@ -43,7 +43,7 @@ class DecisionsTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
     private ConsoleProperties properties;
     private ConsoleDecisions decisions;
-    private JobRunner runner;
+    private final ConsoleBusy busy = new ConsoleBusy();
 
     @BeforeEach
     void project() throws IOException {
@@ -62,15 +62,14 @@ class DecisionsTest {
 
     @AfterEach
     void stop() {
-        runner.destroy();
+        decisions.destroy();
     }
 
     private void use(String qualityCommand) {
         properties = new ConsoleProperties(true, project.toString(), null, null, null, null, null, null, null, null,
                 null, qualityCommand, null);
         ConsoleAudit audit = new ConsoleAudit(properties.resolve(properties.auditFile()), new ObjectMapper(), clock);
-        runner = new JobRunner(properties, () -> ConsoleJobs.read(properties), Set::of, audit, clock);
-        decisions = new ConsoleDecisions(properties, new ConsoleFiles(properties, new ObjectMapper()), audit, runner,
+        decisions = new ConsoleDecisions(properties, new ConsoleFiles(properties, new ObjectMapper()), audit, busy,
                 clock);
     }
 
@@ -203,18 +202,21 @@ class DecisionsTest {
         Path script = project.resolve("fake-quality.sh");
         Files.writeString(script, """
                 #!/bin/sh
-                for a in "$@"; do
-                  case "$a" in
-                    baseline-file=*) f="${a#baseline-file=}";;
-                    output-dir=*) o="${a#output-dir=}";;
+                [ "$1" = baseline ] || exit 64
+                while [ $# -gt 0 ]; do
+                  case "$1" in
+                    --to) shift; f="$1";;
+                    output-dir=*) o="${1#output-dir=}";;
                   esac
+                  shift
                 done
                 mkdir -p "$o" && echo report > "$o/quality.md"
-                mkdir -p "$(dirname "$f")"
                 printf '{\\n  "runId" : "r9",\\n  "dimensions" : { }\\n}\\n' > "$f"
+                echo "quality: baseline proposed" >&2
+                echo "{\\"baselineFile\\":\\"$(pwd)/ci/the-baseline.json\\",\\"proposal\\":\\"$f\\",\\"runId\\":\\"r9\\"}"
                 """);
         Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
-        Path baseline = Files.createDirectories(project.resolve("build/quality/baseline")).resolve("quality-baseline.json");
+        Path baseline = Files.createDirectories(project.resolve("ci")).resolve("the-baseline.json");
         Files.writeString(baseline, "{\n  \"runId\" : \"r0\",\n  \"dimensions\" : { }\n}\n");
         use("fake-quality.sh");
         Map<Path, String> before = tree();
@@ -223,6 +225,7 @@ class DecisionsTest {
 
         assertThat(tree()).as("testforge-quality wrote only into a temporary directory").isEqualTo(before);
         assertThat(preview.diff()).contains("-  \"runId\" : \"r0\",").contains("+  \"runId\" : \"r9\",");
+        assertThat(preview.name()).as("the file the command says the gate reads").isEqualTo("ci/the-baseline.json");
         decisions.apply(preview.id());
         assertThat(Files.readString(baseline)).contains("\"r9\"");
         Map<Path, String> after = tree();
@@ -238,9 +241,68 @@ class DecisionsTest {
 
         assertThatThrownBy(() -> decisions.preview(Map.of("kind", "baseline")))
                 .isInstanceOf(ConsoleDecisions.Refused.class).hasMessageContaining("Nothing was measured");
+        assertThat(busy.acquire("job tests")).isTrue();
+        assertThatThrownBy(() -> decisions.preview(Map.of("kind", "baseline"))).as("not while a job runs")
+                .isInstanceOf(ConsoleDecisions.Refused.class).hasMessageContaining("job tests");
+        busy.release("job tests");
+        use("tools/missing-quality");
+        assertThatThrownBy(() -> decisions.preview(Map.of("kind", "baseline")))
+                .isInstanceOf(ConsoleDecisions.Refused.class).hasMessageContaining("no tools/missing-quality");
         use(null);
         assertThatThrownBy(() -> decisions.preview(Map.of("kind", "baseline")))
                 .isInstanceOf(ConsoleDecisions.Refused.class).hasMessageContaining("quality-command");
+    }
+
+    @Test
+    void aLinkedConfigIsEditedWhereItLivesAndALinkOutOfTheProjectIsRefused() throws IOException {
+        Path shared = Files.createDirectories(project.resolve("conf")).resolve("shared.yml");
+        Files.move(project.resolve("quality.yml"), shared);
+        Files.createSymbolicLink(project.resolve("quality.yml"), Path.of("conf/shared.yml"));
+
+        decisions.apply(decisions.preview(accept("security", "missing-nosniff GET /a \"q\"")).id());
+
+        assertThat(Files.isSymbolicLink(project.resolve("quality.yml"))).as("still a link").isTrue();
+        assertThat(accepted(Files.readString(shared))).hasSize(2);
+
+        Path outside = Files.createTempFile("outside", ".yml");
+        try {
+            Files.writeString(outside, CONFIG);
+            Files.delete(project.resolve("quality.yml"));
+            Files.createSymbolicLink(project.resolve("quality.yml"), outside);
+            assertThatThrownBy(() -> decisions.preview(accept("security", "missing-nosniff GET /a \"q\"")))
+                    .isInstanceOf(ConsoleDecisions.Refused.class).hasMessageContaining("outside the project");
+            assertThat(Files.readString(outside)).isEqualTo(CONFIG);
+        } finally {
+            Files.deleteIfExists(outside);
+        }
+    }
+
+    @Test
+    void charactersBeyondTheBasicPlaneDoNotMoveTheEdit() throws IOException {
+        String entry = "security missing-nosniff GET /a \"q\"  # SEC-9 internal only; owner team-shop, until 2027-01-31";
+        for (String config : List.of(
+                "# gate \uD83D\uDEA6\uD83D\uDEA6\nforge:\n  quality:\n    accepted: []\n    enabled: true\n",
+                "forge:\n  quality:\n    enabled: true  # \uD83D\uDE80\n    accepted:\n    gate: {}\n",
+                "forge:\n  quality:\n    accepted:\n      - \"a \uD83D\uDE80 b  # x \uD83D\uDE80\"\n    enabled: true\n")) {
+            Files.writeString(project.resolve("quality.yml"), config);
+
+            decisions.apply(decisions.preview(accept("security", "missing-nosniff GET /a \"q\"")).id());
+
+            assertThat(accepted(Files.readString(project.resolve("quality.yml")))).as(config).last().isEqualTo(entry);
+        }
+    }
+
+    @Test
+    void aFingerprintBelongsToExactlyItsTest() throws IOException {
+        Files.writeString(project.resolve("build/quality/quality.json"), """
+                {"runId":"r1","dimensions":[{"name":"functional","issues":["io.T.adds two","io.T.adds two numbers"],
+                  "facts":["failed: io.T.adds two — x [fingerprint aaaaaaaaaaaa]",
+                           "failed: io.T.adds two numbers [error] [fingerprint bbbbbbbbbbbb]"]}]}
+                """);
+
+        assertThat(ConsoleDecisions.fingerprints(new ObjectMapper().readTree(
+                project.resolve("build/quality/quality.json").toFile())))
+                .containsEntry("io.T.adds two", "aaaaaaaaaaaa").containsEntry("io.T.adds two numbers", "bbbbbbbbbbbb");
     }
 
     @Test

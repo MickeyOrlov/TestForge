@@ -26,6 +26,7 @@ class JobsTest {
 
     private ConsoleProperties properties;
     private JobRunner runner;
+    private final ConsoleBusy busy = new ConsoleBusy();
 
     @BeforeEach
     void declare() throws IOException {
@@ -76,7 +77,8 @@ class JobsTest {
                 null, null);
         ConsoleAudit audit = new ConsoleAudit(properties.resolve(properties.auditFile()), new ObjectMapper(),
                 Clock.systemUTC());
-        runner = new JobRunner(properties, () -> ConsoleJobs.read(properties), Set::of, audit, Clock.systemUTC());
+        runner = new JobRunner(properties, () -> ConsoleJobs.read(properties), Set::of, audit, busy,
+                Clock.systemUTC());
     }
 
     @AfterEach
@@ -156,6 +158,19 @@ class JobsTest {
         await().atMost(Duration.ofSeconds(10)).until(() -> hello.state() == JobRunner.State.SUCCEEDED);
         assertThat(lines(hello)).containsExactly("hello", "second");
         assertThat(hello.exitCode()).isZero();
+    }
+
+    @Test
+    void noJobStartsWhileABaselinePreviewRuns() {
+        assertThat(busy.acquire("baseline preview")).isTrue();
+
+        assertThatThrownBy(() -> runner.start("hello", false)).isInstanceOf(JobRunner.Refused.class)
+                .hasMessageContaining("baseline preview");
+
+        busy.release("baseline preview");
+        JobRunner.Execution hello = runner.start("hello", false);
+        await().atMost(Duration.ofSeconds(10)).until(() -> hello.state() == JobRunner.State.SUCCEEDED);
+        await().atMost(Duration.ofSeconds(5)).until(() -> busy.holder() == null);
     }
 
     @Test

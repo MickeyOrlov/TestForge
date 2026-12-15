@@ -23,7 +23,7 @@ import org.springframework.core.io.FileSystemResource;
  *
  * <pre>
  * testforge-quality check    [--config quality.yml] [--set key=value]… [--json]
- * testforge-quality baseline [--config quality.yml] [--set key=value]…
+ * testforge-quality baseline [--config quality.yml] [--set key=value]… [--to proposed.json]
  * testforge-quality release  [--config quality.yml] [--set key=value]… [--json]
  * </pre>
  *
@@ -68,12 +68,19 @@ public final class QualityCli {
             return usage(err, "unknown command " + command);
         }
         Path config = null;
+        Path to = null;
         boolean json = false;
         Map<String, Object> settings = new LinkedHashMap<>();
         for (int i = 0; i < arguments.size(); i++) {
             String argument = arguments.get(i);
             switch (argument) {
                 case "--json" -> json = true;
+                case "--to" -> {
+                    if (i + 1 >= arguments.size() || !command.equals("baseline")) {
+                        return usage(err, "--to takes a file, and only with baseline");
+                    }
+                    to = Path.of(arguments.get(++i));
+                }
                 case "--config", "--set" -> {
                     if (i + 1 >= arguments.size()) {
                         return usage(err, argument + " needs a value");
@@ -95,8 +102,8 @@ public final class QualityCli {
             }
         }
         try {
-            QualityRunner runner = new QualityRunner(properties(config, settings), new ObjectMapper(),
-                    ArtifactSink.NO_OP);
+            QualityProperties properties = properties(config, settings);
+            QualityRunner runner = new QualityRunner(properties, new ObjectMapper(), ArtifactSink.NO_OP);
             if (command.equals("release")) {
                 ReleaseReport release = runner.release();
                 out.print(Files.readString(Path.of(json ? release.reportJson() : release.reportMarkdown())));
@@ -106,6 +113,19 @@ public final class QualityCli {
                     case NOT_READY -> FAILED;
                     case UNKNOWN -> CANNOT_JUDGE;
                 };
+            }
+            if (to != null) {
+                // a proposal: the would-be baseline in `to`, the history untouched; one JSON line says where the
+                // baseline really lives, so a reviewer replaces that file and no other
+                QualityReport report = runner.proposeBaseline(to);
+                Map<String, Object> answer = new LinkedHashMap<>();
+                answer.put("baselineFile", Path.of(properties.baselineFile()).toAbsolutePath().normalize()
+                        .toString());
+                answer.put("proposal", to.toAbsolutePath().normalize().toString());
+                answer.put("runId", report.runId());
+                out.println(new ObjectMapper().writeValueAsString(answer));
+                err.println("quality: baseline proposed from run " + report.runId() + " in " + to);
+                return PASS;
             }
             QualityReport report = command.equals("baseline") ? runner.writeBaseline() : runner.run();
             out.print(json ? Files.readString(Path.of(report.reportJson()))

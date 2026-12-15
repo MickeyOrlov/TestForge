@@ -106,6 +106,36 @@ class QualityCliTest {
     }
 
     @Test
+    void aProposedBaselineReadsTheRealInputsAndWritesOnlyTheProposal() throws IOException {
+        Path config = config("<testcase classname=\"io.acme.T\" name=\"pays\"><failure message=\"x\"/></testcase>");
+        Files.writeString(config, Files.readString(config) + "    history:\n      dir: " + dir.resolve("history") + "\n");
+        assertThat(cli("baseline", "--config", config.toString())).isEqualTo(QualityCli.PASS);
+        byte[] current = Files.readAllBytes(dir.resolve("baseline.json"));
+        long entries;
+        try (var files = Files.list(dir.resolve("history"))) {
+            entries = files.count();
+        }
+        Path proposal = dir.resolve("proposal/baseline.json");
+
+        assertThat(cli("baseline", "--config", config.toString(), "--to", proposal.toString()))
+                .isEqualTo(QualityCli.PASS);
+
+        JsonNode answer = new ObjectMapper().readTree(out().strip());
+        assertThat(answer.path("baselineFile").asText()).isEqualTo(dir.resolve("baseline.json").toString());
+        assertThat(answer.path("proposal").asText()).isEqualTo(proposal.toString());
+        assertThat(proposal).exists();
+        assertThat(Files.readAllBytes(dir.resolve("baseline.json"))).as("the real baseline").isEqualTo(current);
+        try (var files = Files.list(dir.resolve("history"))) {
+            assertThat(files.count()).as("a proposal records no run").isEqualTo(entries);
+        }
+        JsonNode quality = new ObjectMapper().readTree(dir.resolve("out/quality.json").toFile());
+        assertThat(quality.path("dimensions").get(0).path("delta").path("knownIssues").toString())
+                .as("compared with the real baseline: the failure is known").contains("io.acme.T.pays");
+        assertThat(cli("check", "--config", config.toString(), "--to", proposal.toString()))
+                .isEqualTo(QualityCli.USAGE);
+    }
+
+    @Test
     void aWrongCommandLineSaysHowToUseIt() {
         assertThat(cli("frobnicate")).isEqualTo(QualityCli.USAGE);
         assertThat(cli("check", "--set", "novalue")).isEqualTo(QualityCli.USAGE);

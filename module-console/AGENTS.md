@@ -29,8 +29,11 @@ read as plain JSON from files, never through their classes: a module that is not
   `quality.json` reports, with reason, owner and a bounded `until`. The config edit inserts a line and is
   re-parsed: anything but exactly one more `accepted` entry refuses the write. Keep the entry format the one
   `QualityProperties` reads (`<key>  # <reason>; owner <owner>, until <date>`).
-- The baseline comes from `testforge-quality baseline` with its baseline, output and history sent to a
-  temporary directory; the console never computes a baseline itself.
+- The baseline comes from `testforge-quality baseline --to <temp>`, which reads the real history and baseline,
+  records nothing and names the baseline file it would replace; the console never computes a baseline or
+  guesses its path. A baseline preview and a job never overlap (`ConsoleBusy`); its process ends on every way
+  out and on shutdown.
+- A write follows links to the real file and refuses one outside the project.
 - A file is served only through a manifest entry, resolved with links followed inside its run directory or,
   by `location`, inside the project. Never by a path taken from the request. Never HTML.
 - No request leaves loopback: no CDN, font or script from elsewhere; the CSP in `ConsoleGuardFilter` says so.

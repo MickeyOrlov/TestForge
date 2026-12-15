@@ -33,9 +33,13 @@ public class QualityRunner {
             "GIT_BRANCH", "BRANCH_NAME");
     private static final List<String> JOB_VARIABLES = List.of("GITHUB_RUN_ID", "CI_JOB_ID", "BUILD_NUMBER");
 
-    /** {@code owner <name>} in an accepted entry's reason: who carries the risk. */
-    static final java.util.regex.Pattern ACCEPTED_OWNER =
-            java.util.regex.Pattern.compile("\\bowner\\s+([A-Za-z0-9@][A-Za-z0-9._@/-]{0,63})");
+    /**
+     * {@code "; owner <name>,"} in an accepted entry's reason — the form module-console writes
+     * ({@code "ORD-12 sandbox; owner team-orders, until 2027-01-31"}): who carries the risk. Only that
+     * form: "owner" in other prose ("the owner approved") leaves the component's owner.
+     */
+    static final java.util.regex.Pattern ACCEPTED_OWNER = java.util.regex.Pattern.compile(
+            "(?:^|;)\\s*owner\\s+([A-Za-z0-9@][A-Za-z0-9._@/-]{0,63})\\s*(?:,|$)");
 
     private final QualityProperties properties;
     private final ObjectMapper mapper;
@@ -73,6 +77,11 @@ public class QualityRunner {
     }
 
     private QualityReport run(JunitResults.Read read) {
+        return run(read, true);
+    }
+
+    /** @param record add this run to the history; false for a proposal, which leaves the history as it was */
+    private QualityReport run(JunitResults.Read read, boolean record) {
         List<JunitResults.TestCase> tests = read.tests();
         Path artifacts = Path.of(properties.artifactsRoot());
         RunIndex index = RunIndex.find(artifacts, properties.runId(), mapper).orElse(null);
@@ -115,7 +124,7 @@ public class QualityRunner {
         compared = compared.withGate(gate(compared));
         QualityReport report = QualityReportWriter.write(Path.of(properties.outputDir()), compared, mapper,
                 properties.metrics().runIds());
-        if (historyProperties.enabled()) {
+        if (historyProperties.enabled() && record) {
             QualityHistory.record(Path.of(historyProperties.dir()),
                     QualityHistory.of(report, tests, revision, Instant.now(), latencies(index), capacity(index)),
                     historyProperties.keep(), mapper);
@@ -295,8 +304,21 @@ public class QualityRunner {
      * the check.
      */
     public QualityReport writeBaseline() {
+        return writeBaseline(Path.of(properties.baselineFile()), true);
+    }
+
+    /**
+     * The baseline {@link #writeBaseline()} would write, written to {@code to} instead, from the same
+     * inputs — the history and the current baseline included — without adding this run to the history:
+     * what a reviewer sees before the baseline is promoted. The reports go to {@code output-dir} as usual.
+     */
+    public QualityReport proposeBaseline(Path to) {
+        return writeBaseline(to, false);
+    }
+
+    private QualityReport writeBaseline(Path to, boolean record) {
         JunitResults.Read read = tests();
-        QualityReport report = run(read);
+        QualityReport report = run(read, record);
         // a run that measured nothing, or not what is required, would replace the accepted baseline with blanks
         if (report.overall() == QualityStatus.NOT_MEASURED) {
             throw new QualityException("Nothing was measured: the baseline " + properties.baselineFile()
@@ -309,7 +331,7 @@ public class QualityRunner {
             throw new QualityException("Required dimensions not measured (" + String.join(", ", missing)
                     + "): the baseline " + properties.baselineFile() + " is unchanged. See " + report.reportMarkdown());
         }
-        QualityBaseline.of(report, read.tests()).write(Path.of(properties.baselineFile()), mapper);
+        QualityBaseline.of(report, read.tests()).write(to, mapper);
         return report;
     }
 
