@@ -1,0 +1,125 @@
+{
+  "runId": "e2e",
+  "artifactCount": 10,
+  "reportingProblems": [],
+  "artifacts": [
+    {
+      "source": "module-api-explorer",
+      "category": "access-matrix",
+      "name": "access-matrix.json",
+      "path": "access-matrix.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.200241Z",
+      "metadata": {
+        "healthy": "false",
+        "violations": "1"
+      }
+    },
+    {
+      "source": "module-api-fuzz",
+      "category": "api-fuzz",
+      "name": "findings.json",
+      "path": "findings.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.202010Z",
+      "metadata": {
+        "outcome": "PASSED",
+        "runId": "64470f69-317e-46ec-b480-e720bbab40b7"
+      }
+    },
+    {
+      "source": "module-api-fuzz",
+      "category": "api-fuzz",
+      "name": "report.md",
+      "path": "report.md",
+      "mediaType": "text/markdown",
+      "createdAt": "2026-12-15T13:01:05.202010Z",
+      "metadata": {
+        "outcome": "PASSED",
+        "runId": "64470f69-317e-46ec-b480-e720bbab40b7"
+      }
+    },
+    {
+      "source": "module-security",
+      "category": "security",
+      "name": "security-findings.json",
+      "path": "security-findings.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.203533Z",
+      "metadata": {
+        "formatVersion": "1",
+        "healthy": "true",
+        "measured": "true"
+      }
+    },
+    {
+      "source": "module-api-explorer",
+      "category": "contract-guard",
+      "name": "contract-guard.json",
+      "path": "module-api-explorer/contract-guard.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.217281Z",
+      "metadata": {
+        "checked": "11",
+        "healthy": "false"
+      }
+    },
+    {
+      "source": "module-api-explorer",
+      "category": "api-coverage",
+      "name": "api-coverage.json",
+      "path": "module-api-explorer/api-coverage.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.217821Z",
+      "metadata": {
+        "documented": "2",
+        "healthy": "true",
+        "uncalled": "1"
+      }
+    },
+    {
+      "source": "module-flow",
+      "category": "flow-coverage",
+      "name": "flow-coverage.json",
+      "path": "module-flow/flow-coverage.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.218471Z",
+      "metadata": {
+        "uncovered": "1"
+      }
+    },
+    {
+      "source": "module-http",
+      "category": "http-summary",
+      "name": "http-summary.json",
+      "path": "module-http/http-summary.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.218679Z",
+      "metadata": {
+        "operations": "4"
+      }
+    },
+    {
+      "source": "module-db",
+      "category": "db-queries",
+      "name": "db-queries.json",
+      "path": "module-db/db-queries.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.218970Z",
+      "metadata": {
+        "statements": "3"
+      }
+    },
+    {
+      "source": "module-mock",
+      "category": "mock-summary",
+      "name": "mock-summary.json",
+      "path": "module-mock/mock-summary.json",
+      "mediaType": "application/json",
+      "createdAt": "2026-12-15T13:01:05.219142Z",
+      "metadata": {
+        "scopes": "1"
+      }
+    }
+  ]
+}

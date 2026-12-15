@@ -1,0 +1,13 @@
+# Jobs the console browser test starts: one with no traffic, one that must be confirmed first.
+jobs:
+  hello:
+    title: Say hello
+    kind: command
+    command: ["sh", "-c", "echo hello from a declared job"]
+    traffic: none
+  shop-load:
+    title: Shop load
+    kind: load
+    traffic: active
+    targets: ["http://127.0.0.1:9"]
+    command: ["sh", "-c", "echo this job is never confirmed in the test"]

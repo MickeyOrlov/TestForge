@@ -1,0 +1,294 @@
+{
+  "formatVersion" : 1,
+  "runId" : "e2e",
+  "baselineRunId" : null,
+  "overall" : "FAIL",
+  "meanScore" : 73,
+  "measured" : 10,
+  "gate" : {
+    "verdict" : "PASS",
+    "failures" : [ ],
+    "dryRun" : [ ],
+    "dimensions" : {
+      "functional" : "enforced",
+      "stability" : "enforced",
+      "contracts" : "report only",
+      "data" : "report only",
+      "robustness" : "report only",
+      "authorization" : "report only",
+      "security" : "report only",
+      "reliability" : "report only",
+      "db-queries" : "report only",
+      "api-coverage" : "report only",
+      "flow-coverage" : "report only",
+      "mutation" : "report only",
+      "static-analysis" : "report only",
+      "load" : "report only",
+      "diff-coverage" : "report only",
+      "efficiency" : "report only",
+      "hygiene" : "report only"
+    }
+  },
+  "labels" : { },
+  "notes" : [ ],
+  "components" : [ ],
+  "dimensions" : [ {
+    "name" : "functional",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no executed tests in [build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/none]" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "stability",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no executed tests in [build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/none]" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "contracts",
+    "status" : "FAIL",
+    "score" : 40,
+    "formula" : "100 − 10 × mismatches",
+    "facts" : [ "11 API responses checked against their schema", "1 event contract cases checked", "6 contract mismatches", "mismatch: api GET /api/v1/admin/audit UNDOCUMENTED_OPERATION $", "mismatch: api GET /api/v1/tasks MISSING_REQUIRED_FIELD $.items[].status", "mismatch: api GET /api/v1/tasks/t-1 UNDOCUMENTED_OPERATION $", "mismatch: api GET /api/v1/status/42 UNDOCUMENTED_OPERATION $", "mismatch: api GET /api/v1/tasks UNDOCUMENTED_STATUS $", "mismatch: event partner-status" ],
+    "issues" : [ "api GET /api/v1/admin/audit UNDOCUMENTED_OPERATION $", "api GET /api/v1/tasks MISSING_REQUIRED_FIELD $.items[].status", "api GET /api/v1/tasks/t-1 UNDOCUMENTED_OPERATION $", "api GET /api/v1/status/42 UNDOCUMENTED_OPERATION $", "api GET /api/v1/tasks UNDOCUMENTED_STATUS $", "event partner-status" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "api GET /api/v1/admin/audit UNDOCUMENTED_OPERATION $", "api GET /api/v1/tasks MISSING_REQUIRED_FIELD $.items[].status", "api GET /api/v1/tasks/t-1 UNDOCUMENTED_OPERATION $", "api GET /api/v1/status/42 UNDOCUMENTED_OPERATION $", "api GET /api/v1/tasks UNDOCUMENTED_STATUS $", "event partner-status" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "The API or an event differs from its contract: fix the producer, or change the contract in a reviewed change."
+  }, {
+    "name" : "data",
+    "status" : "FAIL",
+    "score" : 50,
+    "formula" : "100 − 50 × breaking − 20 × risky − 5 × unknown",
+    "facts" : [ "1 breaking, 0 risky, 0 unclassified schema changes", "change: BREAKING COLUMN_REMOVED E2E_ORDERS.AMOUNT" ],
+    "issues" : [ "BREAKING COLUMN_REMOVED E2E_ORDERS.AMOUNT" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "BREAKING COLUMN_REMOVED E2E_ORDERS.AMOUNT" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "A schema change breaks or risks existing readers: expand, migrate, then contract in a later release."
+  }, {
+    "name" : "robustness",
+    "status" : "PASS",
+    "score" : 100,
+    "formula" : "100 − 10 × finding groups",
+    "facts" : [ "0 finding groups not accepted, 0 accepted in the fuzz run" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "authorization",
+    "status" : "FAIL",
+    "score" : 80,
+    "formula" : "100 − 20 × violations",
+    "facts" : [ "9 operation × role checks, 1 violations", "violation: GET /api/v1/admin/audit as member" ],
+    "issues" : [ "GET /api/v1/admin/audit as member" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "GET /api/v1/admin/audit as member" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "A role got in or was shut out against the access matrix: fix the endpoint's check, or the matrix in a reviewed change if the rule changed."
+  }, {
+    "name" : "security",
+    "status" : "WARN",
+    "score" : 92,
+    "formula" : "100 − 40 × critical − 20 × high − 5 × medium − 1 × low (new findings)",
+    "facts" : [ "new findings: 0 critical, 0 high, 0 medium, 8 low, 0 info; 0 accepted, 0 resolved (module-security)", "low: authenticated-cache GET /api/{value}/admin/audit", "low: authenticated-cache GET /api/{value}/status/{value}", "low: authenticated-cache GET /api/{value}/tasks", "low: authenticated-cache GET /api/{value}/tasks/{value}", "low: missing-nosniff GET /api/{value}/admin/audit", "low: missing-nosniff GET /api/{value}/status/{value}", "low: missing-nosniff GET /api/{value}/tasks", "low: missing-nosniff GET /api/{value}/tasks/{value}" ],
+    "issues" : [ "authenticated-cache GET /api/{value}/admin/audit", "authenticated-cache GET /api/{value}/status/{value}", "authenticated-cache GET /api/{value}/tasks", "authenticated-cache GET /api/{value}/tasks/{value}", "missing-nosniff GET /api/{value}/admin/audit", "missing-nosniff GET /api/{value}/status/{value}", "missing-nosniff GET /api/{value}/tasks", "missing-nosniff GET /api/{value}/tasks/{value}" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "authenticated-cache GET /api/{value}/admin/audit", "authenticated-cache GET /api/{value}/status/{value}", "authenticated-cache GET /api/{value}/tasks", "authenticated-cache GET /api/{value}/tasks/{value}", "missing-nosniff GET /api/{value}/admin/audit", "missing-nosniff GET /api/{value}/status/{value}", "missing-nosniff GET /api/{value}/tasks", "missing-nosniff GET /api/{value}/tasks/{value}" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "Fix new critical and high findings first; accept one only in module-security's accepted list with a reason and a date."
+  }, {
+    "name" : "reliability",
+    "status" : "FAIL",
+    "score" : 91,
+    "formula" : "100 × requests without 5xx / requests",
+    "facts" : [ "11 HTTP requests, 1 answered 5xx or failed in transport, across 1 operations", "server error: GET /api/v1/status/{n} 1 of 1 requests answered 5xx or failed in transport" ],
+    "issues" : [ "GET /api/v1/status/{n}" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "GET /api/v1/status/{n}" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "An operation answered 5xx or failed in transport: read its request in the HTTP log. A server error is a defect even where the test expected it."
+  }, {
+    "name" : "db-queries",
+    "status" : "FAIL",
+    "score" : 90,
+    "formula" : "100 − 10 × flagged statement shapes",
+    "facts" : [ "3 statements in 3 shapes, 1 flagged", "statement: unbounded UPDATE e2e_orders SET id = id" ],
+    "issues" : [ "unbounded UPDATE e2e_orders SET id = id" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "unbounded UPDATE e2e_orders SET id = id" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "Read the flagged statement shapes in db-queries.json: add the missing WHERE or index, or stop swallowing the failing statement."
+  }, {
+    "name" : "api-coverage",
+    "status" : "WARN",
+    "score" : 50,
+    "formula" : "100 × called / documented operations",
+    "facts" : [ "1 of 2 documented operations called by the suite", "never called: demo POST /api/v1/tasks" ],
+    "issues" : [ "demo POST /api/v1/tasks" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "demo POST /api/v1/tasks" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "Call each uncalled documented operation from a test, or remove it from the spec if it is gone."
+  }, {
+    "name" : "flow-coverage",
+    "status" : "WARN",
+    "score" : 50,
+    "formula" : "100 × taken / declared transitions",
+    "facts" : [ "1 of 2 declared transitions taken across 1 flows", "never taken: flow refund REQUESTED -> REJECTED" ],
+    "issues" : [ "flow refund REQUESTED -> REJECTED" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "flow refund REQUESTED -> REJECTED" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "Add a test that takes each untaken declared transition, or drop the transition from the flow if it cannot happen."
+  }, {
+    "name" : "mutation",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no PIT mutations.xml under [build/reports/pitest, target/pit-reports] (run pitest with the XML output format)" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "static-analysis",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no SARIF report configured (forge.quality.sarif.reports)" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "load",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no load run (module-load report.json) in the run or under forge.quality.load.reports" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "diff-coverage",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "no diff-cover report at build/reports/diff-coverage.json (diff-cover <jacoco.xml> --compare-branch=origin/main --format json:build/reports/diff-coverage.json)" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "efficiency",
+    "status" : "NOT_MEASURED",
+    "score" : null,
+    "formula" : null,
+    "facts" : [ "needs a baseline with test durations (writeBaseline()) to compare against" ],
+    "issues" : [ ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : null
+  }, {
+    "name" : "hygiene",
+    "status" : "WARN",
+    "score" : 90,
+    "formula" : "100 − 5 × leftover rows − 10 × reporting problems − 5 × unused stubs − 5 × unmatched requests",
+    "facts" : [ "0 rows tests left behind (module-data leftovers)", "0 reporting problems in the run index", "1 stubs never called and 1 requests no stub answered, across 1 mock scopes (module-mock)", "0 skipped tests (not scored: a growing number is worth a look)", "unused stub: POST /downstream/refunds → 409", "unmatched request: POST /downstream/ledger" ],
+    "issues" : [ "unused stub POST /downstream/refunds → 409", "unmatched request POST /downstream/ledger" ],
+    "delta" : {
+      "baselineScore" : null,
+      "newIssues" : [ "unused stub POST /downstream/refunds → 409", "unmatched request POST /downstream/ledger" ],
+      "acceptedIssues" : [ ],
+      "knownIssues" : [ ],
+      "resolvedIssues" : [ ]
+    },
+    "hint" : "Delete leftover rows, remove unused stubs and match unmatched requests: they hide what a test really depends on."
+  } ],
+  "inputs" : [ "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/none", "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/artifacts/e2e/manifest.json", "build/quality/baseline/quality-baseline.json (no baseline: every issue is new)" ],
+  "reportMarkdown" : "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/quality/quality.md",
+  "reportJson" : "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/quality/quality.json"
+}

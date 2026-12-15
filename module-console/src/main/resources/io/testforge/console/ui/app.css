@@ -1,6 +1,6 @@
 :root {
   --bg: #f6f7f9; --surface: #fff; --line: #e6e8ec; --line-soft: #eef0f3;
-  --ink: #111827; --ink-2: #4b5563; --ink-3: #6b7280;
+  --ink: #111827; --ink-2: #4b5563; --ink-3: #5f6673; /* ≥ 5:1 on every surface, selected rows included */
   --accent: #4f46e5; --accent-soft: #eef2ff;
   --pass-bg: #e8f6ec; --pass-ink: #0b6b1f; --pass: #12a150;
   --warn-bg: #fff6dc; --warn-ink: #7a5200; --warn: #f0a500;

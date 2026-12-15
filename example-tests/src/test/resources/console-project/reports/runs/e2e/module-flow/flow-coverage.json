@@ -1,0 +1,11 @@
+{
+  "formatVersion" : 1,
+  "flows" : [ {
+    "flow" : "refund",
+    "runs" : 1,
+    "declared" : 2,
+    "transitions" : [ "REQUESTED -> APPROVED", "REQUESTED -> REJECTED" ],
+    "taken" : [ "REQUESTED -> APPROVED" ],
+    "uncovered" : [ "REQUESTED -> REJECTED" ]
+  } ]
+}

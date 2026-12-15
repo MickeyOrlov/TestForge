@@ -1,0 +1,47 @@
+{
+  "formatVersion" : 1,
+  "operations" : [ {
+    "operation" : "GET /api/v1/admin/audit",
+    "requests" : 3,
+    "status" : {
+      "2xx" : 2,
+      "4xx" : 1
+    },
+    "transportErrors" : 0,
+    "p50Millis" : 1,
+    "p95Millis" : 1,
+    "maxMillis" : 1
+  }, {
+    "operation" : "GET /api/v1/status/{n}",
+    "requests" : 1,
+    "status" : {
+      "5xx" : 1
+    },
+    "transportErrors" : 0,
+    "p50Millis" : 1,
+    "p95Millis" : 1,
+    "maxMillis" : 1
+  }, {
+    "operation" : "GET /api/v1/tasks",
+    "requests" : 4,
+    "status" : {
+      "2xx" : 3,
+      "4xx" : 1
+    },
+    "transportErrors" : 0,
+    "p50Millis" : 1,
+    "p95Millis" : 2,
+    "maxMillis" : 2
+  }, {
+    "operation" : "GET /api/v1/tasks/t-1",
+    "requests" : 3,
+    "status" : {
+      "2xx" : 2,
+      "4xx" : 1
+    },
+    "transportErrors" : 0,
+    "p50Millis" : 1,
+    "p95Millis" : 1,
+    "maxMillis" : 1
+  } ]
+}

@@ -1,0 +1,29 @@
+{
+  "formatVersion" : 1,
+  "runId" : null,
+  "recordedAt" : "2026-12-14T21:24:58.805153Z",
+  "revision" : "9f8e7d",
+  "overall" : "WARN",
+  "scores" : {
+    "functional" : 100,
+    "stability" : 67,
+    "efficiency" : 67
+  },
+  "outcomes" : {
+    "io.acme.OrdersTest.paysAnOrder()" : "PASSED",
+    "io.acme.OrdersTest.listsOrders()" : "PASSED",
+    "io.acme.OrdersTest.exportsOrders()" : "PASSED"
+  },
+  "durations" : {
+    "io.acme.OrdersTest.paysAnOrder()" : 400,
+    "io.acme.OrdersTest.listsOrders()" : 300,
+    "io.acme.OrdersTest.exportsOrders()" : 8000
+  },
+  "latencies" : { },
+  "labels" : {
+    "branch" : "x",
+    "revision" : "9f8e7d",
+    "job" : "1"
+  },
+  "capacity" : { }
+}

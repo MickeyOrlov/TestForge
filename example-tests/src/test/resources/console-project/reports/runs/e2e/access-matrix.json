@@ -1,0 +1,85 @@
+{
+  "generatedAt" : "2026-12-15T13:01:05.199166Z",
+  "baseUrl" : "http://localhost:51673",
+  "roles" : [ "admin", "anonymous", "member" ],
+  "healthy" : false,
+  "violations" : 1,
+  "errors" : 0,
+  "undeclared" : 0,
+  "skipped" : 0,
+  "rows" : [ {
+    "specId" : "access",
+    "operationId" : "readAuditLog",
+    "key" : "GET /api/v1/admin/audit",
+    "target" : "/api/v1/admin/audit",
+    "cells" : [ {
+      "role" : "admin",
+      "status" : 200,
+      "expected" : "allow",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "anonymous",
+      "status" : 401,
+      "expected" : "401",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "member",
+      "status" : 200,
+      "expected" : "deny",
+      "verdict" : "VIOLATION",
+      "detail" : null
+    } ]
+  }, {
+    "specId" : "access",
+    "operationId" : "listTasks",
+    "key" : "GET /api/v1/tasks",
+    "target" : "/api/v1/tasks",
+    "cells" : [ {
+      "role" : "admin",
+      "status" : 200,
+      "expected" : "allow",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "anonymous",
+      "status" : 401,
+      "expected" : "401",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "member",
+      "status" : 200,
+      "expected" : "allow",
+      "verdict" : "OK",
+      "detail" : null
+    } ]
+  }, {
+    "specId" : "access",
+    "operationId" : "getTask",
+    "key" : "GET /api/v1/tasks/{taskId}",
+    "target" : "/api/v1/tasks/t-1",
+    "cells" : [ {
+      "role" : "admin",
+      "status" : 200,
+      "expected" : "allow",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "anonymous",
+      "status" : 401,
+      "expected" : "401",
+      "verdict" : "OK",
+      "detail" : null
+    }, {
+      "role" : "member",
+      "status" : 200,
+      "expected" : "allow",
+      "verdict" : "OK",
+      "detail" : null
+    } ]
+  } ],
+  "reportJson" : "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/access-matrix/access-matrix.json",
+  "reportMarkdown" : "build/quality-e2e/a4d3e240-7897-4fc7-9f7e-20f218d9869a/access-matrix/access-matrix.md"
+}

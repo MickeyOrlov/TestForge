@@ -36,6 +36,7 @@ dependencies {
     testImplementation project(":module-mock")
     testImplementation project(":module-reporting")
     testImplementation project(":module-quality")
+    testImplementation project(":module-console")
     testImplementation project(":module-web")
 
     testImplementation "org.springframework.boot:spring-boot-starter-test"
@@ -244,6 +245,18 @@ apply from: "gradle/lighthouse.gradle"
 apply from: "gradle/spectral.gradle"
 // Optional external surface inventory.
 apply from: "gradle/external-surface.gradle"
+
+// The console judged by TestForge itself: every view in Chromium with axe, a job, a decision and the static
+// export. Needs :module-web-playwright:playwrightInstall; never run by the default build.
+tasks.register("consoleBrowserTest", Test) {
+    group = "verification"
+    description = "module-console in a real browser: views, axe at serious+, jobs, decisions, static export"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "browser" }
+    filter { includeTestsMatching "*ConsoleBrowserIT*" }
+    outputs.upToDateWhen { false }
+}
 
 // Explicit native axe acceptance; never run by the default build.
 tasks.register("a11yTest", Test) {

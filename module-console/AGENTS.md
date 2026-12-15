@@ -63,7 +63,14 @@ since the preview is not overwritten, the edit in every layout of the config, th
 `ModulesTest` (the catalog matches the build, used from build files only, settings without a credential),
 `ExportTest` (one file, every answer, the policy's hashes match the inline code, a report cannot close the data
 element, the budget, the CLI's arguments). After changing the page, export a real run and `node --check` its
-inline script. `ui/history.js` holds the History and Compare counts as pure
+inline script.
+
+The page itself is judged by TestForge: `./gradlew :example-tests:consoleBrowserTest` (after
+`:module-web-playwright:playwrightInstall`) runs `ConsoleBrowserIT` — every view, the file drawer and both dialogs
+in Chromium over real reports (`example-tests/src/test/resources/console-project`), axe from module-a11y at
+serious and above, no request outside the console and no console error; a job started and a traffic job left
+unconfirmed from the page; an acceptance previewed and written; the export opened from disk. Run it after any
+change to the page; a new view goes into its `VIEWS`. `ui/history.js` holds the History and Compare counts as pure
 functions with no DOM: run them in node against real history entries after changing them. `node --check` the
 page scripts after editing them; draw every view
 against a real run directory before calling a change to the page done.
