@@ -5,7 +5,7 @@
 Run this from the application root with curl and Python 3.9+ on Linux or macOS.
 
 ```sh
-curl -qfsSL --proto =https https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py | python3 -I -
 ```
 
 This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.0.0/install.py)
