@@ -1,0 +1,103 @@
+package io.testforge.console;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(classes = ConsoleApplication.class, properties = "forge.console.enabled=true")
+@AutoConfigureMockMvc
+class ConsoleApiTest {
+
+    @TempDir
+    static Path project;
+
+    @Autowired
+    MockMvc mvc;
+
+    @DynamicPropertySource
+    static void root(DynamicPropertyRegistry registry) throws IOException {
+        Path quality = Files.createDirectories(project.resolve("build/quality"));
+        Files.writeString(quality.resolve("quality.json"), "{\"runId\":\"r1\",\"overall\":\"WARN\",\"meanScore\":76}");
+        Path run = Files.createDirectories(project.resolve("build/testforge-artifacts/r1"));
+        Files.writeString(run.resolve("report.json"), "{\"outcome\":\"PASSED\"}");
+        Files.writeString(run.resolve("k6-report.html"), "<html></html>");
+        Files.writeString(run.resolve("manifest.json"), """
+                {"runId":"r1","artifacts":[
+                 {"source":"module-load","category":"load","name":"report.json","path":"report.json"},
+                 {"source":"module-load","category":"load","name":"k6-report.html","path":"k6-report.html"}]}""");
+        registry.add("forge.console.root", project::toString);
+    }
+
+    @Test
+    void reportsAreServedAsTheModulesWroteThem() throws Exception {
+        mvc.perform(get("/api/quality")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.overall").value("WARN"))
+                .andExpect(jsonPath("$.meanScore").value(76));
+        mvc.perform(get("/api/runs")).andExpect(jsonPath("$[0].dir").value("r1"));
+        mvc.perform(get("/api/runs/r1")).andExpect(jsonPath("$.artifacts[1].served").value(false));
+        mvc.perform(get("/api/runs/r1/artifacts/0")).andExpect(status().isOk())
+                .andExpect(content().json("{\"outcome\":\"PASSED\"}"));
+        mvc.perform(get("/api/summary")).andExpect(jsonPath("$.quality").value(true))
+                .andExpect(jsonPath("$.release").value(false));
+    }
+
+    @Test
+    void whatIsMissingIsSaidNotGuessed() throws Exception {
+        mvc.perform(get("/api/release")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("no release.json: run testforge-quality release"));
+        mvc.perform(get("/api/runs/r1/artifacts/1")).andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.error").exists());
+        mvc.perform(get("/api/runs/nope")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void thePageComesFromTheConsoleItselfUnderAStrictPolicy() throws Exception {
+        mvc.perform(get("/")).andExpect(forwardedUrl("/ui/index.html"))
+                .andExpect(header().string("Content-Security-Policy", ConsoleGuardFilter.CONTENT_SECURITY_POLICY))
+                .andExpect(header().string("X-Frame-Options", "DENY"));
+        mvc.perform(get("/ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/ui/app.js")).andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyReadsAndOnlyOnItsLoopbackName() throws Exception {
+        mvc.perform(post("/api/quality")).andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "GET, HEAD"));
+        mvc.perform(get("/api/quality").header("Host", "attacker.example:8787")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/quality").header("Host", "127.0.0.1:8787")).andExpect(status().isOk());
+    }
+
+    @Test
+    void anyOtherApplicationWithThisModuleIsLeftAlone() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(TestForgeConsoleAutoConfiguration.class))
+                .run(context -> assertThat(context).doesNotHaveBean(ConsoleController.class));
+    }
+
+    @Test
+    void aBareFirstArgumentIsTheProjectDirectory() {
+        assertThat(ConsoleApplication.arguments(new String[] {"../shop", "--server.port=9000"}))
+                .containsExactly("--forge.console.root=../shop", "--server.port=9000");
+        assertThat(ConsoleGuardFilter.hostName("[::1]:8787")).isEqualTo("[::1]");
+        assertThat(ConsoleGuardFilter.hostName("LocalHost:1")).isEqualTo("localhost");
+    }
+}

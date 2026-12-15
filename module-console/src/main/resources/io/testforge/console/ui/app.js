@@ -1,0 +1,616 @@
+// TestForge Console: read-only views over the report files of one project.
+// No build step and no dependency: every value from a report reaches the page
+// through textContent or an SVG attribute, never as markup.
+
+const SVG = "http://www.w3.org/2000/svg";
+const SEVERITIES = ["critical", "high", "medium", "low", "info"];
+const STATUS = {
+  PASS: ["p-pass", "✓"], READY: ["p-pass", "✓"], PASSED: ["p-pass", "✓"], MEASURED: ["p-pass", "✓"],
+  WARN: ["p-warn", "!"], UNKNOWN: ["p-warn", "?"], INCOMPLETE: ["p-warn", "!"],
+  FAIL: ["p-fail", "✕"], NOT_READY: ["p-fail", "✕"], THRESHOLDS_FAILED: ["p-fail", "✕"],
+  EXECUTION_ERROR: ["p-fail", "✕"], TIMED_OUT: ["p-fail", "✕"], INVALID_RESULT: ["p-fail", "✕"], BLOCKED: ["p-fail", "✕"],
+  critical: ["p-fail", "✕"], high: ["p-fail", "!"], medium: ["p-warn", "!"], low: ["p-info", "·"], info: ["p-none", "·"],
+};
+
+// ---------- DOM helpers ----------
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") el.className = value;
+    else if (key === "text") el.textContent = value;
+    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  append(el, children);
+  return el;
+}
+
+function s(tag, attrs, ...children) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined) continue;
+    if (key === "text") el.textContent = value;
+    else el.setAttribute(key, value);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+}
+
+/** replaceChildren without the "null" text a skipped part would leave. */
+function replace(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+}
+
+function pill(status, label) {
+  const [cls, icon] = STATUS[status] || ["p-none", "–"];
+  return h("span", { class: "pill " + cls }, h("span", { class: "i", "aria-hidden": "true", text: icon }),
+    label || String(status || "NOT MEASURED").replaceAll("_", " "));
+}
+
+function card(title, ...children) {
+  return h("section", { class: "card" }, title ? h("h2", { text: title }) : null, ...children);
+}
+
+function tile(label, value, note, extra) {
+  return h("div", { class: "card tile" }, h("div", { class: "label", text: label }),
+    h("div", { class: "value" }, value), note ? h("div", { class: "note" }, note) : null, extra || null);
+}
+
+function empty(title, text) {
+  return h("div", { class: "empty" }, h("strong", { text: title }), text ? h("span", { text }) : null);
+}
+
+function table(columns, rows, onRow, selected) {
+  const head = h("tr", {}, columns.map(c => h("th", { scope: "col", class: c.num ? "num" : null, text: c.label })));
+  const body = rows.map((row, i) => {
+    const tr = h("tr", {
+      class: onRow ? "click" : null, tabindex: onRow ? "0" : null,
+      "aria-selected": onRow ? String(selected === i) : null,
+      onclick: onRow ? () => onRow(row, i) : null,
+      onkeydown: onRow ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRow(row, i); } } : null,
+    }, columns.map(c => h("td", { class: c.num ? "num" : null }, c.cell(row))));
+    return tr;
+  });
+  return h("div", { class: "scroll" }, h("table", { class: "t" }, h("thead", {}, head), h("tbody", {}, body)));
+}
+
+function seg(options, value, onChange, label) {
+  return h("div", { class: "seg", role: "group", "aria-label": label },
+    options.map(o => h("button", {
+      type: "button", "aria-pressed": String(o.value === value), onclick: () => onChange(o.value), text: o.label,
+    })));
+}
+
+const fmt = (n, digits = 0) => n === null || n === undefined || Number.isNaN(n) ? "—"
+  : Number(n).toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+const pct = n => n === null || n === undefined ? "—" : fmt(n * 100, 2) + "%";
+
+// ---------- data ----------
+
+const state = { cache: new Map() };
+
+async function api(path) {
+  if (state.cache.has(path)) return state.cache.get(path);
+  const promise = fetch("/api" + path, { headers: { Accept: "application/json" } }).then(async response => {
+    const type = response.headers.get("Content-Type") || "";
+    if (!response.ok) {
+      const body = type.includes("json") ? await response.json().catch(() => ({})) : {};
+      return { missing: body.error || response.status + " " + response.statusText };
+    }
+    return type.includes("json") ? response.json() : response.text();
+  }).catch(e => ({ missing: "the console did not answer: " + e.message }));
+  state.cache.set(path, promise);
+  return promise;
+}
+
+const present = value => value && !value.missing;
+
+/** The run directories the quality report judged; else the newest run that is not a gate's own. */
+async function judgedRuns() {
+  const [quality, runs] = await Promise.all([api("/quality"), api("/runs")]);
+  if (!Array.isArray(runs) || runs.length === 0) return [];
+  if (present(quality) && quality.runId) {
+    const ids = quality.runId.split(",").map(id => id.trim());
+    const matched = runs.filter(r => ids.includes(r.runId) || ids.includes(r.dir));
+    if (matched.length) return matched;
+  }
+  const own = runs.find(r => !(r.sources || []).every(source => source === "module-quality"));
+  return own ? [own] : [];
+}
+
+/** Every served artifact of the judged runs matching the filter, with its run. */
+async function artifacts(filter, everyRun) {
+  const runs = everyRun ? (await api("/runs")) : await judgedRuns();
+  const found = [];
+  for (const run of Array.isArray(runs) ? runs : []) {
+    const manifest = await api("/runs/" + encodeURIComponent(run.dir));
+    if (!present(manifest)) continue;
+    for (const artifact of manifest.artifacts || []) {
+      if (artifact.served && filter(artifact)) found.push({ run, artifact });
+    }
+    if (everyRun && found.length) break;
+  }
+  return found;
+}
+
+const artifactUrl = (run, artifact) => "/runs/" + encodeURIComponent(run.dir) + "/artifacts/" + artifact.index;
+
+// ---------- shell ----------
+
+const VIEWS = { overview, quality, load, security, release, runs };
+const TITLES = { overview: "Overview", quality: "Quality", load: "Load and capacity", security: "Vulnerabilities",
+  release: "Release", runs: "Runs and artifacts" };
+
+let drawing = 0;
+
+async function route() {
+  // a slower earlier view must not replace the one asked for since
+  const ticket = ++drawing;
+  const [name, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
+  const view = VIEWS[name] ? name : "overview";
+  document.querySelectorAll("nav a").forEach(a =>
+    a.dataset.view === view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const crumbs = document.getElementById("crumbs");
+  crumbs.replaceChildren("Console / ", h("strong", { text: TITLES[view] }));
+  document.title = TITLES[view] + " · TestForge Console";
+  const main = document.getElementById("view");
+  main.replaceChildren(h("p", { class: "muted", text: "Reading the reports…" }));
+  let drawn;
+  try {
+    drawn = await VIEWS[view](rest.map(decodeURIComponent));
+  } catch (e) {
+    drawn = empty("This view could not be drawn", e.message);
+  }
+  if (ticket === drawing) main.replaceChildren(drawn);
+}
+
+async function project() {
+  const summary = await api("/summary");
+  const box = document.getElementById("project");
+  if (!present(summary)) { box.replaceChildren(summary.missing); return; }
+  box.replaceChildren(h("strong", { text: "Project" }), summary.root,
+    h("div", { class: "muted", text: summary.runs + " runs · " + summary.history + " history entries" }));
+}
+
+function openFile(title, text) {
+  const drawer = document.getElementById("drawer");
+  document.getElementById("drawer-title").textContent = title;
+  let body = text;
+  if (typeof text === "object") body = JSON.stringify(text, null, 2);
+  document.getElementById("drawer-body").textContent = body;
+  drawer.hidden = false;
+  document.getElementById("drawer-close").focus();
+}
+
+async function showArtifact(run, artifact) {
+  const content = await api(artifactUrl(run, artifact));
+  openFile(artifact.source + " · " + artifact.name, present(content) || typeof content === "string"
+    ? content : "Not available: " + content.missing);
+}
+
+function evidenceLink(run, artifact, label) {
+  return h("a", { href: "#", onclick: e => { e.preventDefault(); showArtifact(run, artifact); }, text: label || artifact.name });
+}
+
+// ---------- overview ----------
+
+function meanOf(scores) {
+  const values = Object.values(scores || {}).filter(v => typeof v === "number");
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+function sparkline(values) {
+  const points = values.filter(v => v !== null);
+  if (points.length < 2) return null;
+  const w = 160, hgt = 36, min = Math.min(...points), max = Math.max(...points), span = max - min || 1;
+  const d = points.map((v, i) => (i ? "L" : "M") + (i * w / (points.length - 1)).toFixed(1) + " "
+    + (hgt - 4 - (v - min) / span * (hgt - 8)).toFixed(1)).join(" ");
+  return s("svg", { class: "chart", viewBox: `0 0 ${w} ${hgt}`, width: w, height: hgt, role: "img",
+    "aria-label": "Mean score over the last " + points.length + " recorded runs" },
+  s("path", { class: "spark", d }));
+}
+
+function meter(part, whole) {
+  const w = 200, share = whole ? part / whole : 0;
+  return s("svg", { class: "chart", viewBox: `0 0 ${w} 8`, height: 8, role: "img",
+    "aria-label": part + " of " + whole },
+  s("rect", { class: "meter-bg", x: 0, y: 0, width: w, height: 8, rx: 4 }),
+  s("rect", { class: "meter", x: 0, y: 0, width: Math.max(share * w, share ? 8 : 0), height: 8, rx: 4 }));
+}
+
+function scoreBar(score) {
+  const w = 200;
+  return s("svg", { class: "chart", viewBox: `0 0 ${w} 6`, height: 6, "aria-hidden": "true" },
+    s("rect", { class: "meter-bg", x: 0, y: 0, width: w, height: 6, rx: 3 }),
+    score === null || score === undefined ? null
+      : s("rect", { class: "meter", x: 0, y: 0, width: Math.max(score / 100 * w, 6), height: 6, rx: 3 }));
+}
+
+async function overview() {
+  const [quality, release, history, summary] = await Promise.all([api("/quality"), api("/release"), api("/history"),
+    api("/summary")]);
+  if (!present(quality)) {
+    return h("div", {}, h("h1", { text: "Overview" }),
+      empty("No quality report yet", "Run testforge-quality check in the project, then reload. The console read "
+        + (summary.qualityDir || "build/quality") + "."));
+  }
+  const dims = quality.dimensions || [];
+  const measured = dims.filter(d => d.status !== "NOT_MEASURED").length;
+  const means = (history.entries || []).slice(-12).map(e => meanOf(e.scores));
+  const newIssues = dims.flatMap(d => ((d.delta && d.delta.newIssues) || []).map(issue => ({ dim: d.name, issue })));
+  const loadReports = await artifacts(a => a.source === "module-load" && a.name === "report.json");
+  let capacity = null;
+  if (loadReports.length) {
+    const report = await api(artifactUrl(loadReports[0].run, loadReports[0].artifact));
+    capacity = present(report) && report.capacity ? report.capacity : null;
+  }
+  const gate = quality.gate || {};
+  return h("div", {},
+    h("h1", { text: "Run " + quality.runId }),
+    h("p", { class: "sub", text: quality.baselineRunId ? "Compared with the baseline run " + quality.baselineRunId + "."
+      : "No baseline yet: every issue counts as new until one is promoted." }),
+    h("div", { class: "grid tiles" },
+      tile("Gate", pill(gate.verdict || quality.overall), (gate.failures || []).length
+        ? gate.failures.length + " failing: " + gate.failures.slice(0, 2).join("; ") : "nothing the gate enforces failed"),
+      tile("Mean score", fmt(quality.meanScore), "of the measured dimensions", sparkline(means)),
+      tile("Measured", measured + " of " + dims.length, "dimensions; the rest are NOT MEASURED", meter(measured, dims.length)),
+      tile("Release", present(release) ? pill(release.verdict) : pill(null, "not checked"),
+        present(release) ? (release.blockers || []).length + " blocking, " + (release.risks || []).length + " accepted risks"
+          : "run testforge-quality release"),
+      capacity ? tile("Capacity · " + capacity.scenario, fmt(capacity.sustainedRate) + "/s",
+        capacity.breakingRate ? "sustained; broke at " + fmt(capacity.breakingRate) + "/s" : "sustained; never broke")
+        : null),
+    h("div", { class: "grid two" },
+      card("Dimensions", h("div", { class: "grid cards" }, dims.map(d => dimensionCard(d, gate)))),
+      h("div", { class: "stack" },
+        card("New issues (" + newIssues.length + ")", newIssues.length
+          ? h("ul", { class: "plain" }, newIssues.slice(0, 12).map(i => h("li", {}, h("strong", { text: i.dim + " " }),
+            h("span", { class: "mono", text: i.issue }))), newIssues.length > 12 ? h("li", { class: "muted",
+            text: "and " + (newIssues.length - 12) + " more on the Quality view" }) : null)
+          : h("p", { class: "muted", text: "Nothing new against the baseline." })),
+        (quality.notes || []).length ? card("Notes", h("ul", { class: "plain" }, quality.notes.map(n => h("li", { text: n }))))
+          : null)));
+}
+
+function dimensionCard(d, gate) {
+  const role = (gate.dimensions || {})[d.name] || "";
+  const card = h("button", { type: "button", class: "card dim" + (d.status === "NOT_MEASURED" ? " dashed" : ""),
+    onclick: () => { location.hash = "#/quality/" + encodeURIComponent(d.name); } },
+  h("div", { class: "row" }, h("span", { class: "name", text: d.name }), pill(d.status)),
+  h("div", { class: "row" }, h("span", { class: "role", text: role }),
+    h("strong", { text: d.score === null || d.score === undefined ? "" : String(d.score) })),
+  scoreBar(d.score));
+  return card;
+}
+
+// ---------- quality ----------
+
+async function quality(args) {
+  const report = await api("/quality");
+  if (!present(report)) return h("div", {}, h("h1", { text: "Quality" }), empty("No quality report", report.missing));
+  const dims = report.dimensions || [];
+  const gate = report.gate || {};
+  let selected = Math.max(0, dims.findIndex(d => d.name === args[0]));
+  const root = h("div", {});
+  const draw = () => {
+    replace(root, 
+      h("h1", { text: "Quality" }),
+      h("p", { class: "sub", text: "Every score is a formula over counted facts; the facts and issues below are the "
+        + "ones in quality.json for run " + report.runId + "." }),
+      h("div", { class: "grid two" },
+        card("Dimensions", table([
+          { label: "Dimension", cell: d => h("strong", { text: d.name }) },
+          { label: "Role", cell: d => (gate.dimensions || {})[d.name] || "" },
+          { label: "Status", cell: d => pill(d.status) },
+          { label: "Score", num: true, cell: d => fmt(d.score) },
+          { label: "New", num: true, cell: d => fmt(((d.delta || {}).newIssues || []).length) },
+          { label: "Issues", num: true, cell: d => fmt((d.issues || []).length) },
+        ], dims, (row, i) => { selected = i; history.replaceState(null, "", "#/quality/" + encodeURIComponent(row.name)); draw(); },
+        selected)),
+        dims[selected] ? dimensionDetail(dims[selected]) : null));
+  };
+  draw();
+  return root;
+}
+
+function dimensionDetail(d) {
+  const delta = d.delta || {};
+  const fresh = new Set(delta.newIssues || []);
+  const accepted = new Set(delta.acceptedIssues || []);
+  return h("div", { class: "stack" },
+    card(d.name, h("div", { class: "toolbar" }, pill(d.status), h("strong", { text: d.score === null ? "" : "score " + d.score })),
+      d.formula ? h("div", { class: "formula mono", text: d.formula }) : null,
+      (d.facts || []).length ? h("ul", { class: "plain" }, d.facts.map(f => h("li", { text: f }))) : null,
+      d.hint ? h("p", { class: "hint", text: d.hint }) : null),
+    card("Baseline", h("dl", { class: "kv" },
+      h("dt", { text: "Baseline score" }), h("dd", { text: fmt(delta.baselineScore) }),
+      h("dt", { text: "New" }), h("dd", { text: fmt((delta.newIssues || []).length) }),
+      h("dt", { text: "Accepted" }), h("dd", { text: fmt((delta.acceptedIssues || []).length) }),
+      h("dt", { text: "Known" }), h("dd", { text: fmt((delta.knownIssues || []).length) }),
+      h("dt", { text: "Resolved" }), h("dd", { text: fmt((delta.resolvedIssues || []).length) }))),
+    card("Issues (" + (d.issues || []).length + ")", (d.issues || []).length
+      ? h("ul", { class: "plain" }, d.issues.map(i => h("li", {},
+        fresh.has(i) ? h("span", { class: "new", text: "new" }) : accepted.has(i) ? h("span", { class: "muted", text: "accepted " }) : null,
+        h("span", { class: "mono", text: i }))))
+      : h("p", { class: "muted", text: "None." })));
+}
+
+// ---------- load ----------
+
+async function load() {
+  let found = await artifacts(a => a.source === "module-load" && a.name === "report.json");
+  let fromJudged = true;
+  if (!found.length) { found = await artifacts(a => a.source === "module-load" && a.name === "report.json", true); fromJudged = false; }
+  if (!found.length) {
+    return h("div", {}, h("h1", { text: "Load and capacity" }),
+      empty("No load run", "No run lists a module-load report.json. Run a load test (module-load), then the quality check."));
+  }
+  const reports = [];
+  for (const f of found) reports.push({ ...f, report: await api(artifactUrl(f.run, f.artifact)) });
+  const history = await api("/history");
+  const root = h("div", {});
+  let index = 0;
+  const draw = () => {
+    const current = reports[index];
+    replace(root, 
+      h("h1", { text: "Load and capacity" }),
+      h("p", { class: "sub", text: (fromJudged ? "The judged run " : "The newest run with a load report, ")
+        + current.run.runId + "." }),
+      reports.length > 1 ? h("div", { class: "toolbar" }, seg(reports.map((r, i) => ({ value: i,
+        label: (r.report.capacity && r.report.capacity.scenario) || r.artifact.path })), index, v => { index = v; draw(); },
+      "Load report")) : null,
+      present(current.report) ? loadReport(current) : empty("Report not readable", current.report.missing),
+      capacityHistory(history));
+  };
+  draw();
+  return root;
+}
+
+function loadReport({ run, artifact, report }) {
+  const m = report.metrics || {};
+  const c = report.capacity;
+  return h("div", { class: "stack" },
+    h("div", { class: "grid tiles" },
+      tile("Outcome", pill(report.outcome), report.detail || "k6 " + (report.k6Version || "")),
+      tile("Requests/s", fmt(m.requestsPerSecond, 1), fmt(m.requests) + " requests, " + fmt(m.iterations) + " iterations"),
+      tile("p95", fmt(m.p95Millis, 1) + " ms", "over the whole run"),
+      tile("Errors", pct(m.errorRate), fmt(m.droppedIterations) + " dropped iterations"),
+      tile("Thresholds", fmt((m.thresholds || 0) - (m.failedThresholds || 0)) + " of " + fmt(m.thresholds), "held",
+        (m.emptyThresholds || 0) ? h("div", { class: "note", text: m.emptyThresholds + " had no data" }) : null)),
+    c ? capacityCard(c) : card("Capacity", h("p", { class: "muted", text: "This run was not a capacity staircase." })),
+    card("Evidence", h("p", {}, evidenceLink(run, artifact, "report.json"), " · run ", h("span", { class: "mono", text: run.dir })),
+      report.dashboardUrl ? h("p", {}, "Live series: ", h("a", { href: report.dashboardUrl, target: "_blank",
+        rel: "noopener noreferrer", text: "Grafana dashboard" })) : null));
+}
+
+function capacityCard(c) {
+  const steps = c.steps || [];
+  return h("div", { class: "stack" },
+    h("div", { class: "grid tiles" },
+      tile("Sustained", fmt(c.sustainedRate) + "/s", "the highest step every step up to it held"),
+      tile("First step that broke", c.breakingRate ? fmt(c.breakingRate) + "/s" : "None", c.breakingRate ? "" : "every step held"),
+      tile("Peak successful req/s", fmt(c.peakOkRequestsPerSecond, 1), c.peakRate ? "at the " + fmt(c.peakRate) + "/s step" : ""),
+      c.requiredRate ? tile("Required", fmt(c.requiredRate) + "/s", c.requiredMet ? "met" : "not met",
+        pill(c.requiredMet ? "PASS" : "FAIL", c.requiredMet ? "met" : "not met")) : null),
+    card("Successful requests per second at each step", staircase(steps, c),
+      h("div", { class: "legend" }, h("span", {}, h("span", { class: "sw sw-accent" }), "held"),
+        h("span", {}, h("span", { class: "sw sw-fail" }), "broke"),
+        h("span", {}, h("span", { class: "sw sw-offered" }), "offered rate")),
+      h("p", { class: "muted", text: "A step holds when p95 ≤ " + fmt(c.maxP95Millis) + " ms, errors ≤ " + pct(c.maxErrorRate)
+        + " and at least " + pct(c.minDelivered) + " of the offered iterations were delivered, for "
+        + fmt(c.stepHoldSeconds) + " s." })),
+    card("Steps", table([
+      { label: "Offered/s", num: true, cell: st => fmt(st.offeredRate) },
+      { label: "Delivered", num: true, cell: st => pct(st.deliveredShare) },
+      { label: "OK req/s", num: true, cell: st => fmt(st.okRequestsPerSecond, 1) },
+      { label: "p95 ms", num: true, cell: st => fmt(st.p95Millis, 1) },
+      { label: "Errors", num: true, cell: st => pct(st.errorRate) },
+      { label: "Held", cell: st => pill(st.held ? "PASS" : "FAIL", st.held ? "held" : "broke") },
+      { label: "Why", cell: st => (st.reasons || []).join("; ") },
+    ], steps)));
+}
+
+function staircase(steps, c) {
+  const w = 760, hgt = 240, left = 48, bottom = 28, top = 12;
+  const max = Math.max(1, ...steps.map(st => Math.max(st.offeredRate || 0, st.okRequestsPerSecond || 0)));
+  const plotW = w - left - 8, plotH = hgt - top - bottom, band = plotW / Math.max(steps.length, 1);
+  const y = v => top + plotH - v / max * plotH;
+  const ticks = [0, max / 2, max];
+  return s("svg", { class: "chart", viewBox: `0 0 ${w} ${hgt}`, role: "img",
+    "aria-label": "Successful requests per second for " + steps.length + " steps; the table below holds the same numbers" },
+  ticks.map(t => [s("line", { class: "grid-line", x1: left, x2: w - 8, y1: y(t), y2: y(t) }),
+    s("text", { class: "tick", x: left - 6, y: y(t) + 4, "text-anchor": "end", text: fmt(t) })]),
+  steps.map((st, i) => {
+    const x = left + i * band + band * 0.2, bw = band * 0.6, ok = st.okRequestsPerSecond || 0;
+    return s("g", {},
+      s("title", { text: fmt(st.offeredRate) + "/s offered: " + fmt(ok, 1) + " ok req/s, p95 " + fmt(st.p95Millis, 1)
+        + " ms, " + (st.held ? "held" : "broke") }),
+      s("rect", { class: "bar" + (st.held ? "" : " broke"), x, width: bw, y: y(ok), height: Math.max(y(0) - y(ok), 0), rx: 4 }),
+      s("line", { class: "axis", x1: x, x2: x + bw, y1: y(st.offeredRate || 0), y2: y(st.offeredRate || 0), "stroke-dasharray": "3 3" }),
+      s("text", { class: "tick", x: x + bw / 2, y: hgt - 10, "text-anchor": "middle", text: fmt(st.offeredRate) + "/s" }));
+  }),
+  s("line", { class: "axis", x1: left, x2: w - 8, y1: y(0), y2: y(0) }));
+}
+
+function capacityHistory(history) {
+  const rows = [];
+  for (const entry of (history.entries || [])) {
+    for (const [scenario, cap] of Object.entries(entry.capacity || {})) rows.push({ entry, scenario, cap });
+  }
+  if (!rows.length) return null;
+  return card("Capacity history", h("p", { class: "muted", text: "Runs are compared only under the same plan." }),
+    table([
+      { label: "Recorded", cell: r => r.entry.recordedAt.replace("T", " ").slice(0, 16) },
+      { label: "Run", cell: r => h("span", { class: "mono", text: r.entry.runId || "—" }) },
+      { label: "Scenario", cell: r => r.scenario },
+      { label: "Sustained/s", num: true, cell: r => fmt(r.cap.sustainedRate) },
+      { label: "Broke at/s", num: true, cell: r => fmt(r.cap.breakingRate) },
+      { label: "Peak OK/s", num: true, cell: r => fmt(r.cap.peakOkRequestsPerSecond, 1) },
+      { label: "Plan", cell: r => h("span", { class: "muted", text: r.cap.plan || "" }) },
+    ], rows.reverse()));
+}
+
+// ---------- vulnerabilities ----------
+
+async function security() {
+  const sources = await artifacts(a => (a.source === "module-security" && a.name === "security-findings.json")
+    || (a.source === "module-security-audit" && a.name.endsWith(".json")));
+  const findings = [];
+  const checked = [];
+  for (const { run, artifact } of sources) {
+    const doc = await api(artifactUrl(run, artifact));
+    if (!present(doc)) continue;
+    const add = (list, engine, asset, link) => (list || []).forEach(f => findings.push({ ...f, engine, asset, link }));
+    if (artifact.source === "module-security") {
+      add(doc.findings, "module-security", null, { run, artifact });
+      checked.push({ engine: "module-security", asset: "", status: doc.measured ? (doc.complete ? "MEASURED" : "INCOMPLETE") : "NOT_MEASURED",
+        reason: (doc.coverage || []).filter(c => c.status === "not_measured").length + " checks not measured" });
+    } else {
+      const jobs = (doc.assessment || doc).jobs || [];
+      for (const job of jobs) {
+        add(job.security && job.security.findings, job.engine, job.asset, { run, artifact });
+        checked.push({ engine: job.engine, asset: job.asset, status: job.status, reason: job.reason || "" });
+      }
+    }
+  }
+  const root = h("div", {});
+  if (!sources.length) {
+    return h("div", {}, h("h1", { text: "Vulnerabilities" }),
+      empty("No security report in the judged run", "module-security writes security-findings.json; SecurityAuditCli writes its "
+        + "assessment. Neither is listed in the run's manifest."));
+  }
+  const rank = f => { const i = SEVERITIES.indexOf(String(f.severity).toLowerCase()); return i < 0 ? 99 : i; };
+  findings.sort((a, b) => rank(a) - rank(b) || String(a.id).localeCompare(String(b.id)));
+  let severity = "all", engine = "all", selected = -1;
+  const engines = [...new Set(findings.map(f => f.engine))];
+  const draw = () => {
+    const shown = findings.filter(f => (severity === "all" || String(f.severity).toLowerCase() === severity)
+      && (engine === "all" || f.engine === engine));
+    const counts = SEVERITIES.map(sv => [sv, findings.filter(f => String(f.severity).toLowerCase() === sv).length]);
+    replace(root, 
+      h("h1", { text: "Vulnerabilities" }),
+      h("p", { class: "sub", text: findings.length + " findings from " + sources.length + " report files. The console shows "
+        + "what the value-free reports hold: never a secret value." }),
+      h("div", { class: "grid tiles" }, counts.map(([sv, n]) => tile(sv, fmt(n), null, pill(sv)))),
+      h("div", { class: "toolbar" },
+        seg([{ value: "all", label: "All" }, ...SEVERITIES.map(sv => ({ value: sv, label: sv }))], severity,
+          v => { severity = v; selected = -1; draw(); }, "Severity"),
+        engines.length > 1 ? seg([{ value: "all", label: "All engines" }, ...engines.map(e => ({ value: e, label: e }))],
+          engine, v => { engine = v; selected = -1; draw(); }, "Engine") : null,
+        h("span", { class: "count", text: shown.length + " of " + findings.length })),
+      h("div", { class: "grid two" },
+        card("Findings, most severe first", shown.length ? table([
+          { label: "Severity", cell: f => pill(String(f.severity).toLowerCase(), String(f.severity)) },
+          { label: "Finding", cell: f => h("div", {}, h("strong", { text: f.check || f.id }), h("div", { class: "mono muted", text: f.target || "" })) },
+          { label: "Engine", cell: f => f.engine },
+          { label: "Status", cell: f => f.status || "" },
+        ], shown, (row, i) => { selected = i; draw(); }, selected) : h("p", { class: "muted", text: "No finding matches." })),
+        h("div", { class: "stack" },
+          selected >= 0 && shown[selected] ? findingDetail(shown[selected]) : null,
+          card("What was checked", table([
+            { label: "Engine", cell: c => c.engine },
+            { label: "Asset", cell: c => c.asset || "" },
+            { label: "Status", cell: c => pill(c.status) },
+            { label: "Note", cell: c => c.reason },
+          ], checked)))));
+  };
+  draw();
+  return root;
+}
+
+function findingDetail(f) {
+  return card(f.check || f.id, h("dl", { class: "kv" },
+    h("dt", { text: "Severity" }), h("dd", {}, pill(String(f.severity).toLowerCase(), String(f.severity))),
+    h("dt", { text: "Target" }), h("dd", { class: "mono", text: f.target || "—" }),
+    h("dt", { text: "Engine" }), h("dd", { text: f.engine + (f.asset ? " · " + f.asset : "") }),
+    h("dt", { text: "Status" }), h("dd", { text: (f.status || "—") + (f.reason ? " — " + f.reason : "") }),
+    h("dt", { text: "OWASP" }), h("dd", { text: f.owasp || "—" }),
+    h("dt", { text: "Evidence" }), h("dd", { text: f.evidence || "—" }),
+    h("dt", { text: "Key" }), h("dd", { class: "mono", text: f.id || "—" }),
+    h("dt", { text: "Report" }), h("dd", {}, evidenceLink(f.link.run, f.link.artifact))));
+}
+
+// ---------- release ----------
+
+async function release() {
+  const report = await api("/release");
+  if (!present(report)) {
+    return h("div", {}, h("h1", { text: "Release" }),
+      empty("No release check yet", "Run testforge-quality release: it writes release.json next to quality.json."));
+  }
+  return h("div", {},
+    h("h1", {}, "Release ", pill(report.verdict)),
+    h("p", { class: "sub", text: "Run " + report.runId + ". READY needs every required dimension measured and nothing "
+      + "blocking failing; an accepted issue ships as a risk with its owner and expiry." }),
+    h("div", { class: "grid two" },
+      h("div", { class: "stack" },
+        card("Blocking (" + (report.blockers || []).length + ")", (report.blockers || []).length
+          ? h("ul", { class: "plain" }, report.blockers.map(b => h("li", { text: b }))) : h("p", { class: "muted", text: "Nothing blocks." })),
+        (report.unmeasured || []).length ? card("Not measured", h("ul", { class: "plain" }, report.unmeasured.map(u => h("li", { text: u }))))
+          : null,
+        card("Dimensions", table([
+          { label: "Dimension", cell: d => h("strong", { text: d.name }) },
+          { label: "Role", cell: d => d.role },
+          { label: "Status", cell: d => pill(d.status) },
+          { label: "Score", num: true, cell: d => fmt(d.score) },
+          { label: "Open issues", num: true, cell: d => fmt(d.openIssues) },
+        ], report.dimensions || []))),
+      card("Accepted risks shipped (" + (report.risks || []).length + ")", (report.risks || []).length ? table([
+        { label: "Dimension", cell: r => r.dimension },
+        { label: "Issue", cell: r => h("span", { class: "mono", text: r.issue }) },
+        { label: "Owner", cell: r => r.owner || "—" },
+        { label: "Until", cell: r => r.expired ? pill("FAIL", "expired " + (r.until || "")) : (r.until || "no expiry") },
+        { label: "Reason", cell: r => r.reason || "" },
+      ], report.risks) : h("p", { class: "muted", text: "No accepted risk." }))));
+}
+
+// ---------- runs ----------
+
+async function runs(args) {
+  const list = await api("/runs");
+  if (!Array.isArray(list) || !list.length) {
+    return h("div", {}, h("h1", { text: "Runs and artifacts" }), empty("No runs", "No directory under the runs directory holds a manifest.json."));
+  }
+  let selected = Math.max(0, list.findIndex(r => r.dir === args[0]));
+  const root = h("div", {});
+  const draw = async () => {
+    const run = list[selected];
+    const manifest = await api("/runs/" + encodeURIComponent(run.dir));
+    replace(root, 
+      h("h1", { text: "Runs and artifacts" }),
+      h("p", { class: "sub", text: "What each module registered in a run's manifest.json. Open a file to see the evidence "
+        + "behind a number." }),
+      h("div", { class: "grid two" },
+        card("Runs, newest first", table([
+          { label: "Run", cell: r => h("span", { class: "mono", text: r.dir }) },
+          { label: "Artifacts", num: true, cell: r => fmt(r.artifacts) },
+          { label: "Sources", cell: r => (r.sources || []).join(", ") },
+        ], list, (row, i) => { selected = i; history.replaceState(null, "", "#/runs/" + encodeURIComponent(row.dir)); draw(); }, selected)),
+        card("Run " + run.runId, present(manifest) ? table([
+          { label: "Source", cell: a => a.source },
+          { label: "Name", cell: a => a.served ? evidenceLink(run, a, a.path || a.name) : h("span", { text: a.path || a.name }) },
+          { label: "Opens", cell: a => a.served ? pill("PASS", "yes") : h("span", { class: "muted", text: a.unavailable || "no" }) },
+        ], manifest.artifacts || []) : empty("Manifest not readable", manifest.missing))));
+  };
+  await draw();
+  return root;
+}
+
+// ---------- start ----------
+
+document.getElementById("drawer-close").addEventListener("click", () => { document.getElementById("drawer").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("drawer").hidden = true; });
+document.getElementById("reload").addEventListener("click", () => { state.cache.clear(); project(); route(); });
+window.addEventListener("hashchange", route);
+project();
+route();
