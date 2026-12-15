@@ -4,7 +4,8 @@ Set TF to the absolute path of a trusted TestForge checkout. Start in the
 application directory with Python 3.9+ and JDK 21.
 
 ```sh
-"$TF/forge" inspect .
+"$TF/forge" find "check HTTP 200"
+"$TF/forge" show http
 "$TF/forge" show http
 "$TF/forge" doctor http
 "$TF/forge" run http --port 8080 --path /health --out qa-http
@@ -12,7 +13,27 @@ application directory with Python 3.9+ and JDK 21.
 "$TF/forge" run http --port 8080 --path /health --out qa-http --update
 ```
 
-The HTTP example expects an existing local service returning 200. Inspection
+The HTTP example expects an existing local service returning 200.
+
+## Choose a recipe
+
+`find` matches English and Russian keywords against a local dictionary for
+all 28 cards. It reads no application files and runs no checks. Exact IDs
+also work. More specific groups of matching words rank first.
+
+```sh
+"$TF/forge" find "проверить авторизацию API" --limit 1
+"$TF/forge" find "compare database snapshots"
+"$TF/forge" find "OpenAPI"
+```
+
+Read `matches[].goal` to confirm the scope. Run the returned `next` subcommand
+with forge to see the sample and required fields. Empty matches means the
+query was unrecognized. Try a tool name or `list`. Avoid secrets in queries.
+
+## Optional project inspection
+
+Use `"$TF/forge" inspect .` when you need stack hints. Inspection
 looks for stack hints in known manifests and reports evidence and missing inputs.
 Review the suggestions, especially in monorepos. It runs no project commands.
 `ready` counts input candidates. Service availability and Gradle resolution

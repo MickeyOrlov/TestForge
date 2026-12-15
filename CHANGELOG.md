@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- `forge find` ranks local recipe cards by task in English or Russian.
+  Project inspection is optional.
 - Local `forge` commands for stack detection, prerequisite checks, managed
   updates, reruns, ordered project checks with a JUnit quality gate and local CI.
 - Standalone consumer recipes with project inputs for all 28 modules,

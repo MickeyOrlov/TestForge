@@ -16,6 +16,8 @@ integer `version` and string `status`. Help is human-readable.
 
 | Arguments | Result |
 |---|---|
+| `find "check API authorization"` | Up to three ranked matches with ID, goal, inputs, live support and next command. Use `--limit 1` through `--limit 10`. |
+| `inspect .` | Optional project scan for stack hints and input candidates. |
 | `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
 | `show db` | Module closure, source example, fixture and guide. |
 | `doctor` | Checks the local wrapper, Java, JDK and available tools. Add a recipe ID for its specific prerequisites. Gradle resolves its JDK 21 toolchain and dependencies at build time. |

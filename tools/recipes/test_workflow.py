@@ -2,10 +2,64 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import forge
 import managed
 import workflow
+import search
+
+
+class TaskSearch(unittest.TestCase):
+    def test_tasks(self):
+        queries = {
+            "a11y": "проверить доступность страницы",
+            "api-codegen": "generate an OpenAPI client",
+            "api-discovery": "список операций OpenAPI",
+            "api-explorer": "validate JSON response against OpenAPI",
+            "api-fuzz": "скрыть параметры URL",
+            "auth": "проверить авторизацию API",
+            "contract": "проверить контракт API",
+            "contract-monitor": "compare message shapes",
+            "data": "создать тестовые данные",
+            "db": "проверить значение в PostgreSQL",
+            "db-contract": "сравнить снимки БД",
+            "faults": "check toxiproxy routes",
+            "flow": "verify transitions",
+            "gherkin": "resolve cucumber variables",
+            "http": "проверить доступность API",
+            "kafka": "прочитать сообщение из Кафки",
+            "load": "нагрузочное тестирование",
+            "mail": "проверить тему письма",
+            "mobile-appium": "select Android device",
+            "mock": "match WireMock request",
+            "quality": "проверить отчёт JUnit",
+            "rabbitmq": "AMQP queue",
+            "reporting": "сводка отчётов",
+            "security": "check HTTP security headers",
+            "security-audit": "аудит безопасности",
+            "state": "проверить теги состояния",
+            "web": "прогреть страницу",
+            "web-playwright": "проверить видимость элемента на странице",
+        }
+        self.assertEqual(set(queries), set(forge.engine.CARDS))
+        self.assertEqual(set(queries), set(search.TASKS))
+        with patch("discovery.inspect_project", side_effect=AssertionError):
+            for name, query in queries.items():
+                with self.subTest(recipe=name):
+                    for text in (query, name, "module-" + name):
+                        hit = forge.main(["find", text, "--limit", "1"])["matches"][0]
+                        self.assertEqual(hit["id"], name)
+                        self.assertEqual(forge.main(hit["next"].split())["recipe"], name)
+
+    def test_boundaries(self):
+        self.assertEqual(forge.main(["find", "check", "API", "authorization"])["matches"][0]["id"], "auth")
+        self.assertEqual(forge.main(["find", "check Kafka message payload"])["matches"][0]["id"], "kafka")
+        self.assertEqual(forge.main(["find", "unknown", "task"])["matches"], [])
+        self.assertEqual(len(forge.main(["find", "openapi", "--limit", "2"])["matches"]), 2)
+        for args in [[], ["!!!"], ["db", "--limit", "0"], ["db", "--limit", "11"]]:
+            with self.assertRaises(ValueError):
+                forge.main(["find", *args])
 
 
 class Workflows(unittest.TestCase):

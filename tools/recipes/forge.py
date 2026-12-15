@@ -11,6 +11,7 @@ import engine
 import diagnostics
 import discovery
 import workflow
+import search
 
 
 class Parser(argparse.ArgumentParser):
@@ -22,7 +23,10 @@ def main(argv):
     parser = Parser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
-    cmd = actions.add_parser("inspect")
+    cmd = actions.add_parser("find", help="find recipes by task in English or Russian", allow_abbrev=False)
+    cmd.add_argument("query", nargs="+")
+    cmd.add_argument("--limit", type=int, default=3)
+    cmd = actions.add_parser("inspect", help="optionally detect project stack and inputs")
     cmd.add_argument("directory", nargs="?", default=".")
     cmd.add_argument("--write", action="store_true", help="create forge-plan.json at the project root")
     cmd = actions.add_parser("doctor")
@@ -58,6 +62,8 @@ def main(argv):
         cmd.add_argument("--offline", action="store_true", help="Gradle offline mode")
         cmd.add_argument("--demo", action="store_true", help="use repository fixtures")
     args = parser.parse_args(argv)
+    if args.action == "find":
+        return search.find(engine.CARDS, " ".join(args.query), args.limit)
     if args.action == "list":
         return dict(status="OK", recipes=[dict(id=k, goal=v["goal"], inputs=v["inputs"], live="live" in v)
                                            for k, v in engine.CARDS.items()])

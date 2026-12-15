@@ -147,11 +147,15 @@ fixture and a project check. Use `show <id>` for inputs and examples.
 PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
 
 ```bash
-./forge inspect ../my-app
+./forge find "check HTTP 200"
+./forge show http
 ./forge doctor http
 ./forge run http --demo --out ../qa-demo
 ./forge rerun ../qa-demo
 ```
+
+Search by task in English or Russian. Use `./forge inspect ../my-app` optionally
+for stack hints and existing project inputs.
 
 [Project workflows](tools/recipes/workflows.md) covers generating a plan,
 refreshing inputs while preserving edits, and combining results in a quality gate.
