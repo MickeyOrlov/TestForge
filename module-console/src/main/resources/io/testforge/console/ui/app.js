@@ -81,7 +81,7 @@ function table(columns, rows, onRow, selected) {
       "aria-selected": onRow ? String(selected === i) : null,
       onclick: onRow ? () => onRow(row, i) : null,
       onkeydown: onRow ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRow(row, i); } } : null,
-    }, columns.map(c => h("td", { class: c.num ? "num" : null }, c.cell(row))));
+    }, columns.map(c => h("td", { class: c.num ? "num" : c.nowrap ? "nowrap" : null }, c.cell(row))));
     return tr;
   });
   return h("div", { class: "scroll" }, h("table", { class: "t" }, h("thead", {}, head), h("tbody", {}, body)));
@@ -150,9 +150,9 @@ const artifactUrl = (run, artifact) => "/runs/" + encodeURIComponent(run.dir) + 
 
 // ---------- shell ----------
 
-const VIEWS = { overview, quality, load, security, release, history: historyView, compare: compareView, runs };
+const VIEWS = { overview, quality, load, security, release, history: historyView, compare: compareView, runs, jobs: jobsView };
 const TITLES = { overview: "Overview", quality: "Quality", load: "Load and capacity", security: "Vulnerabilities",
-  release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts" };
+  release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts", jobs: "Jobs" };
 
 let drawing = 0;
 let lastView = null;
@@ -807,6 +807,161 @@ function timingCard(title, all) {
     { label: "Change", num: true, cell: r => h("span", { class: (r.ratio ?? 1) > 1 ? "down" : (r.ratio ?? 1) < 1 ? "up" : "muted",
       text: ratio(r.ratio) }) },
   ], rows.slice(0, 15)) : h("p", { class: "muted", text: all.length ? "No change." : "Nothing recorded in both runs." }));
+}
+
+// ---------- jobs ----------
+
+async function live(path, options) {
+  const response = await fetch("/api" + path, { ...options, headers: { Accept: "application/json", ...(options && options.headers) } });
+  const body = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, body };
+}
+
+async function action(path, body) {
+  const session = await api("/session");
+  return live(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Console-Token": session.token },
+    body: JSON.stringify(body || {}) });
+}
+
+const TRAFFIC = { NONE: ["PASS", "no traffic"], PASSIVE: ["INFO", "passive traffic"], ACTIVE: ["WARN", "active traffic"] };
+const RUN_STATE = { RUNNING: ["INFO", "running"], SUCCEEDED: ["PASS", "succeeded"], FAILED: ["FAIL", "failed"],
+  CANCELLED: ["WARN", "cancelled"], TIMED_OUT: ["FAIL", "timed out"], NOT_STARTED: ["FAIL", "not started"] };
+const trafficPill = t => pill(TRAFFIC[t][0], TRAFFIC[t][1]);
+const statePill = s => pill((RUN_STATE[s] || [null])[0], (RUN_STATE[s] || [null, s])[1]);
+
+const JOBS_EXAMPLE = `jobs:
+  example-tests:
+    title: Example tests
+    kind: gradle                 # gradle | quality | security-audit | load | command
+    command: ["./gradlew", "--no-daemon", ":example-tests:test"]
+    environment: local
+    traffic: none                # none | passive | active
+  quality:
+    kind: quality
+    command: ["module-quality/build/install/testforge-quality/bin/testforge-quality", "check"]
+  shop-load:
+    kind: load
+    traffic: active
+    targets: ["http://127.0.0.1:8080"]
+    command: ["./gradlew", "--no-daemon", ":example-tests:loadTest"]
+    timeout: 20m`;
+
+function confirmTraffic(job) {
+  return new Promise(resolve => {
+    const box = h("input", { type: "checkbox", id: "confirm-box" });
+    const start = h("button", { type: "button", class: "btn primary", disabled: true, text: "Start " + job.title });
+    box.addEventListener("change", () => { start.disabled = !box.checked; });
+    const dialog = h("dialog", { class: "modal", "aria-labelledby": "confirm-title" },
+      h("h2", { id: "confirm-title", text: "Start " + job.title + "?" }),
+      h("p", {}, "This job sends ", trafficPill(job.traffic), " to:"),
+      h("ul", { class: "plain targets" }, job.targets.map(t => h("li", { class: "mono", text: t }))),
+      h("p", { class: "muted", text: "Environment " + job.environment + ". The targets come from " + "testforge.yml"
+        + "; the console cannot change them." }),
+      h("label", { class: "check", for: "confirm-box" }, box, " These targets are ours, and they may receive this traffic now."),
+      h("div", { class: "modal-actions" },
+        h("button", { type: "button", class: "btn", text: "Cancel", onclick: () => { dialog.close(); resolve(false); } }),
+        start));
+    start.addEventListener("click", () => { dialog.close(); resolve(true); });
+    dialog.addEventListener("cancel", () => resolve(false));
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+async function jobsView(args) {
+  const root = h("div", {});
+  let selected = args[0] || null;
+  let message = null;
+  const logState = { id: null, lines: [], last: 0, dropped: 0 };
+
+  const startJob = async job => {
+    let confirmed = false;
+    if (job.traffic !== "NONE") {
+      confirmed = await confirmTraffic(job);
+      if (!confirmed) return;
+    }
+    const answer = await action("/jobs/" + encodeURIComponent(job.id) + "/start", { confirmTraffic: confirmed });
+    if (answer.ok) { selected = answer.body.id; message = null; history.replaceState(null, "", "#/jobs/" + selected); }
+    else message = answer.body.error || "the console refused: " + answer.status;
+    await draw();
+  };
+
+  const cancel = async id => {
+    const answer = await action("/executions/" + id + "/cancel");
+    if (!answer.ok) message = answer.body.error || "could not cancel: " + answer.status;
+    await draw();
+  };
+
+  const draw = async () => {
+    const catalog = await live("/jobs");
+    if (!catalog.ok) { replace(root, h("h1", { text: "Jobs" }), empty("Jobs not readable", catalog.body.error)); return; }
+    const c = catalog.body;
+    const running = c.executions.find(e => e.state === "RUNNING");
+    if (!selected && c.executions.length) selected = c.executions[0].id;
+    const current = c.executions.find(e => e.id === selected) || null;
+    replace(root,
+      h("h1", { text: "Jobs" }),
+      h("p", { class: "sub", text: "Only the jobs declared in " + c.file + " can start, one at a time. A job that sends "
+        + "traffic asks first; every start, cancel and refusal is written to the audit log." }),
+      message ? h("p", { class: "alert", role: "alert", text: message }) : null,
+      !c.present ? h("div", { class: "stack" }, empty("No " + c.file + " in the project",
+        "Declare the jobs the console may start, review the file like code, then reload."),
+      card("Example", h("pre", { class: "code", text: JOBS_EXAMPLE }))) : null,
+      c.problems.length ? card("Left out of " + c.file + " (" + c.problems.length + ")",
+        h("ul", { class: "plain" }, c.problems.map(p => h("li", { text: p })))) : null,
+      c.jobs.length ? card("Declared jobs", table([
+        { label: "Job", cell: j => h("div", {}, h("strong", { text: j.title }), h("div", { class: "muted mono", text: j.id })) },
+        { label: "Kind", nowrap: true, cell: j => j.kind },
+        { label: "Environment", nowrap: true, cell: j => j.environment },
+        { label: "Traffic", cell: j => h("div", {}, trafficPill(j.traffic),
+          j.targets.length ? h("div", { class: "mono muted small", text: j.targets.join(", ") }) : null) },
+        { label: "Command", cell: j => h("code", { class: "cmd", text: j.command.join(" ") }) },
+        { label: "", nowrap: true, cell: j => h("button", { type: "button", class: "btn primary", disabled: !!running,
+          title: running ? running.title + " is running" : null, onclick: () => startJob(j),
+          text: j.traffic === "NONE" ? "Start" : "Start…" }) },
+      ], c.jobs)) : null,
+      c.executions.length ? h("div", { class: "grid two" },
+        card("Recent runs of jobs", table([
+          { label: "Job", cell: e => e.title },
+          { label: "State", cell: e => statePill(e.state) },
+          { label: "Started", cell: e => when(e.startedAt) },
+          { label: "Seconds", num: true, cell: e => fmt(e.seconds) },
+          { label: "Exit", num: true, cell: e => e.exitCode === null ? "—" : String(e.exitCode) },
+        ], c.executions, row => { selected = row.id; history.replaceState(null, "", "#/jobs/" + row.id); draw(); },
+        c.executions.indexOf(current))),
+        current ? await executionCard(current, logState, cancel) : null) : null);
+    if (current && current.state === "RUNNING") {
+      setTimeout(() => { if (root.isConnected) draw(); }, 1000);
+    }
+  };
+  await draw();
+  return root;
+}
+
+async function executionCard(execution, logState, cancel) {
+  if (logState.id !== execution.id) Object.assign(logState, { id: execution.id, lines: [], last: 0, dropped: 0 });
+  const answer = await live("/executions/" + execution.id + "?after=" + logState.last);
+  if (answer.ok) {
+    logState.lines.push(...answer.body.lines.map(l => l.text));
+    logState.last = answer.body.last;
+    logState.dropped = answer.body.dropped;
+    const overflow = logState.lines.length - 2000;
+    if (overflow > 0) logState.lines.splice(0, overflow);
+  }
+  const pre = h("pre", { class: "log", tabindex: "0", "aria-label": "Output of " + execution.title,
+    text: logState.lines.join("\n") || (execution.state === "RUNNING" ? "Waiting for output…" : "No output.") });
+  setTimeout(() => { pre.scrollTop = pre.scrollHeight; }, 0);
+  return card(execution.title,
+    h("div", { class: "toolbar" }, statePill(execution.state),
+      h("span", { class: "muted", text: fmt(execution.seconds) + " s" + (execution.exitCode === null ? "" : " · exit " + execution.exitCode) }),
+      execution.state === "RUNNING" ? h("button", { type: "button", class: "btn danger", text: "Cancel",
+        onclick: () => cancel(execution.id) }) : null),
+    execution.detail ? h("p", { class: "muted", text: execution.detail }) : null,
+    logState.dropped ? h("p", { class: "muted", text: logState.dropped + " earlier lines are not kept." }) : null,
+    pre,
+    execution.newRuns.length ? h("p", {}, "New runs: ", execution.newRuns.map((r, i) => [i ? ", " : "",
+      h("a", { href: "#/runs/" + encodeURIComponent(r), text: r })])) : null);
 }
 
 // ---------- start ----------
