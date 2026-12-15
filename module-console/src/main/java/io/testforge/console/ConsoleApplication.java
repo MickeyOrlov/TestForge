@@ -26,6 +26,10 @@ public class ConsoleApplication {
             "spring.mvc.problemdetails.enabled", "false");
 
     public static void main(String[] args) {
+        if (args.length > 0 && "export".equals(args[0])) {
+            ConsoleExportCli.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         SpringApplication application = new SpringApplication(ConsoleApplication.class);
         application.setDefaultProperties(DEFAULTS);
         application.run(arguments(args));

@@ -163,6 +163,39 @@ as any other — the release lists its owner.
 - **Off elsewhere.** Only the launcher sets `forge.console.enabled`; any other
   application with this module on its classpath is left as it was.
 
+## Static export
+
+The read-only views as one HTML file, for a CI artifact or a link in a review:
+
+```bash
+testforge-console export path/to/project --to build/testforge-console/console.html
+```
+
+It takes the same `--forge.console.*` settings and prints one JSON line naming the file (exit 0; 64 on a wrong
+argument; 1 when the file could not be written). The file needs no server and asks for nothing: the page, its
+style and script are inlined, every answer the views read is embedded, and its Content Security Policy allows
+only that inline code (by hash) and no connection. Opened from disk, it shows what the console would have shown
+when it was written: Overview, Quality, Load, Vulnerabilities, Coverage, Release, History, Compare, Runs and
+artifacts, Modules, and the declared jobs.
+
+- **Read-only.** No session token is embedded and no control works: no start, cancel, accept, quarantine or
+  promotion. The page says so where they would be.
+- **What is embedded.** The answers of the API, the manifests of up to 200 newest runs, and the served artifacts
+  of the judged runs first, then newer runs, until `--max-bytes` (25 MiB by default). A file left out says so
+  where it is opened; the JSON line counts them (`leftOut`). HTML artifacts are never embedded, as never served.
+- **Where it ends up.** Upload it like any other report. It holds what the reports hold — scores, issue keys,
+  finding targets, file contents the manifest lists, the project's `forge.*` settings with secret-looking values
+  hidden — so share it only as widely as those reports.
+
+In a GitHub Actions job after the quality gate:
+
+```yaml
+- run: module-console/build/install/testforge-console/bin/testforge-console export . --to build/console.html
+- uses: actions/upload-artifact@v4
+  with: { name: testforge-console, path: build/console.html }
+```
+
 ## Not yet
 
-A static export of the read-only views for CI artifacts. See the delivery steps in the spec.
+Team mode (jobs through the CI, decisions as pull requests) and the Generate view. See the delivery steps in the
+spec.
