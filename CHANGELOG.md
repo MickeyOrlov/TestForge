@@ -30,6 +30,14 @@ semantic versioning for its git tags.
   baseline is proposed by `testforge-quality baseline --to`, from the real history and baseline, into the file
   the gate reads; a linked config or baseline is changed where it lives; a baseline preview and a job never
   overlap.
+- module-console Coverage and Modules (the rest of step B1): Coverage shows the operations reached per
+  document, the access matrix role by operation, flow transitions taken and not, changed lines, mutants, and
+  each security check measured, not measured with its reason, or not applicable — from the judged run's reports,
+  a missing one shown NOT MEASURED. Modules lists every TestForge module: what it is for, whether a build file
+  of the project depends on it, its `forge.*` settings read-only (secret-looking values hidden, URL user
+  information dropped), what its dimensions said in the judged run or why they are NOT MEASURED, its files in
+  the run and its declared jobs. The catalog is checked against `settings.gradle` and each module's bound
+  prefixes.
 - module-quality `testforge-quality baseline --to <file>`: the baseline `baseline` would write, from the same
   inputs (history and current baseline included), written to `<file>` instead, with the run not recorded in the
   history; prints one JSON line naming the real baseline file.

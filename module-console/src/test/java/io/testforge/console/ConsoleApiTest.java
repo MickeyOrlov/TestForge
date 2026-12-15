@@ -64,6 +64,9 @@ class ConsoleApiTest {
                 .andExpect(content().json("{\"outcome\":\"PASSED\"}"));
         mvc.perform(get("/api/summary")).andExpect(jsonPath("$.quality").value(true))
                 .andExpect(jsonPath("$.release").value(false));
+        mvc.perform(get("/api/modules")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.modules[0].id").value("core"))
+                .andExpect(jsonPath("$.modules[0].used").value(false));
     }
 
     @Test
