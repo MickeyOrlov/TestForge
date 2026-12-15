@@ -74,7 +74,10 @@ The page itself is judged by TestForge: `./gradlew :example-tests:consoleBrowser
 in Chromium over real reports (`example-tests/src/test/resources/console-project`), axe from module-a11y at
 serious and above, no request outside the console and no console error; a job started and a traffic job left
 unconfirmed from the page; an acceptance previewed and written; the export opened from disk. Run it after any
-change to the page; a new view goes into its `VIEWS`.
+change to the page; a new view goes into its `VIEWS`. The same task runs `ConsoleScaleIT`: 1000 runs and 1000
+history entries made from the real ones; the list of runs and a run's page drawn within a second, the API within
+a second, and no view asking once per run (fewer than 50 requests). A view that needs "the newest run with X"
+opens only runs whose listing names X's source (`artifacts(filter, source)`), never every manifest.
 
 `./gradlew :example-tests:consoleZapTest` (the pinned ZAP image pulled; tag `containers`) runs `ConsoleZapIT`:
 module-security's ZAP in `api` mode over this API's GET operations (the fixture's real run, artifact and

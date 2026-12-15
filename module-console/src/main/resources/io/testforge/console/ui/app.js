@@ -146,17 +146,23 @@ async function judgedRuns() {
   return own ? [own] : [];
 }
 
-/** Every served artifact of the judged runs matching the filter, with its run. */
-async function artifacts(filter, everyRun) {
-  const runs = everyRun ? (await api("/runs")) : await judgedRuns();
+/**
+ * Every served artifact of the judged runs matching the filter, with its run. Given a source, the newest run
+ * holding a match instead: only runs whose listing names that source are opened, so a thousand runs without
+ * it cost one request, not a thousand.
+ */
+async function artifacts(filter, newestFrom) {
+  const all = newestFrom ? await api("/runs") : await judgedRuns();
+  const runs = (Array.isArray(all) ? all : [])
+    .filter(run => !newestFrom || (run.sources || []).includes(newestFrom));
   const found = [];
-  for (const run of Array.isArray(runs) ? runs : []) {
+  for (const run of runs) {
     const manifest = await api("/runs/" + encodeURIComponent(run.dir));
     if (!present(manifest)) continue;
     for (const artifact of manifest.artifacts || []) {
       if (artifact.served && filter(artifact)) found.push({ run, artifact });
     }
-    if (everyRun && found.length) break;
+    if (newestFrom && found.length) break;
   }
   return found;
 }
@@ -500,7 +506,10 @@ function decisionDialog(decision, done) {
 async function load() {
   let found = await artifacts(a => a.source === "module-load" && a.name === "report.json");
   let fromJudged = true;
-  if (!found.length) { found = await artifacts(a => a.source === "module-load" && a.name === "report.json", true); fromJudged = false; }
+  if (!found.length) {
+    found = await artifacts(a => a.source === "module-load" && a.name === "report.json", "module-load");
+    fromJudged = false;
+  }
   if (!found.length) {
     return h("div", {}, h("h1", { text: "Load and capacity" }),
       empty("No load run", "No run lists a module-load report.json. Run a load test (module-load), then the quality check."));

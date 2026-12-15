@@ -254,7 +254,7 @@ tasks.register("consoleBrowserTest", Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeEngines "junit-jupiter"; includeTags "browser" }
-    filter { includeTestsMatching "*ConsoleBrowserIT*" }
+    filter { includeTestsMatching "*ConsoleBrowserIT*"; includeTestsMatching "*ConsoleScaleIT*" }
     outputs.upToDateWhen { false }
 }
 
