@@ -18,6 +18,10 @@ semantic versioning for its git tags.
   `ZAP STARTUP failed (exit 125)`: the engine runs the pinned image with `--pull=never` and the runner
   never had it. The job now pulls the pinned image first; `architecture-tests` checks that it pulls the
   very reference `SecurityActiveProperties` pins.
+- module-quality `release`: an accepted issue the baseline already knew counted as open, so a blocking
+  dimension that failed only on such issues blocked the release instead of shipping them as accepted
+  risks (the delta files it as known, not accepted). The release now treats any live acceptance as
+  covering it; an expired one still blocks. Found on real runs while building the console mockup.
 
 ## [1.3.1] - 2026-12-14
 

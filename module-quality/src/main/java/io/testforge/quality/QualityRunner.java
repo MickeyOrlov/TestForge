@@ -219,12 +219,22 @@ public class QualityRunner {
         if (report.overall() == QualityStatus.NOT_MEASURED) {
             unmeasured.add("nothing measured");
         }
+        // the delta files an issue the baseline knew under "known" even when it is accepted too: for the
+        // release an issue is covered by any live acceptance (a pinned one that failed otherwise is new)
+        java.util.Set<String> liveAccepted = new java.util.HashSet<>();
+        for (String entry : properties.accepted()) {
+            if (!QualityBaseline.expired(properties.acceptedUntil().get(entry), today)) {
+                liveAccepted.add(QualityBaseline.acceptedKey(entry));
+            }
+        }
         for (QualityDimension dimension : report.dimensions()) {
             String name = dimension.name();
             String role = release.required().contains(name) ? "required"
                     : blocking.contains(name) ? "blocking" : "report only";
             List<String> accepted = dimension.delta() == null ? List.of() : dimension.delta().acceptedIssues();
-            List<String> open = dimension.issues().stream().filter(issue -> !accepted.contains(issue)).toList();
+            List<String> known = dimension.delta() == null ? List.of() : dimension.delta().knownIssues();
+            List<String> open = dimension.issues().stream().filter(issue -> !accepted.contains(issue)
+                    && !(known.contains(issue) && liveAccepted.contains(name + " " + issue))).toList();
             dimensions.add(new ReleaseReport.Dimension(name, dimension.status(), dimension.score(), role, open.size()));
             if (dimension.status() == QualityStatus.NOT_MEASURED) {
                 if (release.required().contains(name)) {
