@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- Standalone consumer recipes with project inputs for all 28 modules,
+  per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - `forge install` connects an existing application to a shared checkout
   with project skills for Codex, Claude Code and Cursor.
 - `forge find --starter` returns editable inputs and run arguments for a task.
@@ -15,8 +17,6 @@ semantic versioning for its git tags.
   Project inspection is optional.
 - Local `forge` commands for stack detection, prerequisite checks, managed
   updates, reruns, ordered project checks with a JUnit quality gate and local CI.
-- Standalone consumer recipes with project inputs for all 28 modules,
-  per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained
   (`capacity`: plan, sustained and breaking rate, peak successful requests/s). `load` lists them for the
   current run and over the earlier runs of the same plan; with `min-runs` of them, a sustained rate below
