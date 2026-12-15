@@ -127,3 +127,21 @@ h3 { font-size: 14px; margin: 0 0 8px; }
 .toolbar .btn { align-self: flex-end; }
 .down { color: var(--fail-ink); font-weight: 600; }
 .up { color: var(--pass-ink); font-weight: 600; }
+
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #4338ca; }
+.btn.danger { color: var(--fail-ink); border-color: #f1c4c0; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.alert { background: var(--fail-bg); color: var(--fail-ink); border-radius: 10px; padding: 10px 12px; }
+.small { font-size: 11.5px; }
+code.cmd { background: #f4f5f7; border-radius: 6px; padding: 2px 6px; display: inline-block; overflow-wrap: anywhere; }
+pre.code { background: #f9fafb; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; overflow: auto; }
+pre.log { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; margin: 10px 0 0; height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.modal { border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; max-width: 520px; width: 92vw; box-shadow: 0 20px 50px rgba(16,24,40,.2); color: var(--ink); }
+dialog.modal::backdrop { background: rgba(15,23,42,.35); backdrop-filter: blur(3px); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
+.targets { margin: 8px 0 12px; }
+.t td.nowrap { white-space: nowrap; }
+.btn { white-space: nowrap; }
+code.cmd { max-width: 460px; }

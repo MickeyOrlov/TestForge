@@ -130,7 +130,7 @@ class ConsoleFilesTest {
     @Test
     void aFileOverTheLimitIsListedNotServed() {
         ConsoleFiles small = new ConsoleFiles(new ConsoleProperties(true, project.toString(), null, null, null, 4L,
-                null), mapper);
+                null, null, null, null), mapper);
 
         assertThatThrownBy(() -> small.artifact("20261215-090000-000-aaaaaa", 0))
                 .isInstanceOf(ConsoleFiles.Unavailable.class)

@@ -38,10 +38,47 @@ public class TestForgeConsoleAutoConfiguration {
         return new ConsoleController(files);
     }
 
+    /** Holds the session token a page reads from {@code /api/session}; new on every start. */
+    public record ConsoleSession(String token) {
+        static ConsoleSession create() {
+            byte[] bytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(bytes);
+            return new ConsoleSession(java.util.HexFormat.of().formatHex(bytes));
+        }
+    }
+
     @Bean
-    public FilterRegistrationBean<ConsoleGuardFilter> consoleGuardFilter(ConsoleProperties properties) {
+    public ConsoleSession consoleSession() {
+        return ConsoleSession.create();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ConsoleAudit consoleAudit(ConsoleProperties properties, ObjectProvider<ObjectMapper> mapper) {
+        return new ConsoleAudit(properties.resolve(properties.auditFile()), mapper.getIfAvailable(ObjectMapper::new),
+                java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public JobRunner jobRunner(ConsoleProperties properties, ConsoleFiles files, ConsoleAudit audit) {
+        return new JobRunner(properties, () -> ConsoleJobs.read(properties), () -> {
+            java.util.Set<String> dirs = new java.util.LinkedHashSet<>();
+            files.runs().forEach(run -> dirs.add(run.path("dir").asText()));
+            return dirs;
+        }, audit, java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    public JobController jobController(ConsoleProperties properties, JobRunner runner, ConsoleSession session) {
+        return new JobController(properties, runner, session.token());
+    }
+
+    @Bean
+    public FilterRegistrationBean<ConsoleGuardFilter> consoleGuardFilter(ConsoleProperties properties,
+                                                                          ConsoleSession session) {
         FilterRegistrationBean<ConsoleGuardFilter> registration =
-                new FilterRegistrationBean<>(new ConsoleGuardFilter(properties.allowedHosts()));
+                new FilterRegistrationBean<>(new ConsoleGuardFilter(properties.allowedHosts(), session.token()));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         registration.addUrlPatterns("/*");
         return registration;

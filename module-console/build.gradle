@@ -5,6 +5,8 @@ dependencies {
     api "com.fasterxml.jackson.core:jackson-databind"
     // the console is a local web page: Tomcat on 127.0.0.1, nothing else
     implementation "org.springframework.boot:spring-boot-starter-web"
+    // testforge.yml, read with a safe constructor
+    implementation "org.yaml:snakeyaml"
 }
 
 // testforge-console [project dir]: ./gradlew :module-console:installDist → build/install/testforge-console/bin
@@ -17,5 +19,6 @@ application {
 
 dependencies {
     testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testImplementation "org.awaitility:awaitility"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }

@@ -1,15 +1,16 @@
 # module-console
 
-A local, read-only web console over one project's runs: the quality verdict
+A local web console over one project's runs: the quality verdict
 with every dimension's formula, facts and issues; load and capacity per step;
 every security finding in one list; the release verdict with accepted risks;
-and each run's artifacts as the evidence behind a number. Spec:
-[issue #187](https://github.com/MickeyOrlov/TestForge/issues/187) (step B1).
+each run's artifacts as the evidence behind a number; and the jobs the
+project declares, started, watched and cancelled from the page. Spec:
+[issue #187](https://github.com/MickeyOrlov/TestForge/issues/187) (steps B1–B3).
 
 It reads the files the other modules already write — `quality.json`,
-`release.json`, the quality history and each run's `manifest.json` — and
-nothing else. It runs no test, changes no file and makes no request beyond
-loopback.
+`release.json`, the quality history and each run's `manifest.json`. The
+only thing it runs is a job declared in `testforge.yml`; the only file it
+writes is its audit log. It makes no request beyond loopback.
 
 ## Run it
 
@@ -38,6 +39,9 @@ testforge-console path/to/project \
 | `forge.console.history-dir` | `build/quality/history` | `forge.quality.history.dir`: `run-*.json` |
 | `forge.console.max-file-bytes` | 5 MiB | a larger artifact is listed, never served |
 | `forge.console.allowed-hosts` | `localhost`, `127.0.0.1`, `[::1]` | `Host` names the console answers to |
+| `forge.console.jobs-file` | `testforge.yml` | the jobs the console may start |
+| `forge.console.audit-file` | `build/testforge-console/audit.jsonl` | one line per start, cancel, timeout, finish and refusal |
+| `forge.console.max-log-lines` | 2000 | newest output lines kept per job run |
 
 ## Views
 
@@ -51,6 +55,45 @@ testforge-console path/to/project \
 | History | every recorded run with its overall verdict and revision; score per dimension over the runs; flaky tests (passed on a retry, or passed and failed on one revision); tests and operations slower than their median; capacity per scenario and plan | history `run-*.json` |
 | Compare two runs | any two recorded runs: scores and their change, tests whose outcome changed (broke, fixed, new, gone), durations and operation p95 recorded in both, capacity under the same plan or marked not comparable | history `run-*.json` |
 | Runs and artifacts | each run's manifest; opens a listed JSON, Markdown or text file | `manifest.json` |
+| Jobs | the declared jobs with kind, environment, traffic and targets; start one, watch its output, cancel it; the runs it left | `testforge.yml` |
+
+## Jobs
+
+The console starts only what `testforge.yml` declares — a file reviewed in
+the repository like any other code:
+
+```yaml
+jobs:
+  example-tests:
+    title: Example tests
+    kind: gradle                 # gradle | quality | security-audit | load | command
+    command: ["./gradlew", "--no-daemon", ":example-tests:test"]   # a list: never a shell line
+    environment: local
+    traffic: none                # none | passive | active; load and security-audit must say
+  shop-load:
+    kind: load
+    traffic: active
+    targets: ["http://127.0.0.1:8080"]   # required unless traffic is none; shown before it starts
+    command: ["./gradlew", "--no-daemon", ":example-tests:loadTest"]
+    timeout: 20m                 # default 30m, at most 6h
+    workdir: .                   # inside the project
+    env: { CI: "true" }          # added to the console's environment
+```
+
+- No request adds a job, edits a command, a target or a budget: the page
+  only names a declared job. A job the file gets wrong (a shell line, an
+  unknown key, traffic without targets, a workdir outside the project) is
+  left out and the reason shown.
+- A job with passive or active traffic starts only after its targets are
+  confirmed on the page. The targets themselves are guarded where the job's
+  own module guards them (the security audit's allowlist, the load module's
+  policy); the console shows them, it does not widen them.
+- One job runs at a time. Cancel, a timeout or stopping the console ends the
+  job and every process it started. Gradle's daemon is shared and outlives a
+  job: declare `--no-daemon` where that matters.
+- The page keeps the newest `max-log-lines` lines of output, as the job wrote
+  them (escape sequences removed). The output is the job's own: it is never
+  written to the audit log.
 
 The judged run is the one `quality.json` names (`runId`, comma-separated for
 several JVMs); without a quality report, the newest run that is not a gate's
@@ -66,7 +109,12 @@ stay in `quality.json`.
 
 ## Guarantees
 
-- **Read-only.** Only `GET` and `HEAD` are answered; nothing writes a file.
+- **Reads, or starts a declared job.** `GET` and `HEAD` read; the only `POST`s
+  start a declared job or cancel one, and need the session token the page
+  reads from `/api/session` plus, where the browser sends them, a same-origin
+  `Origin` and `Sec-Fetch-Site`. A page on another site can neither read the
+  token nor send the header: the console grants no CORS. Every start, cancel,
+  timeout, finish and refusal is appended to the audit log.
 - **Loopback.** It binds to `127.0.0.1`, and refuses any `Host` outside
   `allowed-hosts` (a page elsewhere cannot reach it through DNS rebinding).
 - **Only listed files.** An artifact is served only when a run's manifest
@@ -81,6 +129,5 @@ stay in `quality.json`.
 
 ## Not yet
 
-Modules catalog and coverage views,
-jobs (B3), decisions such as accepting an issue (B4), and a static export for
-CI artifacts. See the delivery steps in the spec.
+Modules catalog and coverage views, decisions such as accepting an issue
+(B4), and a static export for CI artifacts. See the delivery steps in the spec.

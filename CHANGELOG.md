@@ -18,6 +18,11 @@ semantic versioning for its git tags.
   capacity per scenario and plan; any two runs side by side — score changes, tests that broke, were fixed,
   appeared or went, durations and p95 recorded in both, capacity only under the same plan. Counted from the
   quality history entries alone.
+- module-console Jobs (step B3): starts only the jobs `testforge.yml` declares (kind, command as an argument
+  list, environment, traffic and targets, timeout, workdir inside the project), one at a time; a job with
+  traffic waits for its targets to be confirmed on the page; a live bounded log; cancel, timeout and shutdown
+  end every process the job started; every start, cancel, timeout, finish and refusal in an audit log. The
+  only `POST`s need the session token from the same origin.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - Single-file TestForge.pyz installer with versioned runtimes and SHA-256 checks.

@@ -125,7 +125,7 @@ flowchart LR
 | [module-kafka](module-kafka) | Kafka message probe: bounded buffer, newest-first search, JSON-path filters; composes with `module-contract` |
 | [module-security-audit](module-security-audit) | Internal three-layer audit aggregator foundation: profiles/plans, security-v1 reports and explicit trusted process adapters/CLI; no scanner adapters bundled |
 | [module-quality](module-quality) | Judges a finished run: 15 dimensions with printed formulas (tests, contracts, data, security, reliability, coverage, …), baseline and run history, components and owners, a gate; `quality.md` / `.json`, a PR summary, OpenMetrics |
-| [module-console](module-console) | Local read-only web console over a project's runs: quality with formulas and evidence, load and capacity per step, all security findings, the release verdict and accepted risks, each run's artifacts |
+| [module-console](module-console) | Local web console over a project's runs: quality with formulas and evidence, load and capacity per step, all security findings, the release verdict and accepted risks, history and comparing runs, each run's artifacts; starts, watches and cancels the jobs `testforge.yml` declares |
 | [module-gherkin](module-gherkin) | Optional Cucumber steps over the modules: a scope per scenario, `${variables}`, HTTP steps through `ApiClient` |
 | [module-rabbitmq](module-rabbitmq) | RabbitMQ message probe on a queue of its own (never takes a service's messages); confirmed, mandatory publisher |
 | [module-mock](module-mock) | `ScopedMockClient` — scenario-scoped stubs on a **shared** WireMock, safe for parallel runs |

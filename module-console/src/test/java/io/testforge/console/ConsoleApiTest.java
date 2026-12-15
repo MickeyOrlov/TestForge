@@ -44,6 +44,12 @@ class ConsoleApiTest {
                 {"runId":"r1","artifacts":[
                  {"source":"module-load","category":"load","name":"report.json","path":"report.json"},
                  {"source":"module-load","category":"load","name":"k6-report.html","path":"k6-report.html"}]}""");
+        Files.writeString(project.resolve("testforge.yml"), """
+                jobs:
+                  hello:
+                    kind: command
+                    command: ["sh", "-c", "echo hello"]
+                """);
         registry.add("forge.console.root", project::toString);
     }
 
@@ -86,6 +92,34 @@ class ConsoleApiTest {
                 .andExpect(header().string("Allow", "GET, HEAD"));
         mvc.perform(get("/api/quality").header("Host", "attacker.example:8787")).andExpect(status().isForbidden());
         mvc.perform(get("/api/quality").header("Host", "127.0.0.1:8787")).andExpect(status().isOk());
+    }
+
+    @Test
+    void aJobStartsOnlyFromTheConsolesOwnPageWithItsToken() throws Exception {
+        String token = com.jayway.jsonpath.JsonPath.read(mvc.perform(get("/api/session")).andReturn().getResponse()
+                .getContentAsString(), "$.token");
+        mvc.perform(get("/api/jobs")).andExpect(jsonPath("$.jobs[0].id").value("hello"))
+                .andExpect(jsonPath("$.jobs[0].traffic").value("NONE"));
+
+        mvc.perform(post("/api/jobs/hello/start")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/jobs/hello/start").header("X-Console-Token", "guess")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/jobs/hello/start").header("X-Console-Token", token)
+                .header("Origin", "http://attacker.example")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/jobs/hello/start").header("X-Console-Token", token)
+                .header("Sec-Fetch-Site", "cross-site")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/jobs/missing/start").header("X-Console-Token", token)).andExpect(status().isNotFound());
+
+        String started = mvc.perform(post("/api/jobs/hello/start").header("X-Console-Token", token)
+                        .header("Origin", "http://localhost").header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.job").value("hello"))
+                .andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(started, "$.id");
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() ->
+                mvc.perform(get("/api/executions/" + id)).andReturn().getResponse().getContentAsString()
+                        .contains("\"state\":\"SUCCEEDED\""));
+        mvc.perform(get("/api/executions/" + id)).andExpect(jsonPath("$.lines[0].text").value("hello"));
+        mvc.perform(post("/api/runs/r1/artifacts/0").header("X-Console-Token", token))
+                .andExpect(status().isMethodNotAllowed());
     }
 
     @Test

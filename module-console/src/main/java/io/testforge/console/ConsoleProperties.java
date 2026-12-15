@@ -19,6 +19,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     history-dir: build/quality/history   # run-*.json, one entry per judged run
  *     max-file-bytes: 5242880              # a larger artifact is listed, never served
  *     allowed-hosts: [localhost, 127.0.0.1, "[::1]"]
+ *     jobs-file: testforge.yml             # the only commands the console can start
+ *     audit-file: build/testforge-console/audit.jsonl   # one line per start, cancel, refusal
+ *     max-log-lines: 2000                  # newest output lines kept per job run
  * </pre>
  *
  * @param enabled      serve the console; the {@code testforge-console} launcher switches it on
@@ -28,10 +31,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param historyDir   {@code forge.quality.history.dir} of the project
  * @param maxFileBytes the largest artifact file served
  * @param allowedHosts {@code Host} header names accepted; anything else is refused (DNS rebinding)
+ * @param jobsFile     the declared jobs ({@link ConsoleJobs}); without it the console starts nothing
+ * @param auditFile    where every action is appended
+ * @param maxLogLines  newest output lines kept per job run
  */
 @ConfigurationProperties(prefix = "forge.console")
 public record ConsoleProperties(boolean enabled, String root, String qualityDir, String runsDir, String historyDir,
-                                Long maxFileBytes, List<String> allowedHosts) {
+                                Long maxFileBytes, List<String> allowedHosts, String jobsFile, String auditFile,
+                                Integer maxLogLines) {
 
     public ConsoleProperties {
         root = blank(root) ? "." : root;
@@ -41,11 +48,14 @@ public record ConsoleProperties(boolean enabled, String root, String qualityDir,
         maxFileBytes = maxFileBytes == null ? 5L * 1024 * 1024 : maxFileBytes;
         allowedHosts = allowedHosts == null || allowedHosts.isEmpty()
                 ? List.of("localhost", "127.0.0.1", "[::1]") : List.copyOf(allowedHosts);
+        jobsFile = blank(jobsFile) ? "testforge.yml" : jobsFile;
+        auditFile = blank(auditFile) ? "build/testforge-console/audit.jsonl" : auditFile;
+        maxLogLines = maxLogLines == null || maxLogLines < 1 ? 2000 : maxLogLines;
     }
 
     /** The defaults, reading the project in {@code root}. */
     public static ConsoleProperties of(String root) {
-        return new ConsoleProperties(true, root, null, null, null, null, null);
+        return new ConsoleProperties(true, root, null, null, null, null, null, null, null, null);
     }
 
     Path rootPath() {
