@@ -1,0 +1,64 @@
+package io.testforge.console;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/**
+ * The console, only where it is asked for ({@code forge.console.enabled}, set
+ * by the {@code testforge-console} launcher) and only in a servlet web
+ * application: a test context that happens to have this module stays as it was.
+ */
+@AutoConfiguration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnProperty(prefix = "forge.console", name = "enabled", havingValue = "true")
+@EnableConfigurationProperties(ConsoleProperties.class)
+public class TestForgeConsoleAutoConfiguration {
+
+    static final String UI = "classpath:/io/testforge/console/ui/";
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ConsoleFiles consoleFiles(ConsoleProperties properties, ObjectProvider<ObjectMapper> mapper) {
+        return new ConsoleFiles(properties, mapper.getIfAvailable(ObjectMapper::new));
+    }
+
+    @Bean
+    public ConsoleController consoleController(ConsoleFiles files) {
+        return new ConsoleController(files);
+    }
+
+    @Bean
+    public FilterRegistrationBean<ConsoleGuardFilter> consoleGuardFilter(ConsoleProperties properties) {
+        FilterRegistrationBean<ConsoleGuardFilter> registration =
+                new FilterRegistrationBean<>(new ConsoleGuardFilter(properties.allowedHosts()));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.addUrlPatterns("/*");
+        return registration;
+    }
+
+    @Bean
+    public WebMvcConfigurer consoleUi() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addResourceHandlers(ResourceHandlerRegistry registry) {
+                registry.addResourceHandler("/ui/**").addResourceLocations(UI);
+            }
+
+            @Override
+            public void addViewControllers(ViewControllerRegistry registry) {
+                registry.addViewController("/").setViewName("forward:/ui/index.html");
+            }
+        };
+    }
+}

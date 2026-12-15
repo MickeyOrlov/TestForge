@@ -7,6 +7,12 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-console (step B1 of the console spec): `testforge-console [project]` serves a read-only page on
+  `127.0.0.1:8787` with Overview, Quality, Load and capacity, Vulnerabilities, Release, and Runs and
+  artifacts. It reads `quality.json`, `release.json`, the quality history and each run's manifest as the
+  modules wrote them; serves a file only through a manifest entry inside its run or the project, never HTML;
+  answers only `GET` on a loopback `Host` under a strict Content Security Policy. The page is plain ES
+  modules with no build step and no request beyond loopback.
 - Standalone consumer recipes with project inputs for all 28 modules,
   per-card examples, and live modes for PostgreSQL, Kafka, RabbitMQ and Appium.
 - module-quality: capacity history. A history entry keeps what each `module-load` staircase sustained

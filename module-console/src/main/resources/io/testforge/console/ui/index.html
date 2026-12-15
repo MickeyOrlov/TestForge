@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TestForge Console</title>
+  <link rel="stylesheet" href="/ui/app.css">
+  <script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#view">Skip to content</a>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><span class="logo" aria-hidden="true">TF</span><span><strong>TestForge</strong><small>Console</small></span></div>
+      <div class="project" id="project" aria-live="polite"></div>
+      <nav aria-label="Views">
+        <p class="nav-h">Insights</p>
+        <a href="#/overview" data-view="overview">Overview</a>
+        <a href="#/quality" data-view="quality">Quality</a>
+        <a href="#/load" data-view="load">Load and capacity</a>
+        <a href="#/security" data-view="security">Vulnerabilities</a>
+        <a href="#/release" data-view="release">Release</a>
+        <p class="nav-h">Evidence</p>
+        <a href="#/runs" data-view="runs">Runs and artifacts</a>
+      </nav>
+      <p class="side-foot">Read-only. Every number is read from a report file.</p>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <p class="crumbs" id="crumbs"></p>
+        <button type="button" class="btn ghost" id="reload">Reload</button>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <div class="drawer" id="drawer" hidden>
+    <div class="drawer-head"><h2 id="drawer-title"></h2><button type="button" class="btn ghost" id="drawer-close">Close</button></div>
+    <pre id="drawer-body"></pre>
+  </div>
+</body>
+</html>
