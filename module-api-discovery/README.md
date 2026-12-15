@@ -60,6 +60,8 @@ Artifacts are written under `forge.api-discovery.output-dir`:
 - `<spec>/catalog.json`
 - `<spec>/shapes/<operation>.shape.json`
 
+An explicit `assertHealthy()` fails if discovery is disabled, no specs are configured or any catalog has zero operations. Use `run()` to inspect an optional result without asserting.
+
 If no baseline exists, current artifacts are written and the first run does not
 fail on diffs. Parser errors still fail the report.
 

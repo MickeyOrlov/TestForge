@@ -1,0 +1,14 @@
+// test
+var source = new org.springframework.jdbc.datasource.DriverManagerDataSource("jdbc:h2:mem:orders;DB_CLOSE_DELAY=-1");
+String column = text("column");
+assertTrue(column.matches("[A-Za-z_][A-Za-z_0-9]*"));
+try (var connection = source.getConnection(); var stmt = connection.createStatement()) {
+    stmt.execute("CREATE TABLE imported AS SELECT * FROM CSVREAD('inputs/csv')");
+}
+var registry = new io.testforge.db.datasource.DataSourceRegistry(Map.of("export",source), "export");
+var waiter = new io.testforge.core.wait.Waiter(new io.testforge.core.wait.WaitProperties(
+        Duration.ofSeconds(1), Duration.ofMillis(50)));
+var rows = new DbWaiter(waiter, registry).awaitRowCount("matching exported rows",
+        "SELECT COUNT(*) FROM imported WHERE " + column + " = ?", 1, text("expected"));
+assertTrue(rows > 0);
+Files.writeString(output.resolve("matches.txt"), Long.toString(rows));

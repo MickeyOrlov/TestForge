@@ -20,7 +20,7 @@ of starting from an empty directory.
 1. **Opinionated, not magical**: TestForge arranges proven tools into a
    maintainable test architecture; it does not replace Spring, JUnit,
    Playwright, Appium, Allure, or REST Assured.
-2. **Modular**: Deletable modules, no "heavy" dependencies by default.
+2. **Modular**: Select the libraries your consumer needs.
 3. **CI-safe by default**: External services, browsers, and devices are opt-in.
 4. **Offline-first**: The default reference suite runs without external
    infrastructure.
@@ -138,6 +138,18 @@ flowchart LR
 | [tools/external-surface](tools/external-surface) | Opt-in external web inventory with Subfinder, httpx and Katana |
 | [tools/spectral](tools/spectral) | Explicit OpenAPI security lint with Spectral and the OWASP API Top 10 ruleset, SARIF for the quality gate |
 | [example-tests](example-tests) | Self-contained reference suite (WireMock + H2), runs offline |
+
+## Start in a new project
+
+Use [standalone recipes](tools/recipes/README.md) to create a small, editable
+JUnit build alongside an application in any language. Each of the 28 modules has a local
+fixture and a project check. Use `show <id>` for inputs and examples.
+PostgreSQL, Kafka, RabbitMQ and Appium have explicit live modes.
+
+```bash
+python3 tools/recipes/forge.py list
+python3 tools/recipes/forge.py run http --demo --out ../qa-demo
+```
 
 ## Quick start
 
@@ -310,8 +322,8 @@ test JVMs as `spring.profiles.active`.
 1. **The core stays thin.** If a class is useful to only one module, it lives
    in that module. The core earns a class only when two modules need it.
 2. **No sleeps.** Anything asynchronous goes through `Waiter`/`DbWaiter`.
-3. **Modules must be deletable.** Removing a module directory and its
-   `settings.gradle` line must not break the rest of the build.
+3. **Modules must work independently.** Verify selected artifacts in isolated
+   consumer builds. The reference suite deliberately depends on all modules.
 4. **Mock isolation comes from matchers, not from luck.** Scoped stubs match
    on a scenario id inside the request body; priority only decides who wins
    when a scoped stub and a default both match.

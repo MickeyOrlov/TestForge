@@ -1,0 +1,17 @@
+plugins { id 'java' }
+repositories {
+    maven { url = uri(providers.gradleProperty('forgeRepo').get()) }
+    mavenCentral()
+}
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+dependencies {
+    testImplementation 'io.testforge:@MODULE@:@VERSION@'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test:@BOOT@'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    @EXTRA@
+}
+test {
+    useJUnitPlatform()
+    outputs.upToDateWhen { false }
+    testLogging { events 'passed', 'failed', 'skipped' }
+}

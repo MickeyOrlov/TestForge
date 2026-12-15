@@ -1,0 +1,588 @@
+{
+  "a11y": {
+    "goal": "Run axe in Chromium on a project HTML snapshot",
+    "example": "example-tests/src/test/java/io/testforge/example/A11yAxeIT.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-a11y/src/test/java/io/testforge/a11y/A11yTest.java",
+    "package": "a11y",
+    "fields": {
+      "html": "file"
+    },
+    "sample": {
+      "html": "page.html"
+    },
+    "usage": "Trusted self-contained HTML. Requires the matching Chromium binary."
+  },
+  "api-codegen": {
+    "goal": "Generate and compile API client sources",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiCodegenExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-api-codegen/src/test/java/io/testforge/api/codegen/OpenApiJavaCodeGeneratorTest.java",
+    "package": "api.codegen",
+    "fields": {
+      "spec": "openapi"
+    },
+    "sample": {
+      "spec": "api.json"
+    },
+    "usage": "Trusted bundled OpenAPI 3 JSON. Compiles generated sources under build/project/codegen."
+  },
+  "api-discovery": {
+    "goal": "Catalog operations in a bundled OpenAPI document",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiDiscoveryExampleTest.java",
+    "inputs": [
+      "spec"
+    ]
+  },
+  "api-explorer": {
+    "goal": "Validate a captured JSON response against one OpenAPI operation",
+    "example": "example-tests/src/test/java/io/testforge/example/ContractGuardExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-api-explorer/src/test/java/io/testforge/api/explorer/ResponseContractCheckerTest.java",
+    "support": [
+      "java/io/testforge/api/explorer/ExplorerFixtures.java",
+      "resources/openapi/explorer-demo.yaml",
+      "resources/openapi/explorer-media-ranges.yaml"
+    ],
+    "package": "api.explorer",
+    "fields": {
+      "spec": "openapi",
+      "operation": "text",
+      "status": "status",
+      "response": "file"
+    },
+    "sample": {
+      "spec": "api.json",
+      "operation": "GET /health",
+      "status": 200,
+      "response": "response.json"
+    },
+    "usage": "Supply a captured JSON body and exact METHOD /path-template key from the spec."
+  },
+  "api-fuzz": {
+    "goal": "Redact query values and user info from a captured URL list",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiFuzzExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-api-fuzz/src/test/java/io/testforge/api/fuzz/UrlRedactorTest.java",
+    "package": "api.fuzz",
+    "fields": {
+      "urls": "file"
+    },
+    "sample": {
+      "urls": "urls.txt"
+    },
+    "usage": "One captured URL per line. Query values and user info are removed. Exclude secrets in paths or query names."
+  },
+  "auth": {
+    "goal": "Call a local GET using a role and TESTFORGE_ROLE_TOKEN",
+    "example": "example-tests/src/test/java/io/testforge/example/AuthExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-auth/src/test/java/io/testforge/auth/AuthFilterTest.java",
+    "package": "auth",
+    "fields": {
+      "port": "port",
+      "path": "path",
+      "role": "text",
+      "status": "status"
+    },
+    "sample": {
+      "port": 8080,
+      "path": "/me",
+      "role": "user",
+      "status": 200
+    },
+    "usage": "Use a local test endpoint and set TESTFORGE_ROLE_TOKEN in the environment. No redirects."
+  },
+  "contract": {
+    "goal": "Validate a JSON payload against JSON Schema",
+    "example": "example-tests/src/test/java/io/testforge/example/JsonContractValidatorTest.java",
+    "inputs": [
+      "schema",
+      "payload"
+    ],
+    "fixture": "module-contract/src/test/java/io/testforge/contract/json/SchemaContractUnitTest.java"
+  },
+  "contract-monitor": {
+    "goal": "Compare two captured message shapes",
+    "example": "example-tests/src/test/java/io/testforge/example/ContractMonitorExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-contract-monitor/src/test/java/io/testforge/contract/monitor/ShapeDiffTest.java",
+    "package": "contract.monitor",
+    "fields": {
+      "baseline": "file",
+      "current": "file"
+    },
+    "sample": {
+      "baseline": "before.json",
+      "current": "after.json"
+    },
+    "usage": "One JSON payload per file. Fails on any shape change."
+  },
+  "data": {
+    "goal": "Render a project fixture",
+    "example": "example-tests/src/test/java/io/testforge/example/DataHelpersTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-data/src/test/java/io/testforge/data/TemplateRendererTest.java",
+    "package": "data",
+    "fields": {
+      "template": "text",
+      "variables": "map"
+    },
+    "sample": {
+      "template": "order-%{id}%",
+      "variables": {
+        "id": "42"
+      }
+    },
+    "usage": "Supply a template and string variables. Output is a private local text fixture."
+  },
+  "db": {
+    "goal": "Verify a column value in a CSV database export with H2",
+    "example": "example-tests/src/test/java/io/testforge/example/DbWaiterTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-db/src/test/java/io/testforge/db/DbWaiterTest.java",
+    "package": "db",
+    "fields": {
+      "csv": "file",
+      "column": "text",
+      "expected": "text"
+    },
+    "sample": {
+      "csv": "orders.csv",
+      "column": "STATUS",
+      "expected": "paid"
+    },
+    "live": {
+      "fields": {
+        "port": "port",
+        "database": "identifier",
+        "table": "identifier",
+        "column": "identifier",
+        "expected": "text"
+      },
+      "sample": {
+        "port": 5432,
+        "database": "shop",
+        "table": "orders",
+        "column": "status",
+        "expected": "paid"
+      },
+      "goal": "Wait for a value in local PostgreSQL using TESTFORGE_DB_USER and TESTFORGE_DB_PASSWORD"
+    },
+    "usage": "UTF-8 CSV with a header. H2 treats unquoted column names as uppercase. Use live for PostgreSQL."
+  },
+  "db-contract": {
+    "goal": "Compare two TestForge v2 database snapshots",
+    "example": "example-tests/src/test/java/io/testforge/example/DbContractExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-db-contract/src/test/java/io/testforge/db/contract/diff/DbSchemaComparatorTest.java",
+    "support": [
+      "java/io/testforge/db/contract/TestSchemas.java"
+    ],
+    "package": "db.contract",
+    "fields": {
+      "baseline": "file",
+      "current": "file"
+    },
+    "sample": {
+      "baseline": "schema1.json",
+      "current": "schema2.json"
+    },
+    "usage": "Two TestForge schema v2 snapshots. Reject any change or empty baseline."
+  },
+  "faults": {
+    "goal": "Preflight Toxiproxy routes against an explicit upstream allowlist",
+    "example": "example-tests/src/test/java/io/testforge/example/FaultsToxiproxyIT.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-faults/src/test/java/io/testforge/faults/FaultsTest.java",
+    "package": "faults",
+    "fields": {
+      "routes": "map",
+      "allowed": "list"
+    },
+    "sample": {
+      "routes": {
+        "db": "postgres:5432"
+      },
+      "allowed": [
+        "postgres:5432"
+      ]
+    },
+    "usage": "Validates upstream names and exact allowlist membership. Does not inject faults."
+  },
+  "flow": {
+    "goal": "Replay a deterministic transition map and verify its path",
+    "example": "example-tests/src/test/java/io/testforge/example/FlowRunnerTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-flow/src/test/java/io/testforge/flow/FlowCoverageTest.java",
+    "package": "flow",
+    "fields": {
+      "edges": "map",
+      "path": "list"
+    },
+    "sample": {
+      "edges": {
+        "new": "paid",
+        "paid": "sent"
+      },
+      "path": [
+        "new",
+        "paid",
+        "sent"
+      ]
+    },
+    "usage": "Map each state to the next state and supply the expected path. Exercises transition logic only."
+  },
+  "gherkin": {
+    "goal": "Resolve variables in a Gherkin scenario",
+    "example": "example-tests/src/test/java/io/testforge/example/gherkin/GherkinExampleSuite.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-gherkin/src/test/java/io/testforge/gherkin/ScenarioVariablesTest.java",
+    "package": "gherkin",
+    "fields": {
+      "scenario": "file",
+      "variables": "map"
+    },
+    "sample": {
+      "scenario": "order.feature",
+      "variables": {
+        "id": "42"
+      }
+    },
+    "usage": "Provide a feature with ${name} placeholders. Resolves text without executing steps."
+  },
+  "http": {
+    "goal": "Check HTTP 200 on a local path",
+    "example": "example-tests/src/test/java/io/testforge/example/ApiClientExampleTest.java",
+    "inputs": [
+      "port",
+      "path"
+    ]
+  },
+  "kafka": {
+    "goal": "Match captured Kafka records by channel, key and payload",
+    "example": "example-tests/src/test/java/io/testforge/example/KafkaProbeTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-kafka/src/test/java/io/testforge/kafka/KafkaMessageBufferTest.java",
+    "package": "kafka",
+    "fields": {
+      "records": "file",
+      "channel": "text",
+      "key": "text",
+      "contains": "text"
+    },
+    "sample": {
+      "records": "records.json",
+      "channel": "orders",
+      "key": "paid",
+      "contains": "42"
+    },
+    "live": {
+      "fields": {
+        "port": "port",
+        "channel": "text",
+        "key": "text",
+        "contains": "text"
+      },
+      "sample": {
+        "port": 9092,
+        "channel": "orders",
+        "key": "paid",
+        "contains": "42"
+      },
+      "goal": "Observe a new Kafka message using a unique group"
+    },
+    "usage": "JSON array of {channel,key,value}. Channel is the topic. Use live for new events."
+  },
+  "load": {
+    "goal": "Gate a native k6 handleSummary capture on thresholds and p95",
+    "example": "example-tests/src/test/java/io/testforge/example/LoadExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-load/src/test/java/io/testforge/load/CapacityTest.java",
+    "package": "load",
+    "fields": {
+      "summary": "file",
+      "maxP95": "number"
+    },
+    "sample": {
+      "summary": "k6.json",
+      "maxP95": 300
+    },
+    "usage": "Legacy k6 handleSummary metrics with thresholds and http_req_duration p(95). Does not generate traffic."
+  },
+  "mail": {
+    "goal": "Read a known Mailpit message and verify recipient and subject",
+    "example": "example-tests/src/test/java/io/testforge/example/MailpitIT.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-mail/src/test/java/io/testforge/mail/MailTest.java",
+    "package": "mail",
+    "fields": {
+      "port": "port",
+      "id": "text",
+      "recipient": "text",
+      "subject": "text"
+    },
+    "sample": {
+      "port": 8025,
+      "id": "sample",
+      "recipient": "qa@example.test",
+      "subject": "Receipt"
+    },
+    "usage": "Local Mailpit API. Fetch by message ID without deleting or sending mail."
+  },
+  "mobile-appium": {
+    "goal": "Resolve and validate a device in an Appium project matrix",
+    "example": "example-tests/src/test/java/io/testforge/example/AppiumWiringTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-mobile-appium/src/test/java/io/testforge/mobile/appium/AppiumDeviceRegistryTest.java",
+    "package": "mobile.appium",
+    "fields": {
+      "matrix": "file",
+      "device": "text"
+    },
+    "sample": {
+      "matrix": "devices.json",
+      "device": "pixel"
+    },
+    "live": {
+      "fields": {
+        "matrix": "file",
+        "device": "text",
+        "contains": "text"
+      },
+      "sample": {
+        "matrix": "devices.json",
+        "device": "pixel",
+        "contains": "Orders"
+      },
+      "goal": "Open a local Appium session and check screen source"
+    },
+    "usage": "AppiumProperties JSON with camelCase keys, e.g. devices.pixel.deviceName, appPackage and appActivity. Default validates settings only."
+  },
+  "mock": {
+    "goal": "Check a captured GET against an expected WireMock path",
+    "example": "example-tests/src/test/java/io/testforge/example/ScopedMockIsolationTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-mock/src/test/java/io/testforge/mock/StubMismatchAnalyzerTest.java",
+    "package": "mock",
+    "fields": {
+      "expected": "path",
+      "actual": "path"
+    },
+    "sample": {
+      "expected": "/orders",
+      "actual": "/orders"
+    },
+    "usage": "Compare two literal GET paths without starting a server."
+  },
+  "quality": {
+    "goal": "Apply the functional gate to saved JUnit XML",
+    "example": "example-tests/src/test/java/io/testforge/example/QualityAssessmentExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-quality/src/test/java/io/testforge/quality/CodeOwnersTest.java",
+    "package": "quality",
+    "fields": {
+      "junit": "file",
+      "minTests": "positive"
+    },
+    "sample": {
+      "junit": "junit.xml",
+      "minTests": 1
+    },
+    "usage": "One JUnit XML file. Set minTests to the smallest acceptable executed count."
+  },
+  "rabbitmq": {
+    "goal": "Match captured Rabbit records by channel, key and payload",
+    "example": "example-tests/src/test/java/io/testforge/example/RabbitMqProbeIT.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-rabbitmq/src/test/java/io/testforge/rabbitmq/RabbitProbeUnitTest.java",
+    "package": "rabbitmq",
+    "fields": {
+      "records": "file",
+      "channel": "text",
+      "key": "text",
+      "contains": "text"
+    },
+    "sample": {
+      "records": "records.json",
+      "channel": "orders",
+      "key": "paid",
+      "contains": "42"
+    },
+    "live": {
+      "fields": {
+        "port": "port",
+        "channel": "text",
+        "key": "text",
+        "contains": "text"
+      },
+      "sample": {
+        "port": 5672,
+        "channel": "orders",
+        "key": "paid",
+        "contains": "42"
+      },
+      "goal": "Observe a new RabbitMQ event on a temporary queue using TESTFORGE_RABBIT_USER and TESTFORGE_RABBIT_PASSWORD"
+    },
+    "usage": "JSON array of {channel,key,value}. Channel is the exchange and key is the routing key. Use live for new events."
+  },
+  "reporting": {
+    "goal": "Index a saved text report and write a run summary",
+    "example": "example-tests/src/test/java/io/testforge/example/ArtifactReportingExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-reporting/src/test/java/io/testforge/reporting/ArtifactSummaryActionabilityTest.java",
+    "package": "reporting",
+    "fields": {
+      "report": "file"
+    },
+    "sample": {
+      "report": "report.txt"
+    },
+    "usage": "Copy one trusted UTF-8 evidence file into a run with manifest and summary."
+  },
+  "security": {
+    "goal": "Apply passive checks to a saved HTTP response",
+    "example": "example-tests/src/test/java/io/testforge/example/SecurityPassiveExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-security/src/test/java/io/testforge/security/SecurityPassiveTest.java",
+    "package": "security",
+    "fields": {
+      "body": "file",
+      "headers": "map",
+      "status": "status"
+    },
+    "sample": {
+      "body": "response.json",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "status": 200
+    },
+    "usage": "Passive replay of a saved response with synthetic GET /capture context. Blocks high and critical findings."
+  },
+  "security-audit": {
+    "goal": "Gate a saved v1 audit report by profile and measurement status",
+    "example": "example-tests/src/test/java/io/testforge/example/SecurityAuditResultsExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-security-audit/src/test/java/io/testforge/security/audit/SecurityAuditResultsTest.java",
+    "package": "security.audit",
+    "fields": {
+      "audit": "file",
+      "profile": "text"
+    },
+    "sample": {
+      "audit": "audit.json",
+      "profile": "shop"
+    },
+    "usage": "Use a trusted TestForge security-audit.json v1. Checks saved verdicts and measurement flags only."
+  },
+  "state": {
+    "goal": "Check state tags against allowed fixture targets",
+    "example": "example-tests/src/test/java/io/testforge/example/StateRecipePreparedDataTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-state/src/test/java/io/testforge/state/StateRequestTest.java",
+    "package": "state",
+    "fields": {
+      "tags": "list",
+      "targets": "list"
+    },
+    "sample": {
+      "tags": [
+        "state:paid",
+        "tenant:demo"
+      ],
+      "targets": [
+        "paid",
+        "sent"
+      ]
+    },
+    "usage": "Resolves the requested fixture target against the project's allowed state names."
+  },
+  "web": {
+    "goal": "Prewarm a local page and require HTTP 200",
+    "example": "example-tests/src/test/java/io/testforge/example/PrewarmExampleTest.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-web/src/test/java/io/testforge/web/prewarm/PrewarmRunnerTest.java",
+    "package": "web.prewarm",
+    "fields": {
+      "port": "port",
+      "path": "path"
+    },
+    "sample": {
+      "port": 8080,
+      "path": "/"
+    },
+    "usage": "Use a trusted local HTTP page. The prewarm engine follows redirects."
+  },
+  "web-playwright": {
+    "goal": "Check a visible element on a local Chromium page",
+    "example": "example-tests/src/test/java/io/testforge/example/PlaywrightSmokeIT.java",
+    "inputs": [
+      "config"
+    ],
+    "fixture": "module-web-playwright/src/test/java/io/testforge/web/playwright/BrowserJournalTest.java",
+    "package": "web.playwright",
+    "fields": {
+      "port": "port",
+      "path": "path",
+      "selector": "text",
+      "contains": "text"
+    },
+    "sample": {
+      "port": 8080,
+      "path": "/",
+      "selector": "h1",
+      "contains": "Orders"
+    },
+    "usage": "Local page and same-origin assets. Requires the matching Chromium binary."
+  }
+}

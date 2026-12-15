@@ -1,0 +1,9 @@
+// test
+var store = new io.testforge.db.contract.snapshot.DbSchemaSnapshotStore();
+var baseline = store.read(file("baseline"));
+var current = store.read(file("current"));
+assertFalse(baseline.tables().isEmpty());
+assertEquals(baseline.schema(), current.schema());
+var changes = io.testforge.db.contract.diff.DbSchemaComparator.compare(baseline, current);
+mapper.writeValue(output.resolve("changes.json").toFile(), changes);
+assertTrue(changes.isEmpty(), "Database schema changed");

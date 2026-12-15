@@ -68,5 +68,6 @@ Copy the shape of a small existing module (`module-web`, `module-flow`).
 ./gradlew build
 ```
 
-Then delete-test it: remove the module from `settings.gradle` locally and
-confirm the remaining build is still green (restore afterwards).
+Add a card and an offline fixture to `tools/recipes/catalog.json`. Check its
+independent build with `python3 tools/recipes/forge.py run <name> --demo --out <new-dir>`.
+Keep any required fixture helpers under the card's support list.

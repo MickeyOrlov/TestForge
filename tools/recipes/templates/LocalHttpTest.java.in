@@ -1,0 +1,19 @@
+package io.testforge.smoke;
+
+import io.testforge.core.context.ScenarioContextExtension;
+import io.testforge.http.ApiClient;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest(classes = SmokeTestApplication.class,
+        properties = {"forge.http.base-url=http://127.0.0.1:@PORT@", "forge.http.logging.enabled=false"})
+@ExtendWith(ScenarioContextExtension.class)
+class LocalHttpTest {
+    @Autowired ApiClient api;
+
+    @Test void respondsSuccessfully() {
+        api.request().redirects().follow(false).get("@PATH@").then().statusCode(200);
+    }
+}

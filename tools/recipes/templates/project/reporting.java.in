@@ -1,0 +1,8 @@
+// test
+var layout = new ArtifactRunLayout(output, "project");
+var sink = new RunArtifactSink(layout);
+sink.write("project", "evidence", "report.txt", "text/plain", Files.readString(file("report")));
+assertTrue(sink.problems().isEmpty());
+assertFalse(sink.artifacts().isEmpty());
+assertTrue(new ArtifactManifestWriter().writeManifest(layout, sink.artifacts(), List.of()));
+assertTrue(new ArtifactSummaryWriter().writeSummary(layout, sink.artifacts(), List.of()));

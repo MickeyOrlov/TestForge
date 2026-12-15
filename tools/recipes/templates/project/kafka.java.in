@@ -1,0 +1,17 @@
+import io.testforge.core.wait.*;
+// test
+var records = mapper.readTree(file("records").toFile());
+assertTrue(records.isArray() && !records.isEmpty());
+var buffer = new KafkaMessageBuffer(records.size());
+int i = 0;
+for (var record : records) {
+    var channel = record.required("channel").textValue();
+    var key = record.required("key").textValue();
+    var value = record.required("value").toString();
+    buffer.append(new KafkaMessage(channel, 0, i++, key, value, Instant.EPOCH, Map.of()));
+}
+var probe = new KafkaProbe(buffer, new Waiter(new WaitProperties(null, null)), mapper);
+var matches = probe.findMessages(KafkaMessageFilter.builder().topic(text("channel")).key(text("key"))
+        .valueContains(text("contains")).build());
+Files.writeString(output.resolve("matches.txt"), Integer.toString(matches.size()));
+assertFalse(matches.isEmpty());

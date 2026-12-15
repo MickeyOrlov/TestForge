@@ -1,0 +1,9 @@
+// test
+var urls = Files.readAllLines(file("urls")).stream().filter(s -> !s.isBlank()).map(s -> {
+    var uri = java.net.URI.create(s);
+    assertNotNull(uri.getHost());
+    assertNull(uri.getFragment());
+    return UrlRedactor.redact(s);
+}).toList();
+assertFalse(urls.isEmpty());
+Files.write(output.resolve("redacted.txt"), urls);

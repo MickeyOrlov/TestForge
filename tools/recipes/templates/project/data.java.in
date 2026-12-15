@@ -1,0 +1,6 @@
+// test
+var renderer = new TemplateRenderer(new DataProperties(0, null, null));
+Map<String, Object> vars = mapper.convertValue(input.get("variables"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+var rendered = renderer.render(text("template"), vars);
+assertFalse(rendered.contains("%{"));
+Files.writeString(output.resolve("fixture.txt"), rendered);

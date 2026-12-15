@@ -1,0 +1,8 @@
+// test
+var url = "http://127.0.0.1:" + text("port") + text("path");
+var props = new PrewarmProperties(true, List.of(url), true, Duration.ofSeconds(5), true, PrewarmProperties.Mode.HTTP);
+var report = new PrewarmRunner(props, new HttpPrewarmEngine(), io.testforge.artifact.ArtifactSink.NO_OP).runOnce();
+assertNull(report.skipped());
+assertEquals(1, report.visits().size());
+assertEquals(200, report.visits().getFirst().status());
+Files.writeString(output.resolve("millis.txt"), Long.toString(report.millis()));

@@ -1,0 +1,14 @@
+// test
+var report = mapper.readValue(file("audit").toFile(), SecurityAuditReport.class);
+assertEquals(1, report.formatVersion());
+assertEquals(text("profile"), report.profile());
+assertTrue(report.enabled() && report.measured() && report.complete() && report.healthy());
+var jobs = report.jobs().stream().filter(j -> j.status() != SecurityAuditReport.Status.NOT_APPLICABLE).toList();
+assertFalse(jobs.isEmpty());
+for (var job : jobs) {
+    assertEquals(SecurityAuditReport.Status.MEASURED, job.status());
+    assertNotNull(job.security());
+    for (var field : List.of("measured", "healthy", "complete"))
+        assertTrue(job.security().required(field).isBoolean() && job.security().get(field).booleanValue());
+}
+Files.writeString(output.resolve("measured.txt"), Integer.toString(jobs.size()));

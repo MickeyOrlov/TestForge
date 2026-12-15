@@ -1,0 +1,6 @@
+// test
+var shapes = new PayloadShapeNormalizer();
+var diff = ShapeDiff.between(shapes.normalize(Files.readString(file("baseline"))),
+        shapes.normalize(Files.readString(file("current"))));
+mapper.writeValue(output.resolve("diff.json").toFile(), diff);
+assertTrue(diff.empty(), "Message shape changed");

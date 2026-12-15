@@ -1,0 +1,24 @@
+package io.testforge.smoke;
+
+import io.testforge.api.discovery.ApiDiscoveryRunner;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(classes = SmokeTestApplication.class, properties = {
+        "forge.api-discovery.enabled=true",
+        "forge.api-discovery.specs.project.location=classpath:/@SPEC@"
+})
+class CatalogTest {
+    @Autowired ApiDiscoveryRunner discovery;
+
+    @Test void indexesOperations() {
+        var report = discovery.assertHealthy();
+        assertThat(report.enabled()).isTrue();
+        assertThat(report.specs()).singleElement().satisfies(spec -> {
+            assertThat(spec.specId()).isEqualTo("project");
+            assertThat(spec.endpoints()).isPositive();
+        });
+    }
+}

@@ -1,0 +1,32 @@
+package io.testforge.@PACKAGE@;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.*;
+import java.util.*;
+import java.time.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+@IMPORTS@
+
+@ANNOTATIONS@
+class ProjectTest {
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final Path output = Path.of("build/project");
+    private JsonNode input;
+
+    private String text(String key) {
+        return input.required(key).asText();
+    }
+
+    private Path file(String key) {
+        return Path.of("inputs", key);
+    }
+
+    @Test
+    void verifyProject(@PARAM@) throws Exception {
+        input = mapper.readTree(file("config.json").toFile());
+        Files.createDirectories(output);
+@BODY@
+    }
+}

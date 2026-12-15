@@ -5,6 +5,13 @@ adapted. If you are reading this inside a freshly cloned repo, your job is
 probably one of: (a) adapt the template to a concrete project/system,
 (b) add a module, (c) write tests on top of it.
 
+## Using TestForge from another project
+
+Start with [the consumer skill](skills/testforge/SKILL.md) and
+`python3 tools/recipes/forge.py list`. Generate only the selected module and its
+dependencies in a fresh directory. DEMO_PASSED only exercises a fixture.
+The sections below cover maintaining or forking the template.
+
 ## Map
 
 ```
@@ -249,8 +256,9 @@ must not replace each other. `example-tests` is never published.
    steps; exactly one glue class carries `@CucumberContextConfiguration`.
    Domain steps ("a paid order") are the project's, on module-state/flow.
    Otherwise delete the module.
-21. **Delete what is not needed.** Unused modules: remove the directory and its
-   line in settings.gradle. The build must stay green after deletion.
+21. **Select modules.** Prefer a standalone consumer. In a source fork, prune
+   dependent examples, build references, recipe cards and architecture rules
+   together with each removed module. Verify the remaining build.
 22. **Client/DTO artifacts (drift layer 3).** When the product publishes a
    versioned client or DTO module (OpenAPI-generated stubs, shared event
    types), make the test module depend on it instead of duplicating JSON

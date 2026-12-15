@@ -1,0 +1,6 @@
+// test
+Map<String,String> proxies = mapper.convertValue(input.get("routes"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+List<String> allowed = mapper.convertValue(input.get("allowed"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+var policy = new FaultsProperties(true, null, null, null, false, 0, 0, proxies, allowed);
+for (var name : proxies.keySet()) assertEquals(proxies.get(name), policy.upstream(name));
+mapper.writeValue(output.resolve("validated.json").toFile(), proxies.keySet());

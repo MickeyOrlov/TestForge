@@ -1,6 +1,7 @@
 package io.testforge.api.discovery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,6 +23,20 @@ class ApiDiscoveryRunnerTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RecordingArtifactSink sink = new RecordingArtifactSink();
+
+    @Test
+    void requiresAnEnabledRunWithOperations() throws IOException {
+        for (boolean enabled : List.of(false, true)) {
+            var empty = runner(new ApiDiscoveryProperties(enabled, temp.toString(), null, null, null, Map.of()));
+            assertThat(empty.run().healthy()).isFalse();
+            assertThatThrownBy(empty::assertHealthy)
+                    .isInstanceOf(ApiDiscoveryException.class)
+                    .hasMessageContaining(enabled ? "No OpenAPI specs" : "disabled");
+        }
+        var noPaths = runner(writeSpec("openapi: 3.0.3\ninfo: {title: Empty, version: '1'}\npaths: {}\n"));
+        assertThatThrownBy(noPaths::assertHealthy)
+                .isInstanceOf(ApiDiscoveryException.class).hasMessageContaining("without operations");
+    }
 
     @Test
     void writesCatalogReportAndShapeSnapshots() throws IOException {

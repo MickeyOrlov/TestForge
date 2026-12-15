@@ -1,0 +1,12 @@
+// test
+var steps = new ArrayList<FlowStep<String>>();
+input.get("edges").fields().forEachRemaining(e -> {
+    var next = e.getValue().asText();
+    steps.add(FlowStep.of(e.getKey(), context -> next, next));
+});
+List<String> path = mapper.convertValue(input.get("path"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+assertTrue(path.size() > 1);
+var runner = new FlowRunnerFactory(new FlowProperties(Duration.ofSeconds(3), 500, 5)).create(steps);
+var actual = runner.run(path.getFirst(), path.getLast()).path();
+mapper.writeValue(output.resolve("path.json").toFile(), actual);
+assertEquals(path, actual);

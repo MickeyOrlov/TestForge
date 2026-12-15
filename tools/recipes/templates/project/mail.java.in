@@ -1,0 +1,7 @@
+// test
+var settings = new MailProperties(true, "http://127.0.0.1:" + text("port"), null, null, null, null, null, 0, 0);
+try (var client = new MailpitBackend(settings)) {
+    var message = client.fetch(text("id"), Duration.ofSeconds(4));
+    assertTrue(message.ownedBy(text("recipient")), "Unexpected mail recipients");
+    assertTrue(message.subject().contains(text("subject")), "Unexpected subject");
+}

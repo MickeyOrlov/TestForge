@@ -1,0 +1,17 @@
+// test
+var browser = new PlaywrightProvider(new PlaywrightProperties(true, 5000.0, "chromium", false,
+        null, null, false, null, false));
+try (var context = browser.newContext()) {
+    var page = context.newPage();
+    var origin = "http://127.0.0.1:" + text("port");
+    context.route("**/*", route -> {
+        if (route.request().url().startsWith(origin + "/")) route.resume();
+        else route.abort();
+    });
+    assertEquals(200, page.navigate(origin + text("path")).status());
+    var element = page.locator(text("selector"));
+    element.waitFor();
+    assertTrue(element.innerText().contains(text("contains")));
+} finally {
+    browser.close();
+}

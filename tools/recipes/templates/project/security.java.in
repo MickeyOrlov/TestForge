@@ -1,0 +1,11 @@
+// test
+var collector = new SecurityCollector(1000);
+var policy = new SecurityProperties.Passive(true, null, null, null, null, null);
+var headers = new HashMap<String, List<String>>();
+input.get("headers").fields().forEachRemaining(e -> headers.put(e.getKey(), List.of(e.getValue().asText())));
+new PassiveSecurityChecks(policy, collector).inspect("GET", "http://localhost/capture", false, null,
+        input.get("status").intValue(), headers, Files.readString(file("body")));
+mapper.writeValue(output.resolve("passive.json").toFile(), Map.of(
+        "coverage", collector.coverage(), "findings", collector.findings()));
+assertTrue(collector.coverage().stream().anyMatch(c -> c.status().equals("measured")));
+assertFalse(collector.findings().stream().anyMatch(f -> Set.of(Severity.CRITICAL, Severity.HIGH).contains(f.severity())));

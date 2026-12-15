@@ -1,0 +1,16 @@
+// test
+var db = text("database");
+var table = text("table");
+var column = text("column");
+for (var identifier : List.of(db, table, column)) assertTrue(identifier.matches("[A-Za-z_][A-Za-z_0-9]*"));
+String url = "jdbc:postgresql://127.0.0.1:" + input.get("port").intValue() + "/" + db
+        + "?readOnly=true&readOnlyMode=always&connectTimeout=3&socketTimeout=5";
+String user = Objects.requireNonNull(System.getenv("TESTFORGE_DB_USER"));
+String password = Objects.requireNonNull(System.getenv("TESTFORGE_DB_PASSWORD"));
+var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(url, user, password);
+var registry = new io.testforge.db.datasource.DataSourceRegistry(Map.of("project", source), "project");
+var waiter = new io.testforge.core.wait.Waiter(new io.testforge.core.wait.WaitProperties(
+        Duration.ofSeconds(10), Duration.ofMillis(300)));
+long rows = new DbWaiter(waiter, registry).awaitRowCount("matching rows",
+        "SELECT COUNT(*) FROM " + table + " WHERE CAST(" + column + " AS TEXT) = ?", 1, text("expected"));
+Files.writeString(output.resolve("matches.txt"), Long.toString(rows));

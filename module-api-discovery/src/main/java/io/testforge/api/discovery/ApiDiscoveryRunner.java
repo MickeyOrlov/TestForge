@@ -55,7 +55,8 @@ public class ApiDiscoveryRunner {
         List<ApiSpecReport> specReports = properties.enabled()
                 ? runSpecs(outputDir)
                 : List.of();
-        boolean healthy = specReports.stream().noneMatch(ApiSpecReport::failed);
+        boolean healthy = !specReports.isEmpty()
+                && specReports.stream().noneMatch(ApiSpecReport::failed);
 
         ApiDiscoveryReport report = new ApiDiscoveryReport(
                 properties.enabled(),
@@ -116,12 +117,12 @@ public class ApiDiscoveryRunner {
             return new ApiSpecReport(
                     source.id(),
                     source.location(),
-                    failed,
+                    failed || catalog.endpoints().isEmpty(),
                     catalog.endpoints().size(),
                     catalogDiff,
                     shapeReports,
                     catalogArtifact.toString(),
-                    null,
+                    catalog.endpoints().isEmpty() ? ApiDiscoveryException.NO_OPERATIONS : null,
                     changes);
         } catch (RuntimeException e) {
             return new ApiSpecReport(
