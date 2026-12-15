@@ -65,6 +65,10 @@ since the preview is not overwritten, the edit in every layout of the config, th
 element, the budget, the CLI's arguments). After changing the page, export a real run and `node --check` its
 inline script.
 
+The API is held to `src/main/resources/io/testforge/console/openapi.yaml` by `ConsoleContractTest` (example-tests,
+default build): the contract guard in `fail` mode, every operation called. A change to an answer, a status or a
+path changes that document in the same commit; a new operation gets a call there, or the coverage check fails.
+
 The page itself is judged by TestForge: `./gradlew :example-tests:consoleBrowserTest` (after
 `:module-web-playwright:playwrightInstall`) runs `ConsoleBrowserIT` — every view, the file drawer and both dialogs
 in Chromium over real reports (`example-tests/src/test/resources/console-project`), axe from module-a11y at

@@ -5,6 +5,12 @@ jobs:
     kind: command
     command: ["sh", "-c", "echo hello from a declared job"]
     traffic: none
+  long-wait:
+    title: Long wait
+    kind: command
+    command: ["sh", "-c", "sleep 60"]
+    traffic: none
+    timeout: 2m
   shop-load:
     title: Shop load
     kind: load

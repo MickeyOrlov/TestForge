@@ -1,0 +1,130 @@
+package io.testforge.example;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.testforge.console.ConsoleApplication;
+import io.testforge.load.CapacityProperties;
+import io.testforge.load.LoadPolicyProperties;
+import io.testforge.load.LoadProcess;
+import io.testforge.load.LoadProperties;
+import io.testforge.load.LoadReport;
+import io.testforge.load.LoadRunner;
+import io.testforge.quality.QualityStatus;
+import io.testforge.quality.ReleaseReport;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/**
+ * A project for the console to read, made of real reports: the e2e run and the quality history in
+ * {@code console-project}, a capacity staircase read by the real {@link LoadRunner}, and the release verdict
+ * written by module-quality's own record. Shared by {@link ConsoleBrowserIT} and {@link ConsoleContractTest}.
+ */
+final class ConsoleFixture {
+
+    private ConsoleFixture() {
+    }
+
+    /** Lays the project out under {@code project}; {@code scratch} holds the load runner's own files. */
+    static void project(Path project, Path scratch) throws Exception {
+        copy(project);
+        loadRun(project.resolve("reports/runs/load-1"), scratch);
+        release(project.resolve("reports/quality/release.json"));
+    }
+
+    /** The console over {@code project} on a free loopback port, with none of this suite's settings. */
+    static ConfigurableApplicationContext start(Path project) {
+        return new SpringApplicationBuilder(ConsoleApplication.class).properties(Map.of(
+                "forge.console.enabled", "true",
+                "forge.console.root", project.toString(),
+                "forge.console.quality-dir", "reports/quality",
+                "forge.console.runs-dir", "reports/runs",
+                "forge.console.history-dir", "reports/quality/history",
+                "server.address", "127.0.0.1",
+                "server.port", "0",
+                "spring.config.location", "optional:classpath:/console-none/",
+                "spring.main.banner-mode", "off")).run();
+    }
+
+    static String base(ConfigurableApplicationContext console) {
+        return "http://127.0.0.1:" + console.getEnvironment().getProperty("local.server.port");
+    }
+
+    private static void copy(Path to) throws IOException, URISyntaxException {
+        Path from = Path.of(ConsoleFixture.class.getResource("/console-project").toURI());
+        try (Stream<Path> files = Files.walk(from)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Path target = to.resolve(from.relativize(file).toString());
+                Files.createDirectories(target.getParent());
+                Files.copy(file, target);
+            }
+        }
+    }
+
+    /** A staircase read by the real LoadRunner from a k6 summary: held at 10 and 20/s, broke at 40/s. */
+    private static void loadRun(Path runDir, Path scratch) throws Exception {
+        Path work = Files.createTempDirectory(scratch, "load");
+        Path script = work.resolve("staircase.js");
+        Files.writeString(script, "// native k6 staircase, see docs/examples/load-capacity.js");
+        String summary = "{\"metrics\": {"
+                + "\"iterations\": {\"type\": \"counter\", \"values\": {\"count\": 1300}},"
+                + "\"http_reqs\": {\"type\": \"counter\", \"values\": {\"count\": 1300, \"rate\": 21}},"
+                + "\"http_req_failed\": {\"type\": \"rate\", \"values\": {\"rate\": 0.05},"
+                + " \"thresholds\": {\"rate<0.1\": {\"ok\": true}}},"
+                + step("scenario:checkout,step:10", 200, 110, 130, 0) + ","
+                + step("scenario:checkout,step:20", 399, 120, 180, 0.005) + ","
+                + step("scenario:checkout,step:40", 600, 2400, 5100, 0.2) + "}}";
+        LoadProcess k6 = (command, cwd, env, timeout) -> {
+            if (command.contains("version")) {
+                return new LoadProcess.Result(0, false, "k6 v2.3.0 (example)");
+            }
+            Files.writeString(Path.of(env.get("TESTFORGE_LOAD_SUMMARY")), summary);
+            return new LoadProcess.Result(0, false, "");
+        };
+        LoadProperties properties = new LoadProperties(true, "k6", null, script.toString(), "http://127.0.0.1",
+                work.resolve("runs").toString(), Duration.ofSeconds(3), Map.of(), false, null,
+                new LoadPolicyProperties(true, true, false),
+                new CapacityProperties(true, null, "checkout", List.of(10.0, 20.0, 40.0), Duration.ofSeconds(20),
+                        500.0, 0.01, null, null));
+        LoadReport report = new LoadRunner(properties, k6, null).run();
+        Files.createDirectories(runDir);
+        Files.copy(Path.of(report.directory()).resolve("report.json"), runDir.resolve("report.json"));
+        Files.writeString(runDir.resolve("manifest.json"), """
+                {"runId":"load-1","artifactCount":1,"reportingProblems":[],"artifacts":[
+                 {"source":"module-load","category":"load","name":"report.json","path":"report.json",
+                  "mediaType":"application/json"}]}""");
+    }
+
+    private static String step(String tags, long count, double p95, double p99, double errors) {
+        return ("\"iterations{%1$s}\": {\"type\": \"counter\", \"values\": {\"count\": %2$d, \"rate\": 1},"
+                + " \"thresholds\": {\"count>=0\": {\"ok\": true}}},"
+                + "\"http_reqs{%1$s}\": {\"type\": \"counter\", \"values\": {\"count\": %2$d, \"rate\": 1},"
+                + " \"thresholds\": {\"count>=0\": {\"ok\": true}}},"
+                + "\"http_req_duration{%1$s}\": {\"type\": \"trend\", \"values\": {\"min\": 1, \"max\": %4$s,"
+                + " \"avg\": 2, \"p(95)\": %3$s, \"p(99)\": %4$s}, \"thresholds\": {\"max>=0\": {\"ok\": true}}},"
+                + "\"http_req_failed{%1$s}\": {\"type\": \"rate\", \"values\": {\"rate\": %5$s, \"passes\": 1,"
+                + " \"fails\": 1}, \"thresholds\": {\"rate>=0\": {\"ok\": true}}}")
+                .formatted(tags, count, p95, p99, errors);
+    }
+
+    /** The release verdict of the e2e run, as module-quality's record writes it. */
+    private static void release(Path file) throws IOException {
+        ReleaseReport report = new ReleaseReport("e2e", ReleaseReport.Verdict.NOT_READY,
+                List.of("authorization: 1 open issue (GET /api/v1/admin/audit as member)"),
+                List.of("functional", "load"),
+                List.of(new ReleaseReport.Dimension("authorization", QualityStatus.FAIL, 80, "required", 1),
+                        new ReleaseReport.Dimension("security", QualityStatus.WARN, 92, "blocking", 0),
+                        new ReleaseReport.Dimension("functional", QualityStatus.NOT_MEASURED, null, "required", 0)),
+                List.of(new ReleaseReport.Risk("security", "missing-hsts GET /api/v1/tasks", "team-platform",
+                        "TLS ends at the gateway", "2099-01-01", false)),
+                "release.md", "release.json");
+        Files.createDirectories(file.getParent());
+        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(file.toFile(), report);
+    }
+}

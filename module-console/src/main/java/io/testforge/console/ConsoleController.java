@@ -34,6 +34,18 @@ public class ConsoleController {
         return modules.modules();
     }
 
+    /** This API's OpenAPI document; ConsoleContractTest holds the console to it with the contract guard. */
+    @GetMapping("/openapi.yaml")
+    public ResponseEntity<byte[]> openapi() throws java.io.IOException {
+        try (java.io.InputStream in = ConsoleController.class.getResourceAsStream("openapi.yaml")) {
+            if (in == null) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/yaml;charset=UTF-8"))
+                    .body(in.readAllBytes());
+        }
+    }
+
     @GetMapping("/summary")
     public JsonNode summary() {
         return files.summary();
