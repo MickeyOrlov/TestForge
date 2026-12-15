@@ -123,6 +123,8 @@ def find(cards, query, limit):
     if not results:
         return dict(status="OK", matches=[], next="list")
     answer = dict(status="OK", matches=results)
+    if ranked[0] == "api-explorer" and (matches("жив*") or matches("live") or matches("get")):
+        answer["suggested"] = ["scenario", "api-explorer", "get"]
     if len(ranked) > 1 and (ranks[ranked[0]] < 10 or ranks[ranked[0]] // 10 == ranks[ranked[1]] // 10):
         answer["alternatives"] = [dict(id=k, goal=cards[k]["goal"]) for k in ranked[1:3]
                                   if ranks[k] // 10 == ranks[ranked[0]] // 10]

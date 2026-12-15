@@ -6,7 +6,14 @@ description: Prepare or run isolated TestForge QA checks for APIs, data, brokers
 Run from the application root. Use `./.testforge/forge` after installation,
 or the absolute path to the shared checkout's `forge`. Start with
 `./.testforge/forge find "<task>" --starter` in English or Russian. IDs work too.
-Check the top goal. For alternatives omit `--starter`. Adapt `templates` in a
+Check the goal and any alternatives. For a named workflow use
+`scenario <id>`, then `scenario <id> <name>` to preview. A `suggested` array
+selects a preview only. Supply reviewed values via `--set field=value`.
+Add `--out qa` to draft, `--gate` for quality and `--run` to execute.
+For approved local OpenAPI GET checks use `scenario api-explorer get`,
+supply the spec, port, basePath, scope and example parameters. Report skipped
+GETs and distinguish the gate verdict from overall status. For a single check
+use the starter. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
 then pass `argv` directly to forge in that directory. Use `show <id>` for details.
 If matches is empty, rephrase with a tool name or use `list`. Stack inspection
@@ -18,7 +25,7 @@ For several checks, use `init <id> <id> --gate --out qa`. Adapt files in `edit`
 and provide `supply` under qa. Pass `validate` then `run` to forge from the original
 directory. DRAFT confirms file creation only. Never count unchanged examples
 as evidence about a project.
-Report stoppedAt and skipped steps on failure. See tools/recipes/workflows.md in the shared checkout.
+Report stoppedAt, diagnostic, skipped steps and evidence on failure. See tools/recipes/workflows.md in the shared checkout.
 
 - HTTP 200 on an existing local service — `run http --port 8080 --path /health --out qa-http`.
 - Operation catalog from trusted bundled JSON — `run api-discovery --spec openapi.json --out qa-api`.

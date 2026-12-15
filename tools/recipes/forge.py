@@ -14,6 +14,8 @@ import discovery
 import workflow
 import search
 import starters
+import scenarios
+import feedback
 
 
 class Parser(argparse.ArgumentParser):
@@ -35,6 +37,14 @@ def main(argv):
     cmd.add_argument("query", nargs="+")
     cmd.add_argument("--limit", type=int)
     cmd.add_argument("--starter", action="store_true", help="include editable inputs and run arguments")
+    cmd = actions.add_parser("scenario", help="list or draft named project checks", allow_abbrev=False)
+    cmd.add_argument("recipe", choices=engine.CARDS)
+    cmd.add_argument("variant", nargs="?")
+    cmd.add_argument("--out")
+    cmd.add_argument("--set", dest="overrides", action="append", default=[])
+    cmd.add_argument("--run", action="store_true", help="execute a new scenario after writing it")
+    cmd.add_argument("--offline", action="store_true", help="use cached Gradle dependencies")
+    cmd.add_argument("--gate", action="store_true")
     cmd = actions.add_parser("init", help="write a draft project pipeline", allow_abbrev=False)
     cmd.add_argument("recipes", nargs="+", choices=engine.CARDS)
     cmd.add_argument("--out", required=True)
@@ -86,6 +96,17 @@ def main(argv):
             for hit in result["matches"]:
                 starters.enrich(hit)
         return result
+    if args.action == "scenario":
+        if args.run and not args.out:
+            raise ValueError("Supply a fresh --out directory for --run")
+        if args.offline and not args.run:
+            raise ValueError("Use --offline with --run")
+        draft = scenarios.create(args.recipe, args.variant, args.out, args.overrides, args.gate)
+        if not args.run:
+            return draft
+        root = Path(args.out)
+        result = workflow.pipeline(root / "forge-plan.json", root / "results", offline=args.offline)
+        return dict(result, scenario=args.variant, recipe=args.recipe)
     if args.action == "init":
         return starters.initialize(args.recipes, args.out, args.gate, args.live)
     if args.action == "list":
@@ -115,7 +136,9 @@ def main(argv):
         return workflow.pipeline(args.file, args.out or ".", args.plan, args.offline, args.update)
     if args.action == "show":
         return dict(status="OK", recipe=args.recipe, modules=engine.modules(args.recipe),
-                    guide="module-" + args.recipe + "/README.md", **engine.CARDS[args.recipe])
+                    guide="module-" + args.recipe + "/README.md", scenarios=scenarios.describe(args.recipe),
+                    troubleshoot=feedback.HINTS[args.recipe],
+                    **engine.CARDS[args.recipe])
     inputs = {k: v for k, v in vars(args).items()
               if k in ("port", "path", "config", "live_config", "spec", "schema", "payload") and v is not None}
     if args.demo == bool(inputs):
@@ -127,6 +150,9 @@ if __name__ == "__main__":
     try:
         result = main(sys.argv[1:])
     except (OSError, ValueError, KeyError, ET.ParseError, RecursionError) as exc:
-        result = dict(status="ERROR", detail=str(exc))
+        code = ("MISSING_INPUT" if isinstance(exc, FileNotFoundError) else
+                "OUTPUT_EXISTS" if isinstance(exc, FileExistsError) else
+                "IO_ERROR" if isinstance(exc, OSError) else "INVALID_INPUT")
+        result = dict(status="ERROR", detail=str(exc), diagnostic=dict(code=code))
     print(json.dumps(dict(version=1, **result)))
     sys.exit(0 if result["status"] in {"OK", "INSTALLED", "DRAFT", "READY", "PLAN", "PREPARED", "DEMO_PASSED", "PASSED"} else 1)

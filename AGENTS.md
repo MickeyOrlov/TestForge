@@ -11,7 +11,7 @@ Use `./forge install <application-directory>` to [connect an application](tools/
 when requested. From its root use `./.testforge/forge` for all commands.
 Start with [the consumer skill](skills/testforge/SKILL.md) and
 `./forge find "<task>" --starter`. Review the goal and adapt the template.
-Use `./forge init <id> ... --gate --out qa` for several checks.
+Use `./forge scenario <id>` for named cases and `./forge init <id> ... --gate --out qa` for several checks.
 Optionally use `./forge inspect <application-directory>` for stack hints.
 Use `./forge ci --quick` for local workflow checks. Generate only the selected module and its
 dependencies in a fresh directory. DEMO_PASSED only exercises a fixture.

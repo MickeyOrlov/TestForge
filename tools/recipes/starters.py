@@ -38,6 +38,7 @@ def enrich(hit):
     args, files, required = draft(name)
     if name == "api-explorer":
         hit["livePlan"] = ["init", name, "--live", name, "--gate", "--out", "qa-api"]
+    hit["scenarios"] = ["scenario", name]
     hit.pop("next")
     hit.pop("inputs")
     if files:
@@ -71,6 +72,10 @@ def initialize(names, out, gate=False, live=()):
     if gate:
         steps.append({"recipe": "quality", "from": names})
     files["forge-plan.json"] = {"steps": steps}
+    return write_draft(out, files, supply, notes)
+
+
+def write_draft(out, files, supply, notes):
     root = Path(out)
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     for filename, content in files.items():

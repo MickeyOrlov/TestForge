@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
 
 import engine
+import forge
 import workflow
 
 
@@ -45,15 +46,15 @@ class Workflow(unittest.TestCase):
             }
             spec = dict(openapi="3.0.3", info=dict(title="Orders", version="1"), paths=paths)
             (root / "spec.json").write_text(json.dumps(spec))
-            config = dict(spec="spec.json", basePath="/app", scope="/api", parameters={"id": "7"},
-                          port=server.server_port, maxRequests=5)
-            (root / "live.json").write_text(json.dumps(config))
-            plan = root / "plan.json"
-            plan.write_text(json.dumps({"steps": [
-                {"recipe": "api-explorer", "inputs": {"live_config": "live.json"}},
-                {"recipe": "quality", "from": ["api-explorer"]}]}))
-            out = root / "results"
-            first = workflow.pipeline(plan, out, offline=offline)
+            draft = root / "checks"
+            plan = draft / "forge-plan.json"
+            out = draft / "results"
+            first = forge.main([
+                "scenario", "api-explorer", "get", "--out", str(draft), "--run", "--gate",
+                "--set", "spec=" + str(root / "spec.json"), "--set", "port=" + str(server.server_port),
+                "--set", "basePath=/app", "--set", 'parameters={"id":"7"}', "--set", "maxRequests=5",
+                *(["--offline"] if offline else []),
+            ])
             self.assertEqual(first["status"], "PASSED", first)
             self.assertEqual(first["steps"][0]["get"], {"checked": 1, "failed": 0, "skipped": 1})
             self.assertEqual(requests, ["/app/api/orders/7"])
@@ -63,6 +64,7 @@ class Workflow(unittest.TestCase):
             failure = workflow.pipeline(plan, out, offline=offline, update=True)
             self.assertEqual(failure["stoppedAt"], "api-explorer")
             self.assertEqual(failure["skipped"], ["quality"])
+            self.assertEqual(failure["steps"][0]["diagnostic"]["failed"], ["GET /api/orders/{id}"])
             self.assertIn("MISSING_REQUIRED_FIELD", (out / "api-explorer/build/project/contract-guard.json").read_text())
 
     def test_project(self):

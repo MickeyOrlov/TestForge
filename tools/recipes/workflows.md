@@ -127,7 +127,7 @@ build/project/live.json. Check the skipped count even on success. A zero-call
 run, non-2xx response or contract mismatch fails the step.
 
 Quality reads JUnit and the selected current steps' contract guard, API coverage,
-event shape, database diff and flow evidence. Captured responses count toward
+event shape, database diff, saved k6 metrics, passive findings and flow evidence. Captured responses count toward
 contract checks only. Live coverage uses the entire spec as denominator.
 Read the quality step's `quality.overall` and `quality.gate` separately. A WARN
 in a report-only dimension can accompany a passing gate. A failed preceding
@@ -157,7 +157,7 @@ only. Neither command starts GitHub Actions.
 ## Context measurement
 
 With tiktoken installed, run `python3 tools/recipes/measure_context.py --tasks`.
-On the 28 fixed queries in task_queries.json, the total o200k_base count
+For the original starter implementation, on the 28 fixed queries in task_queries.json, the total o200k_base count
 for CLI replies fell from 6,570 tokens for `find --limit 1` plus `show` to
 3,326 for `find --starter` (49.4% fewer). Both paths check the expected
 top result. The starter omits source links, fixture metadata and live

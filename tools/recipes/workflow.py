@@ -39,7 +39,11 @@ def parse(path):
                 if not isinstance(args[key], str):
                     raise ValueError("Expected file path for " + key)
                 args[key] = path.parent / args[key]
-        engine.inputs_for(name, args)
+        try:
+            engine.inputs_for(name, args)
+        except (OSError, ValueError, KeyError) as exc:
+            error = FileNotFoundError if isinstance(exc, FileNotFoundError) else ValueError
+            raise error(f"Step {ident} ({name}): {exc}") from exc
         result[ident] = (name, args)
     return result
 
@@ -89,6 +93,15 @@ def quality_reports(ids, completed):
             changes = json.loads((project / "changes.json").read_text())
             if changes == []:
                 add(recipe, "report.json", {"changes": changes})
+        elif recipe == "load":
+            # The consumer has already asserted the thresholds and latency budget.
+            metrics = json.loads((project / "metrics.json").read_text())
+            add("load", "report.json", dict(formatVersion=1, runId=ident, outcome="PASSED",
+                                            metrics=metrics, detail="Validated saved k6 summary"))
+        elif recipe == "security":
+            passive = json.loads((project / "passive.json").read_text())
+            passive["measured"] = any(row["status"] == "measured" for row in passive["coverage"])
+            add("security", "security-findings.json", passive)
         elif recipe == "flow":
             edges = json.loads((root / "inputs/config.json").read_text())["edges"]
             actual = json.loads((project / "path.json").read_text())
@@ -138,6 +151,8 @@ def pipeline(path, out, plan_only=False, offline=False, update=False):
         summary["executed"] += result.get("executed", 0)
         if result["status"] != "PASSED":
             summary.update(status="FAILED", stoppedAt=ident, skipped=list(steps)[len(summary["steps"]):])
+            if "diagnostic" in result:
+                summary["diagnostic"] = result["diagnostic"]
             break
     else:
         summary["status"] = "PASSED"
@@ -151,6 +166,7 @@ def ci(offline=False, quick=False):
     checks = [
         ("engine", [sys.executable, "tools/recipes/test_engine.py"]),
         ("workflow", [sys.executable, "tools/recipes/test_workflow.py"]),
+        ("scenarios", [sys.executable, "tools/recipes/test_scenarios.py"]),
         ("build", ["./gradlew", "build", "--max-workers=4", "--console=plain", *flag]),
         ("integration", [sys.executable, "tools/recipes/workflow_acceptance.py", *flag]),
     ]
@@ -158,6 +174,8 @@ def ci(offline=False, quick=False):
         checks.extend([
             ("demos", [sys.executable, "tools/recipes/acceptance.py", *flag]),
             ("projects", [sys.executable, "tools/recipes/project_acceptance.py", *flag]),
+            ("variants", [sys.executable, "tools/recipes/scenario_acceptance.py", "--execute",
+                          "--variants-only", *flag]),
         ])
     parent = engine.ROOT / "build/recipe-ci"
     parent.mkdir(parents=True, exist_ok=True)

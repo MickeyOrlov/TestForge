@@ -30,6 +30,8 @@ class TaskSearch(unittest.TestCase):
                       "check all GET endpoints in OpenAPI"):
             hit = forge.main(["find", query, "--starter"])["matches"][0]
             self.assertEqual(hit["id"], "api-explorer")
+        live = forge.main(["find", "проверить контракт OpenAPI на живом API", "--starter"])
+        self.assertEqual(live["suggested"], ["scenario", "api-explorer", "get"])
         self.assertIn("alternatives", forge.main(["find", "openapi", "--starter"]))
 
     def test_boundaries(self):

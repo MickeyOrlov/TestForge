@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 import project
 import managed
+import feedback
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -161,9 +162,11 @@ def verdict(out, plan):
     ran = sum(int(c["tests"]) - int(c["skipped"]) for c in counts)
     evidence = dict(executed=ran, junit=[str(p) for p in suites])
     if any(int(c["failures"]) or int(c["errors"]) for c in counts):
-        return dict(plan, **evidence, status="FAILED")
+        return dict(plan, **evidence, status="FAILED",
+                    diagnostic=feedback.failure(plan["recipe"], "test", out, suites))
     if ran < 1:
-        return dict(plan, **evidence, status="NOT_MEASURED")
+        return dict(plan, **evidence, status="NOT_MEASURED",
+                    diagnostic=dict(code="NO_TESTS", action="Check test selection and skipped JUnit cases."))
     if plan["recipe"] == "api-discovery":
         report = out / "build/api-discovery/current/report.json"
         if not report.is_file():
@@ -204,10 +207,12 @@ def execute(action, name, out, inputs, offline=False, update=False, reports=None
     if action not in ("prepare", "run"):
         raise ValueError("Unknown action")
     if launcher()["status"] != "READY":
-        return dict(plan, status="BLOCKED", stage="doctor")
+        return dict(plan, status="BLOCKED", stage="doctor",
+                    diagnostic=dict(code="ENVIRONMENT", action="Run forge doctor " + name))
     versions = dict(re.findall(r'^([a-z-]+)\s*=\s*"([\w.+-]+)"',
                                (ROOT / "gradle/libs.versions.toml").read_text(), re.M))
     identity = dict(recipe=name, mode=plan["mode"], live=live)
+
     def materialize(stage):
         generate(name, stage, data, versions, live)
         if reports:
@@ -261,6 +266,8 @@ def build(out, plan, commands, offline, prepare):
             result = subprocess.run(gradle + args, cwd=directory, stdout=stream, stderr=subprocess.STDOUT)
             if result.returncode:
                 evidence = out / "build/test-results/test"
+                suites = sorted(evidence.glob("TEST-*.xml"))
                 return dict(plan, status="FAILED", stage=stage, log=str(log),
-                            junit=[str(p) for p in sorted(evidence.glob("TEST-*.xml"))], **artifacts(out))
+                            diagnostic=feedback.failure(plan["recipe"], stage, out, suites),
+                            junit=[str(p) for p in suites], **artifacts(out))
     return dict(plan, status="PREPARED") if prepare else verdict(out, plan)
