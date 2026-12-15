@@ -3,7 +3,8 @@
 Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
 `module-console`; how to *use* it lives in [README.md](README.md).
 
-**Scope:** `ConsoleFiles` (what is read and served), `ConsoleController` (the JSON API), `ConsoleJobs` (the
+**Scope:** `ConsoleFiles` (what is read and served), `ConsoleModules` and `modules.json` (the module catalog
+against the project's build and configuration files), `ConsoleController` (the JSON API), `ConsoleJobs` (the
 declared jobs), `JobRunner` (start, log, cancel), `ConsoleDecisions` and `TextDiff` (accept, quarantine, baseline as
 previewed file changes), `ConsoleAudit`, `JobController`, `DecisionController`, `ConsoleGuardFilter`
 (method, host, token and headers), `ConsoleApplication` (the launcher) and the page under
@@ -34,6 +35,10 @@ read as plain JSON from files, never through their classes: a module that is not
   guesses its path. A baseline preview and a job never overlap (`ConsoleBusy`); its process ends on every way
   out and on shutdown.
 - A write follows links to the real file and refuses one outside the project.
+- The Modules view shows settings, never changes them. Only `forge.*` keys are read from the project's
+  configuration; a value whose key looks like a secret is `(hidden)` and a URL loses its user information
+  before it leaves `ConsoleModules`. `modules.json` lists exactly the modules `settings.gradle` includes, each
+  prefix one its module binds (`ModulesTest`): a new module gets its row in the same change.
 - A file is served only through a manifest entry, resolved with links followed inside its run directory or,
   by `location`, inside the project. Never by a path taken from the request. Never HTML.
 - No request leaves loopback: no CDN, font or script from elsewhere; the CSP in `ConsoleGuardFilter` says so.
@@ -47,7 +52,8 @@ read as plain JSON from files, never through their classes: a module that is not
 the page, the auto-configuration being off elsewhere), `JobsTest` (an undeclared command cannot run, a traffic
 job waits for confirmation, cancel and timeout leave no process, one job at a time, the bounded log, the audit),
 `DecisionsTest` (the diff is the only effect, reason/owner/expiry enforced, only reported issues, a file changed
-since the preview is not overwritten, the edit in every layout of the config, the baseline through the command). `ui/history.js` holds the History and Compare counts as pure
+since the preview is not overwritten, the edit in every layout of the config, the baseline through the command),
+`ModulesTest` (the catalog matches the build, used from build files only, settings without a credential). `ui/history.js` holds the History and Compare counts as pure
 functions with no DOM: run them in node against real history entries after changing them. `node --check` the
 page scripts after editing them; draw every view
 against a real run directory before calling a change to the page done.

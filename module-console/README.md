@@ -57,11 +57,18 @@ testforge-console path/to/project \
 | Quality | each dimension's role, status, score, formula, facts, hint, issues (new / accepted) and baseline delta; accept, quarantine, promote to baseline | `quality.json`, the quality config |
 | Load and capacity | outcome, k6 metrics and thresholds; per step offered vs successful requests/s, p95, errors, held or broke and why; sustained, breaking, peak; capacity history; the Grafana link | `module-load` `report.json`, history |
 | Vulnerabilities | every finding most severe first, filtered by severity and engine; what each engine checked and did not | `module-security` `security-findings.json`, `module-security-audit` reports |
+| Coverage | operations reached per document and the ones never called; the access matrix, role by operation, with each violation; flow transitions taken and not; changed lines and mutants; each security check measured, not measured (and why) or not applicable. A missing report shows its dimension NOT MEASURED with the reason | `quality.json`, the judged run's `api-coverage.json`, `access-matrix.json`, `flow-coverage.json`, `security-findings.json` |
 | Release | READY / NOT_READY / UNKNOWN, blockers, unmeasured, open issues per dimension, accepted risks with owner and expiry | `release.json` |
 | History | every recorded run with its overall verdict and revision; score per dimension over the runs; flaky tests (passed on a retry, or passed and failed on one revision); tests and operations slower than their median; capacity per scenario and plan | history `run-*.json` |
 | Compare two runs | any two recorded runs: scores and their change, tests whose outcome changed (broke, fixed, new, gone), durations and operation p95 recorded in both, capacity under the same plan or marked not comparable | history `run-*.json` |
 | Runs and artifacts | each run's manifest; opens a listed JSON, Markdown or text file | `manifest.json` |
+| Modules | every TestForge module: what it is for and which tool it wraps; whether a build file of the project depends on it (and which); its `forge.*` settings from the project's `application*.yml` / `.properties` under `src/*/resources` and the quality config, read-only; what its dimensions said in the judged run, or why they are NOT MEASURED; the files it left in the run; its declared jobs; its README | the catalog in the console, the project's build and configuration files, `quality.json`, the judged run's manifest, `testforge.yml` |
 | Jobs | the declared jobs with kind, environment, traffic and targets; start one, watch its output, cancel it; the runs it left | `testforge.yml` |
+
+A setting whose key looks like a secret (`password`, `secret`, `token`, `credential`, `private`, `api-key`,
+`cookie`, …) is shown as `(hidden)`, and a URL loses its user information; only `forge.*` keys are read at all.
+A key under no module's prefix is listed as one no module reads — often a typo. The project is read to six
+directories deep, skipping `build`, `target`, `node_modules` and hidden directories.
 
 ## Jobs
 
@@ -158,4 +165,4 @@ as any other — the release lists its owner.
 
 ## Not yet
 
-Modules catalog and coverage views, and a static export for CI artifacts. See the delivery steps in the spec.
+A static export of the read-only views for CI artifacts. See the delivery steps in the spec.

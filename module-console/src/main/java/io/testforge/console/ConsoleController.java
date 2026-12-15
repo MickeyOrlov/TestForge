@@ -22,9 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConsoleController {
 
     private final ConsoleFiles files;
+    private final ConsoleModules modules;
 
-    public ConsoleController(ConsoleFiles files) {
+    public ConsoleController(ConsoleFiles files, ConsoleModules modules) {
         this.files = files;
+        this.modules = modules;
+    }
+
+    @GetMapping("/modules")
+    public JsonNode modules() {
+        return modules.modules();
     }
 
     @GetMapping("/summary")

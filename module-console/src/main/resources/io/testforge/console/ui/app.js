@@ -150,9 +150,11 @@ const artifactUrl = (run, artifact) => "/runs/" + encodeURIComponent(run.dir) + 
 
 // ---------- shell ----------
 
-const VIEWS = { overview, quality, load, security, release, history: historyView, compare: compareView, runs, jobs: jobsView };
+const VIEWS = { overview, quality, load, security, coverage: coverageView, release, history: historyView,
+  compare: compareView, runs, modules: modulesView, jobs: jobsView };
 const TITLES = { overview: "Overview", quality: "Quality", load: "Load and capacity", security: "Vulnerabilities",
-  release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts", jobs: "Jobs" };
+  coverage: "Coverage", release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts",
+  modules: "Modules", jobs: "Jobs" };
 
 let drawing = 0;
 let lastView = null;
@@ -669,6 +671,276 @@ function findingDetail(f) {
     h("dt", { text: "Evidence" }), h("dd", { text: f.evidence || "—" }),
     h("dt", { text: "Key" }), h("dd", { class: "mono", text: f.id || "—" }),
     h("dt", { text: "Report" }), h("dd", {}, evidenceLink(f.link.run, f.link.artifact))));
+}
+
+// ---------- coverage ----------
+
+const COVERAGE_DIMENSIONS = ["api-coverage", "authorization", "flow-coverage", "diff-coverage", "mutation"];
+const VERDICT = { OK: "PASS", VIOLATION: "FAIL", ERROR: "FAIL", UNDECLARED: "WARN", SKIPPED: "SKIPPED" };
+
+/** The first served artifact of the judged runs with this source and name, read; null when there is none. */
+async function judgedReport(source, name) {
+  const found = await artifacts(a => a.source === source && a.name === name);
+  if (!found.length) return null;
+  const doc = await api(artifactUrl(found[0].run, found[0].artifact));
+  return present(doc) && typeof doc === "object" ? { ...found[0], doc } : null;
+}
+
+const why = d => d ? (d.facts || [])[0] || "No input for this dimension." : "Not in quality.json.";
+const evidenceLine = found => h("p", { class: "muted" }, "Evidence: ", evidenceLink(found.run, found.artifact,
+  found.artifact.path || found.artifact.name), " in run ", found.run.runId);
+
+function coverageCard(title, d, ...body) {
+  return h("section", { class: "card" + (d && d.status !== "NOT_MEASURED" ? "" : " dashed") },
+    h("div", { class: "row-between" }, h("h2", { text: title }),
+      h("span", { class: "head-status" }, d ? pill(d.status) : null,
+        d && d.score !== null && d.score !== undefined ? h("strong", { text: fmt(d.score) }) : null)),
+    ...body);
+}
+
+async function coverageView() {
+  const quality = await api("/quality");
+  const dims = present(quality) ? quality.dimensions || [] : [];
+  const dim = name => dims.find(d => d.name === name);
+  const [operations, matrix, flows, security] = await Promise.all([
+    judgedReport("module-api-explorer", "api-coverage.json"),
+    judgedReport("module-api-explorer", "access-matrix.json"),
+    judgedReport("module-flow", "flow-coverage.json"),
+    judgedReport("module-security", "security-findings.json")]);
+  return h("div", {},
+    h("h1", { text: "Coverage" }),
+    h("p", { class: "sub", text: "What the tests reached in the judged run" + (present(quality) ? " " + quality.runId : "")
+      + ": operations, roles, flow transitions, changed lines, mutants and security checks. A report that is missing "
+      + "leaves its dimension NOT MEASURED, never a pass." }),
+    h("div", { class: "grid tiles" }, COVERAGE_DIMENSIONS.map(name => {
+      const d = dim(name);
+      return tile(name, d && d.score !== null && d.score !== undefined ? fmt(d.score) : "—", why(d), pill(d && d.status));
+    })),
+    h("div", { class: "grid halves" },
+      operationsCard(operations, dim("api-coverage")),
+      matrixCard(matrix, dim("authorization")),
+      flowsCard(flows, dim("flow-coverage")),
+      securityChecksCard(security),
+      factsCard("Changed lines", dim("diff-coverage")),
+      factsCard("Mutants", dim("mutation"))));
+}
+
+function operationsCard(found, d) {
+  if (!found) return coverageCard("Operations reached", d, h("p", { class: "muted", text: why(d) }));
+  const doc = found.doc;
+  const split = op => {
+    const parts = String(op).split(" ");
+    return parts.length > 2 ? [parts[0], parts.slice(1).join(" ")] : ["", String(op)];
+  };
+  const rows = [
+    ...(doc.uncalled || []).map(op => ({ op, calls: 0 })),
+    ...Object.entries(doc.called || {}).map(([op, calls]) => ({ op, calls })),
+  ].map(r => { const [document, operation] = split(r.op); return { ...r, document, operation }; });
+  const called = Object.keys(doc.called || {}).length;
+  const documents = [...new Set(rows.map(r => r.document))];
+  return coverageCard("Operations reached", d,
+    h("p", { text: fmt(called) + " of " + fmt(doc.documented) + " documented operations called by the suite" }),
+    documents.length > 1 ? table([
+      { label: "Document", cell: r => r.document || "—" },
+      { label: "Called", num: true, cell: r => fmt(r.called) },
+      { label: "Documented", num: true, cell: r => fmt(r.total) },
+    ], documents.map(document => {
+      const mine = rows.filter(r => r.document === document);
+      return { document, called: mine.filter(r => r.calls > 0).length, total: mine.length };
+    })) : null,
+    table([
+      ...(documents.length > 1 || documents[0] ? [{ label: "Document", cell: r => r.document }] : []),
+      { label: "Operation", cell: r => h("span", { class: "mono", text: r.operation }) },
+      { label: "Calls", num: true, cell: r => r.calls ? fmt(r.calls) : pill("WARN", "never") },
+    ], rows),
+    evidenceLine(found));
+}
+
+function matrixCard(found, d) {
+  if (!found) return coverageCard("Access matrix", d, h("p", { class: "muted", text: why(d) }));
+  const m = found.doc;
+  const roles = m.roles || [];
+  const rows = m.rows || [];
+  return coverageCard("Access matrix", d,
+    h("p", { text: rows.length + " operations × " + roles.length + " roles: " + fmt(m.violations) + " violations, "
+      + fmt(m.errors) + " errors, " + fmt(m.undeclared) + " undeclared, " + fmt(m.skipped) + " skipped" }),
+    table([
+      { label: "Operation", cell: r => h("span", { class: "mono", text: r.key }) },
+      ...roles.map(role => ({ label: role, nowrap: true, cell: r => {
+        const c = (r.cells || []).find(x => x.role === role);
+        if (!c) return "—";
+        const label = c.verdict === "SKIPPED" ? "skipped" : !c.status ? "no answer"
+          : String(c.status) + (c.verdict === "OK" ? "" : " · expected " + (c.expected ?? "undeclared"));
+        return h("span", { title: c.verdict + (c.detail ? ": " + c.detail : "") }, pill(VERDICT[c.verdict] || "WARN", label));
+      } })),
+    ], rows),
+    evidenceLine(found));
+}
+
+function flowsCard(found, d) {
+  if (!found) return coverageCard("Flow transitions", d, h("p", { class: "muted", text: why(d) }));
+  const flows = found.doc.flows || [];
+  const rows = flows.flatMap(f => (f.transitions || []).map(t => ({ flow: f.flow, t, taken: (f.taken || []).includes(t) })))
+    .sort((a, b) => Number(a.taken) - Number(b.taken));
+  const taken = rows.filter(r => r.taken).length;
+  return coverageCard("Flow transitions", d,
+    h("p", { text: taken + " of " + rows.length + " declared transitions taken across " + flows.length + " flows" }),
+    table([
+      { label: "Flow", cell: r => r.flow },
+      { label: "Transition", cell: r => h("span", { class: "mono", text: r.t }) },
+      { label: "Taken", cell: r => r.taken ? pill("PASS", "taken") : pill("WARN", "never") },
+    ], rows),
+    evidenceLine(found));
+}
+
+function securityChecksCard(found) {
+  if (!found) {
+    return h("section", { class: "card dashed" }, h("h2", { text: "Security checks" }),
+      h("p", { class: "muted", text: "No security-findings.json in the judged run: module-security did not check anything." }));
+  }
+  const byCheck = new Map();
+  for (const c of found.doc.coverage || []) {
+    const e = byCheck.get(c.check) || { check: c.check, measured: 0, not_measured: 0, not_applicable: 0, reasons: new Set() };
+    e[c.status] = (e[c.status] || 0) + 1;
+    if (c.status === "not_measured" && c.reason) e.reasons.add(c.reason);
+    byCheck.set(c.check, e);
+  }
+  const rows = [...byCheck.values()].sort((a, b) => b.not_measured - a.not_measured || a.check.localeCompare(b.check));
+  const unmeasured = rows.filter(r => r.not_measured).length;
+  return h("section", { class: "card" },
+    h("div", { class: "row-between" }, h("h2", { text: "Security checks" }),
+      pill(found.doc.measured ? (found.doc.complete ? "MEASURED" : "INCOMPLETE") : "NOT_MEASURED")),
+    h("p", { text: rows.length + " checks; " + (unmeasured ? unmeasured + " not measured somewhere" : "each measured where it applies") }),
+    table([
+      { label: "Check", cell: r => h("span", { class: "mono", text: r.check }) },
+      { label: "Measured", num: true, cell: r => fmt(r.measured) },
+      { label: "Not measured", num: true, cell: r => r.not_measured ? pill("WARN", fmt(r.not_measured)) : "0" },
+      { label: "Not applicable", num: true, cell: r => fmt(r.not_applicable) },
+      { label: "Why not measured", cell: r => [...r.reasons].join("; ") },
+    ], rows),
+    evidenceLine(found));
+}
+
+function factsCard(title, d) {
+  if (!d || d.status === "NOT_MEASURED") return coverageCard(title, d, h("p", { class: "muted", text: why(d) }));
+  const issues = d.issues || [];
+  return coverageCard(title, d,
+    h("ul", { class: "plain" }, (d.facts || []).map(f => h("li", { text: f }))),
+    issues.length ? h("details", {}, h("summary", { text: issues.length + " issues" }),
+      h("ul", { class: "plain" }, issues.slice(0, 100).map(i => h("li", { class: "mono", text: i })))) : null,
+    d.hint ? h("p", { class: "muted", text: d.hint }) : null);
+}
+
+// ---------- modules ----------
+
+const KIND_MODULE = { quality: "module-quality", "security-audit": "module-security-audit", load: "module-load" };
+const RANK = { FAIL: 3, WARN: 2, PASS: 1 };
+
+async function modulesView(args) {
+  const [catalog, quality, jobs, produced] = await Promise.all([api("/modules"), api("/quality"), api("/jobs"),
+    artifacts(() => true)]);
+  if (!present(catalog)) return h("div", {}, h("h1", { text: "Modules" }), empty("The catalog is not available", catalog.missing));
+  const dims = present(quality) ? quality.dimensions || [] : [];
+  const jobList = present(jobs) ? jobs.jobs || [] : [];
+  const modules = (catalog.modules || []).map(m => {
+    const judge = (m.dimensions || []).includes("*");
+    const own = judge ? [] : (m.dimensions || []).map(n => dims.find(d => d.name === n)
+      || { name: n, status: "NOT_MEASURED", facts: ["not in quality.json"] });
+    const files = produced.filter(p => p.artifact.source === m.id);
+    const mine = jobList.filter(j => KIND_MODULE[j.kind] === m.id
+      || new RegExp("(^|[^\\w-])" + m.id.replace(/[-]/g, "\\-") + "([^\\w-]|$)").test((j.command || []).join(" ")));
+    let status = null;
+    let label = "no evidence";
+    if (judge && present(quality)) { status = quality.overall; label = "judged " + quality.runId; }
+    else if (own.length) {
+      const measured = own.filter(d => d.status && d.status !== "NOT_MEASURED");
+      status = measured.length ? measured.map(d => d.status).sort((a, b) => (RANK[b] || 0) - (RANK[a] || 0))[0] : "NOT_MEASURED";
+      label = measured.length ? null : "not measured";
+    } else if (files.length) { status = "INFO"; label = files.length + " files"; }
+    return { ...m, judge, own, files, jobs: mine, status, label };
+  });
+  let filter = "all";
+  let selected = Math.max(0, modules.findIndex(m => m.id === args[0]));
+  const root = h("div", {});
+  const draw = () => {
+    const shown = modules.filter(m => filter === "all" || (filter === "used" ? m.used
+      : filter === "unused" ? !m.used : m.status && m.status !== "NOT_MEASURED"));
+    const current = modules[selected];
+    const scanned = catalog.scanned || {};
+    replace(root,
+      h("h1", { text: "Modules" }),
+      h("p", { class: "sub", text: "Every TestForge module: what it is for, whether this project's build depends on it, its "
+        + "forge.* settings and what it measured in the judged run. Settings are shown, never changed here." }),
+      h("div", { class: "grid tiles" },
+        tile("Used here", fmt(modules.filter(m => m.used).length) + " of " + fmt(modules.length),
+          "declared in " + (scanned.buildFiles || []).length + " build files"),
+        tile("Measured in the judged run", fmt(modules.filter(m => m.status && m.status !== "NOT_MEASURED").length),
+          present(quality) ? "run " + quality.runId : "no quality report yet"),
+        tile("Configured", fmt(modules.filter(m => (m.settings || []).length).length),
+          (scanned.configFiles || []).length + " configuration files read")),
+      h("div", { class: "toolbar" },
+        seg([{ value: "all", label: "All" }, { value: "used", label: "Used here" }, { value: "measured", label: "Measured" },
+          { value: "unused", label: "Not used" }], filter, v => { filter = v; draw(); }, "Show"),
+        h("span", { class: "count", text: shown.length + " of " + modules.length })),
+      h("div", { class: "grid two" },
+        card("Modules", shown.length ? table([
+          { label: "Module", cell: m => h("div", {}, h("strong", { text: m.id }),
+            h("div", { class: "muted", text: m.tool || "own code" })) },
+          { label: "Group", cell: m => m.group },
+          { label: "Used here", nowrap: true, cell: m => m.used ? pill("PASS", "used") : pill(null, "not declared") },
+          { label: "Judged run", nowrap: true, cell: m => pill(m.status, m.label) },
+          { label: "Settings", num: true, cell: m => fmt((m.settings || []).length) },
+        ], shown, row => { selected = modules.indexOf(row);
+          history.replaceState(null, "", "#/modules/" + encodeURIComponent(row.id)); draw(); },
+        shown.indexOf(current)) : h("p", { class: "muted", text: "No module matches." })),
+        current ? moduleDetail(current) : null),
+      (catalog.unmatchedSettings || []).length || scanned.truncated ? card("Settings no module reads",
+        scanned.truncated ? h("p", { class: "muted", text: "The project has more files than the console reads; some "
+          + "build or configuration files were not looked at." }) : null,
+        (catalog.unmatchedSettings || []).length ? h("p", { class: "muted", text: "These forge.* keys fall under no "
+          + "module's prefix: a typo, or a setting an older version read." }) : null,
+        settingsTable(catalog.unmatchedSettings || [])) : null);
+  };
+  draw();
+  return root;
+}
+
+function settingsTable(settings) {
+  return settings.length ? table([
+    { label: "Key", cell: s => h("span", { class: "mono", text: s.key }) },
+    { label: "Value", cell: s => h("span", { class: "mono", text: s.value }) },
+    { label: "File", cell: s => h("span", { class: "muted", text: s.file }) },
+  ], settings) : null;
+}
+
+function moduleDetail(m) {
+  return h("div", { class: "stack" },
+    card(m.id, h("p", { text: m.purpose }),
+      h("dl", { class: "kv" },
+        h("dt", { text: "Tool" }), h("dd", { text: m.tool || "TestForge's own code" }),
+        h("dt", { text: "Group" }), h("dd", { text: m.group }),
+        h("dt", { text: "Used here" }), h("dd", {}, m.used
+          ? h("span", { class: "mono", text: (m.declaredIn || []).join(", ") })
+          : h("span", { class: "muted", text: "No build file in the project depends on it." })),
+        h("dt", { text: "Settings" }), h("dd", { class: "mono", text: (m.prefixes || []).join(", ") }),
+        h("dt", { text: "README" }), h("dd", {}, h("a", { href: m.readme, target: "_blank", rel: "noopener noreferrer",
+          text: m.id + "/README.md" })))),
+    card("In the judged run",
+      m.judge ? h("p", { text: "Judges every dimension: see the Quality view." }) : null,
+      m.own.length ? table([
+        { label: "Dimension", nowrap: true, cell: d => h("a", { href: "#/quality/" + encodeURIComponent(d.name), text: d.name }) },
+        { label: "Status", nowrap: true, cell: d => pill(d.status) },
+        { label: "Score", num: true, cell: d => fmt(d.score) },
+        { label: "Why", cell: d => d.status === "NOT_MEASURED" ? why(d) : d.hint || (d.facts || [])[0] || "" },
+      ], m.own) : null,
+      m.files.length ? h("ul", { class: "plain" }, m.files.map(f => h("li", {}, evidenceLink(f.run, f.artifact,
+        f.artifact.path || f.artifact.name)))) : h("p", { class: "muted", text: "The judged run holds no file from this "
+        + "module" + (m.used ? "." : ": the project does not use it.") })),
+    card("Settings in the project (" + (m.settings || []).length + ")", (m.settings || []).length ? settingsTable(m.settings)
+      : h("p", { class: "muted", text: "No " + (m.prefixes || []).join(" / ") + " setting in the project's configuration: "
+        + "the module runs on its defaults." })),
+    m.jobs.length ? card("Jobs", h("ul", { class: "plain" }, m.jobs.map(j => h("li", {},
+      h("a", { href: "#/jobs/" + encodeURIComponent(j.id), text: j.title }), " ", h("span", { class: "muted", text: j.kind }))))) : null);
 }
 
 // ---------- release ----------
