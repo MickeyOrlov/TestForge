@@ -38,6 +38,34 @@ final class ConsoleFixture {
         release(project.resolve("reports/quality/release.json"));
     }
 
+    /**
+     * {@code count} more runs and as many history entries, each a copy of the e2e run's real manifest and of a
+     * real history entry, one minute apart and newest last: the size the spec's "a list of 1000 runs" asks for.
+     */
+    static void scale(Path project, int count) throws IOException {
+        Path runs = project.resolve("reports/runs");
+        Path history = project.resolve("reports/quality/history");
+        String manifest = Files.readString(runs.resolve("e2e/manifest.json"));
+        Path sample;
+        try (Stream<Path> entries = Files.list(history)) {
+            sample = entries.filter(p -> p.getFileName().toString().startsWith("run-ci-")).sorted().findFirst()
+                    .orElseThrow();
+        }
+        com.fasterxml.jackson.databind.node.ObjectNode entry =
+                (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper().readTree(sample.toFile());
+        java.time.Instant start = java.time.Instant.parse("2026-10-01T00:00:00Z");
+        for (int i = 1; i <= count; i++) {
+            String id = "%s-%04d".formatted("scale", i);
+            Path dir = Files.createDirectories(runs.resolve(id));
+            Files.writeString(dir.resolve("manifest.json"),
+                    manifest.replaceFirst("\"runId\"\\s*:\\s*\"e2e\"", "\"runId\": \"" + id + "\""));
+            entry.put("runId", id);
+            entry.put("recordedAt", start.plusSeconds(60L * i).toString());
+            entry.put("revision", Integer.toHexString(0x1000000 + i));
+            Files.writeString(history.resolve("run-" + id + ".json"), entry.toString());
+        }
+    }
+
     /** The console over {@code project} on a free loopback port, with none of this suite's settings. */
     static ConfigurableApplicationContext start(Path project) {
         // the launcher's own settings, then this project and a free port

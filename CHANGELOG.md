@@ -47,6 +47,9 @@ semantic versioning for its git tags.
   by field and every status they answer with, 405 for a POST to a path the console does not take included.
   `ConsoleContractTest` (example-tests, default build) calls each one through `ApiClient` with the contract guard
   in `fail` mode and checks that no documented operation went uncalled.
+- module-console at 1000 runs: `ConsoleScaleIT` (in `:example-tests:consoleBrowserTest`) lays out 1000 runs with
+  the e2e run's real manifest and 1000 history entries. The list of runs is drawn in about 0.1 s, a run's page
+  too, the API answers in about 30 ms; the spec asks for a second. No view asks the console once per run.
 - module-console scanned by OWASP ZAP: `:example-tests:consoleZapTest` (`ConsoleZapIT`, tag `containers`) runs
   module-security's pinned ZAP against a real console in `api` mode over the GET operations of its own
   `openapi.yaml` and in `baseline` mode over the page; nothing at medium or above, every route measured, no job or
@@ -84,6 +87,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- module-console Load view: looking for the newest run with a load report opened every run's manifest, one
+  request per run (1014 requests and 0.77 s at 1000 runs). It now opens only runs whose listing names
+  module-load: 13 requests, 0.1 s.
 - module-console accessibility, found by axe in `ConsoleBrowserIT`: muted text on a selected table row was below
   WCAG AA contrast (4.3:1; now at least 5:1 on every surface), and the file drawer's scrolling text could not be
   reached by keyboard.
