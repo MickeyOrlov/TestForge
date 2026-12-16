@@ -35,15 +35,32 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *     timeout: 30m                 # default 30m, at most 6h
  *     workdir: .                   # inside the project
  *     env: { CI: "true" }          # added to the console's own environment
+ *     run:                         # read by `testforge run <job>` (module-run); the console only checks it
+ *       upstream: http://localhost:8080   # one of targets: the recording proxy forwards there and nowhere else
+ *       junit: [build/test-results]       # JUnit XML the command writes, relative to workdir
+ *       settings: testforge-run.yml       # forge.api-discovery, forge.contract-guard, forge.security.passive
  * </pre>
  */
 public final class ConsoleJobs {
 
     public enum Traffic { NONE, PASSIVE, ACTIVE }
 
+    /**
+     * @param run how {@code testforge run} records the job, or {@code null} when the file says nothing
+     */
     public record Job(String id, String title, String kind, List<String> command, String environment,
                       Traffic traffic, List<String> targets, Duration timeout, String workdir,
-                      Map<String, String> env, String description) {
+                      Map<String, String> env, String description, Run run) {
+    }
+
+    /**
+     * What {@code testforge run} needs beyond the command.
+     *
+     * @param upstream the one target the recording proxy forwards to, or {@code null} for no proxy
+     * @param junit    where the command writes JUnit XML, relative to the job's workdir
+     * @param settings a {@code forge.*} YAML file, relative to the project, or {@code null}
+     */
+    public record Run(String upstream, List<String> junit, String settings) {
     }
 
     /** What the file declared; a job with a problem is left out and the problem listed. */
@@ -56,12 +73,19 @@ public final class ConsoleJobs {
 
     static final Set<String> KINDS = Set.of("gradle", "quality", "security-audit", "load", "command");
     static final Set<String> KEYS = Set.of("title", "kind", "command", "environment", "traffic", "targets",
-            "timeout", "workdir", "env", "description");
+            "timeout", "workdir", "env", "description", "run");
+    static final Set<String> RUN_KEYS = Set.of("upstream", "junit", "settings");
+    static final List<String> DEFAULT_JUNIT = List.of("build/test-results");
     static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}");
     static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(30);
     static final Duration MAX_TIMEOUT = Duration.ofHours(6);
 
     private ConsoleJobs() {
+    }
+
+    /** The jobs of the project in {@code root}, from its {@code testforge.yml}. */
+    public static Catalog read(Path root) {
+        return read(ConsoleProperties.of(root.toString()));
     }
 
     static Catalog read(ConsoleProperties properties) {
@@ -162,7 +186,64 @@ public final class ConsoleJobs {
             throw new IllegalArgumentException("env is a map");
         }
         return new Job(id, text(map, "title", id), kind, List.copyOf(command), text(map, "environment", "local"),
-                traffic, List.copyOf(targets), timeout, workdir, Map.copyOf(env), text(map, "description", null));
+                traffic, List.copyOf(targets), timeout, workdir, Map.copyOf(env), text(map, "description", null),
+                run(map.get("run"), traffic, targets, properties));
+    }
+
+    private static Run run(Object value, Traffic traffic, List<String> targets, ConsoleProperties properties) {
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("run is a map");
+        }
+        for (Object key : map.keySet()) {
+            if (!RUN_KEYS.contains(String.valueOf(key))) {
+                throw new IllegalArgumentException("unknown key run." + key);
+            }
+        }
+        String upstream = text(map, "upstream", null);
+        if (upstream != null) {
+            if (traffic == Traffic.NONE) {
+                throw new IllegalArgumentException("a job with run.upstream sends traffic: passive or active");
+            }
+            java.net.URI uri = origin(upstream);
+            if (uri == null || targets.stream().map(ConsoleJobs::origin).noneMatch(uri::equals)) {
+                throw new IllegalArgumentException("run.upstream is an http(s) URL with the origin of one of targets");
+            }
+        }
+        List<String> junit = new ArrayList<>();
+        if (map.get("junit") instanceof List<?> list) {
+            list.forEach(entry -> junit.add(String.valueOf(entry)));
+        } else if (map.get("junit") != null) {
+            throw new IllegalArgumentException("run.junit is a list");
+        }
+        for (String dir : junit) {
+            if (dir.isBlank() || Path.of(dir).isAbsolute() || Path.of(dir).normalize().startsWith("..")) {
+                throw new IllegalArgumentException("run.junit lists paths inside the job's workdir");
+            }
+        }
+        String settings = text(map, "settings", null);
+        if (settings != null && !properties.resolve(settings).startsWith(properties.rootPath())) {
+            throw new IllegalArgumentException("run.settings is a file inside the project");
+        }
+        return new Run(upstream, junit.isEmpty() ? DEFAULT_JUNIT : List.copyOf(junit), settings);
+    }
+
+    /** Scheme, host and port of an http(s) URL, the port made explicit; {@code null} for anything else. */
+    static java.net.URI origin(String url) {
+        try {
+            java.net.URI uri = java.net.URI.create(url.strip());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!scheme.equals("http") && !scheme.equals("https") || uri.getHost() == null
+                    || uri.getRawUserInfo() != null) {
+                return null;
+            }
+            int port = uri.getPort() != -1 ? uri.getPort() : scheme.equals("https") ? 443 : 80;
+            return new java.net.URI(scheme, null, uri.getHost().toLowerCase(Locale.ROOT), port, null, null, null);
+        } catch (IllegalArgumentException | java.net.URISyntaxException e) {
+            return null;
+        }
     }
 
     private static String text(Map<?, ?> map, String key, String fallback) {

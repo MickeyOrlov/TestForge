@@ -35,7 +35,8 @@ import org.xml.sax.SAXException;
  * <b>fingerprint</b> is a short hash of the exception type and the first
  * frames of the stack trace outside test libraries, without line numbers:
  * the same failure keeps it across runs and edits elsewhere in the file.
- * Neither the trace nor its hash input goes into a report.
+ * Neither the trace nor its hash input goes into a report. pytest and Playwright / Jest traces get the same
+ * treatment in their own dialect: see {@link FailureTrace}.
  */
 final class JunitResults {
 
@@ -160,17 +161,17 @@ final class JunitResults {
                     case "failure", "error" -> {
                         outcome = Outcome.FAILED;
                         message = firstLine(element);
-                        String type = type(element);
-                        error |= "error".equals(element.getTagName()) || type != null && !assertion(type);
-                        fingerprints.add(attemptFingerprint(type, element));
+                        FailureTrace.Failure failure = failure(element);
+                        error |= "error".equals(element.getTagName()) || !failure.assertion();
+                        fingerprints.add(failure.fingerprint() == null ? "none" : failure.fingerprint());
                     }
                     case "skipped" -> outcome = outcome == Outcome.FAILED ? outcome : Outcome.SKIPPED;
                     case "flakyFailure", "flakyError", "rerunFailure", "rerunError" -> {
                         flakyMarker = true;
                         message = message == null ? firstLine(element) : message;
-                        String type = type(element);
-                        error |= element.getTagName().endsWith("Error") || type != null && !assertion(type);
-                        fingerprints.add(attemptFingerprint(type, element));
+                        FailureTrace.Failure failure = failure(element);
+                        error |= element.getTagName().endsWith("Error") || !failure.assertion();
+                        fingerprints.add(failure.fingerprint() == null ? "none" : failure.fingerprint());
                     }
                     default -> {
                     }
@@ -207,20 +208,10 @@ final class JunitResults {
         }
     }
 
-    /** The exception class: the {@code type} attribute, or the trace's first line before its colon. */
-    private static String type(Element element) {
-        if (element.hasAttribute("type") && !element.getAttribute("type").isBlank()) {
-            return element.getAttribute("type").strip();
-        }
-        String first = element.getTextContent() == null ? "" : element.getTextContent().strip().lines().findFirst()
-                .orElse("");
-        String candidate = first.split(":", 2)[0].strip();
-        return candidate.matches("[\\w$]+(\\.[\\w$]+)+") ? candidate : null;
-    }
-
-    private static String attemptFingerprint(String type, Element element) {
-        String fingerprint = fingerprint(type, element.getTextContent());
-        return fingerprint == null ? "none" : fingerprint;
+    /** Type, kind and fingerprint of a failed attempt, in the trace dialect of whichever runner wrote it. */
+    private static FailureTrace.Failure failure(Element element) {
+        return FailureTrace.of(element.hasAttribute("type") ? element.getAttribute("type") : null,
+                element.hasAttribute("message") ? element.getAttribute("message") : null, element.getTextContent());
     }
 
     /** A failed check rather than a thrown exception. */

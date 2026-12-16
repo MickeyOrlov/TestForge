@@ -55,6 +55,7 @@ Use `python3 tools/recipes/forge.py list` for current project inputs and fixture
 | Verified provider / consumer contract between teams | Pact, Spring Cloud Contract | — (README "TestForge + Testcontainers + Pact") | alongside |
 | Typed Java clients and records from OpenAPI, over `ApiClient` | — (OpenAPI Generator alongside for rich `oneOf` / enum typing) | `module-api-codegen` | glue — [decided](toolbox-decisions.md#1-module-api-codegen-vs-openapi-generator) |
 | Draft tests from OpenAPI: a language-neutral test model, its diff, JUnit tests and a WireMock mock | JMustache (templates), WireMock (mock) | `module-testgen` | adapter — [decided](toolbox-decisions.md#4-the-template-engine-of-the-test-emitters-187-e0) |
+| Evidence from tests in any language: a recording reverse proxy, then the Java producers over its journal | WireMock (proxy) | `module-run` | adapter |
 
 ## Exploring, breaking, attacking
 

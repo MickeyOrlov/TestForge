@@ -37,6 +37,7 @@ module-contract-monitor/ Kafka drift monitor: contract validation + shape diff r
 module-api-discovery/ OpenAPI catalog + schema shape snapshots
 module-api-codegen/ OpenAPI-first Java records + typed ApiClient skeletons
 module-testgen/ test model (test-model.json + schema + diff) from OpenAPI; Java target: JUnit tests with review markers + WireMock mock
+module-run/    testforge run <job>: any language's tests through a recording WireMock proxy → http-summary, contract guard, api-coverage, passive security, JUnit XML
 module-api-explorer/ runs an OpenAPI document against a live API; runtime contract report; contract guard for every ApiClient response; access matrix (operation × role); stub contract (WireMock stubs vs the downstream's document)
 module-data/   RunUniqueValues, TemplateRenderer for generated test data
 module-db/     DbWaiter, SqlLoggingDataSourcePostProcessor, SchemaValidator, DbState table diffs
@@ -197,6 +198,11 @@ must not replace each other. `example-tests` is never published.
    from then on and never overwritten. Run them with `TESTFORGE_BASE_URL` (the system, or WireMock over
    `generated/wiremock`) and `TESTFORGE_ROLE_<ROLE>_TOKEN`. Point `forge.testgen.model-baseline-dir` at the
    last accepted `<spec>/test-model.json` to read what a new document changes for tests.
+10b. **module-run**: for tests that are not Java (pytest, Playwright, Jest), declare the job in
+   `testforge.yml` with `run.upstream` (one of its `targets`), `run.junit` and `run.settings` (the same
+   `forge.api-discovery`, `forge.contract-guard` and `forge.security.passive` keys a Java suite sets), make
+   the tests read `TESTFORGE_BASE_URL`, and run `testforge run <job>`. Judge the run with the
+   `testforge-quality check` line it prints. Never add a TestForge library to the target language.
 11. **module-api-explorer**: reuse the same `forge.api-discovery.specs`
    registry and set `forge.http.base-url` for the environment. Leave
    `forge.api-explorer.methods` at its default — GET/HEAD/OPTIONS need no

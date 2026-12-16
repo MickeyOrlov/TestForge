@@ -99,6 +99,17 @@ public class HttpTrafficSummary implements OrderedFilter, SmartLifecycle {
         return out.isEmpty() ? "/" : out.toString();
     }
 
+    /**
+     * One exchange seen by something other than {@code ApiClient} — {@code testforge run}'s recording proxy —
+     * counted exactly as the filter counts it.
+     *
+     * @param uri    the absolute URL as the client addressed the service; only its path shape is kept
+     * @param status the response status, or {@code -1} when no response arrived
+     */
+    public void record(String method, String uri, int status, long millis) {
+        record(method.toUpperCase(Locale.ROOT) + " " + shape(uri), status, millis);
+    }
+
     synchronized void record(String key, int status, long millis) {
         String name = operations.containsKey(key) || operations.size() < MAX_OPERATIONS ? key : OTHER;
         operations.computeIfAbsent(name, ignored -> new Operation()).add(status, millis);
