@@ -11,6 +11,7 @@ and the probes live outside the repository (`~/Documents/quality-dogfood`).
 | `module-api-codegen` | OpenAPI Generator 7.27.0 | **keep**, bounded; OpenAPI Generator alongside for rich typing |
 | `module-security` artifact secret scan | gitleaks 8.30.1 | **combine**: keep the own scan, add gitleaks' report as an input |
 | `module-api-explorer` walker | EvoMaster 6.2.0 | **keep, frozen**: defect hunting belongs to fuzzers |
+| `module-testgen` emitters (#187 E0) | JMustache, FreeMarker, Handlebars.java, Pebble, jte, StringTemplate | **adopt JMustache**; no own template code |
 
 ## 1. `module-api-codegen` vs OpenAPI Generator
 
@@ -90,6 +91,48 @@ runtime contract report, the access matrix per role, the contract guard, the
 stub contract, replay. Bounds: no new request-generation or search strategies
 in the walker — a gap in finding defects is answered by a fuzzer's report, not
 by growing it.
+
+## 4. The template engine of the test emitters (#187 E0)
+
+Part 2 of #187 renders tests from `test-model.json` with templates under
+`emitters/<target>/`. The toolbox rule asks for an established engine; the
+question was which. Decided in December 2026 on what the emitters need, not
+on a benchmark: rendering a few dozen files takes milliseconds in any of them.
+
+| | Logic in templates | Ports to other languages | Dependencies | License | In the Boot BOM |
+|---|---|---|---|---|---|
+| **JMustache 1.16** | none (Mustache) | the same templates render in Python, JS, Go, Rust | one jar, none transitive | BSD | yes |
+| mustache.java | none (Mustache) | same as above | one jar | Apache-2.0 | no |
+| Handlebars.java | helpers | partly (helpers are per language) | several | Apache-2.0 | no |
+| FreeMarker | a language of its own | no | one jar | Apache-2.0 | yes |
+| Pebble | Twig-like | no | several | BSD | no |
+| jte | Java in templates, precompiled | no | a build plugin for precompiling | Apache-2.0 | no |
+| StringTemplate 4 | strict separation | partly (ST ports are uneven) | ANTLR runtime | BSD | no |
+
+**Decision: JMustache.** Mustache keeps every decision — names, escaping,
+what a review marker says — in tested Java (`JavaJunitEmitter`, `JavaText`),
+and the template is only layout. That matters twice here: an emitter written
+later in another language against the schema can render the same templates
+with its own Mustache, and a hostile document cannot reach code through
+template logic. JMustache is what OpenAPI Generator renders its templates
+with, is one jar without transitive dependencies, and its version comes from
+the Spring Boot BOM, so it adds no version line to maintain. mustache.java is
+the equal alternative and lost only on that last point. The HTML escaper is
+switched off (`escapeHTML(false)`): code is not HTML, and every value is
+escaped as Java before it reaches a template. Bounds: no helpers or lambdas registered
+with the compiler — anything a template would need logic for goes into the
+view the emitter builds.
+
+**Client generators per target** (the second half of E0):
+
+| Target | Generator | Compiles on the reference documents |
+|---|---|---|
+| Java | `module-api-codegen` | yes — `ApiCodegenExampleTest` (`demo-api.yaml`) and the petclinic field test (§1) |
+| Python | openapi-python-client (candidate) | NOT MEASURED — measured with E2, needs a Python toolchain outside `./gradlew build` |
+| TypeScript | openapi-typescript (candidate) | NOT MEASURED — measured with E3, needs Node outside `./gradlew build` |
+
+The Java target of E1 calls `ApiClient` directly; using the typed clients of
+`module-api-codegen` in generated tests is a later step.
 
 ## What follows
 

@@ -1,0 +1,24 @@
+package {{package}};
+
+import io.testforge.auth.TestForgeAuthAutoConfiguration;
+import io.testforge.core.TestForgeCoreAutoConfiguration;
+import io.testforge.http.TestForgeHttpAutoConfiguration;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.context.annotation.PropertySource;
+
+/**
+ * The Spring context of the generated tests: the TestForge modules they use, and
+ * {@code {{propertiesFile}}}, which takes the target and the run id from the environment.
+ *
+ * <p>Written once by TestForge and yours to adapt: add the modules and beans your
+ * tests need. Regeneration never overwrites it.
+ */
+@SpringBootConfiguration
+@ImportAutoConfiguration({
+        TestForgeCoreAutoConfiguration.class,
+        TestForgeHttpAutoConfiguration.class,
+        TestForgeAuthAutoConfiguration.class})
+@PropertySource("classpath:{{propertiesFile}}")
+public class {{configurationClass}} {
+}

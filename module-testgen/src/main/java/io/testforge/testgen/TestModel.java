@@ -1,0 +1,294 @@
+package io.testforge.testgen;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * What to test, never how a language says it: {@code test-model.json}, held to
+ * {@code test-model.schema.json} in this package. Any program can read it; an
+ * emitter in another language needs only the schema.
+ *
+ * <p>The model holds no observed values and no credentials: inputs are
+ * synthetic placeholders ({@code ${unique}} stands for a per-run suffix) and
+ * expected statuses stay empty until a person reviews them.
+ *
+ * @param formatVersion {@value #FORMAT_VERSION} for this shape
+ * @param provenance where the model came from
+ * @param api the operations of every source, as the tests see them
+ * @param chains what a test does: one chain is one generated test
+ * @param roles the roles chains act as; tokens are configured, never stored here
+ * @param inputs values a chain sends that no earlier step produced
+ * @param checks what each step must answer; empty expectations are review markers
+ * @param mocks one stub per operation, for running generated tests offline
+ * @param review whether the model can be emitted as finished tests
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record TestModel(
+        int formatVersion,
+        Provenance provenance,
+        Api api,
+        List<Chain> chains,
+        List<String> roles,
+        List<Input> inputs,
+        List<Check> checks,
+        List<Mock> mocks,
+        Review review) {
+
+    public static final int FORMAT_VERSION = 1;
+
+    public TestModel {
+        chains = copy(chains);
+        roles = copy(roles);
+        inputs = copy(inputs);
+        checks = copy(checks);
+        mocks = copy(mocks);
+    }
+
+    /** The same model with its review assessed again, after checks or inputs were filled in. */
+    public TestModel reassessed() {
+        return new TestModel(formatVersion, provenance, api, chains, roles, inputs, checks, mocks,
+                TestModelReview.assess(this));
+    }
+
+    public Optional<Operation> operation(String id) {
+        return api == null ? Optional.empty()
+                : api.operations().stream().filter(operation -> operation.id().equals(id)).findFirst();
+    }
+
+    public Optional<Check> check(String stepId) {
+        return checks.stream().filter(check -> check.step().equals(stepId)).findFirst();
+    }
+
+    public Optional<Input> input(String name) {
+        return inputs.stream().filter(input -> input.name().equals(name)).findFirst();
+    }
+
+    /**
+     * @param generator what wrote the model
+     * @param sources every input the model was derived from
+     */
+    public record Provenance(String generator, List<Source> sources) {
+        public Provenance {
+            sources = copy(sources);
+        }
+    }
+
+    /**
+     * @param kind {@code openapi}, {@code recipe} or {@code scenario} (from {@code ./forge}), or {@code manual}
+     * @param id the source's id: a spec id from {@code forge.api-discovery.specs}, a recipe or scenario id
+     * @param location where it was read from; never a URL with credentials
+     */
+    public record Source(String kind, String id, String location) {
+    }
+
+    public record Api(List<Operation> operations) {
+        public Api {
+            operations = copy(operations);
+        }
+    }
+
+    /**
+     * @param id {@code <source>.<operationId>}, unique in the model
+     * @param source the {@link Source#id()} it came from
+     * @param path the path template, {@code /tasks/{taskId}}
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Operation(
+            String id,
+            String source,
+            String method,
+            String path,
+            String operationId,
+            List<Parameter> parameters,
+            Body requestBody,
+            List<Response> responses,
+            boolean deprecated) {
+
+        public Operation {
+            parameters = copy(parameters);
+            responses = copy(responses);
+        }
+
+        /** {@code POST /tasks}: how reports and review notes name a call. */
+        @JsonIgnore
+        public String call() {
+            return method + " " + path;
+        }
+
+        public Optional<Parameter> parameter(String in, String name) {
+            return parameters.stream().filter(p -> p.in().equals(in) && p.name().equals(name)).findFirst();
+        }
+    }
+
+    /** @param in {@code path}, {@code query}, {@code header} or {@code cookie} */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Parameter(String name, String in, boolean required, Schema schema) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Body(boolean required, String contentType, Schema schema) {
+    }
+
+    /** @param status as documented: {@code 201}, {@code 2XX} or {@code default} */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Response(String status, String contentType, Schema schema) {
+    }
+
+    /**
+     * The shape of a value, a JSON Schema subset: types only, never examples or
+     * descriptions from the document.
+     *
+     * @param type a JSON Schema type, or absent when the document composes or leaves it open
+     * @param values the allowed values of an enum, as strings
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Schema(
+            String type,
+            String format,
+            List<String> required,
+            Map<String, Schema> properties,
+            Schema items,
+            @JsonProperty("enum") List<String> values) {
+
+        public Schema {
+            required = copy(required);
+            properties = properties == null ? Map.of() : java.util.Collections.unmodifiableMap(
+                    new LinkedHashMap<>(properties));
+            values = copy(values);
+        }
+
+        public static Schema of(String type) {
+            return new Schema(type, null, null, null, null, null);
+        }
+    }
+
+    /**
+     * @param id unique in the model; names the generated test
+     * @param role the role every step acts as, or absent for the default
+     * @param steps in order
+     * @param cleanup run after the steps however they ended, for what the steps created
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Chain(String id, String source, String role, List<Step> steps, List<Step> cleanup) {
+        public Chain {
+            steps = copy(steps);
+            cleanup = copy(cleanup);
+        }
+
+        @JsonIgnore
+        public List<Step> allSteps() {
+            return java.util.stream.Stream.concat(steps.stream(), cleanup.stream()).toList();
+        }
+    }
+
+    /**
+     * One call.
+     *
+     * @param id {@code <chain>.<n>}, unique in the model; checks and inputs refer to it
+     * @param operation an {@link Operation#id()}
+     * @param bindings where each parameter's value comes from
+     * @param body the {@link Input#name()} of the request body, or absent
+     * @param captures values read from the response for later steps
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures) {
+        public Step {
+            bindings = copy(bindings);
+            captures = copy(captures);
+        }
+    }
+
+    /**
+     * A parameter's value: exactly one of {@code capture} (an earlier step's
+     * {@link Capture#name()}) or {@code input} (an {@link Input#name()}).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Binding(String in, String name, String capture, String input) {
+    }
+
+    /** @param pointer a JSON Pointer into the response body, {@code /id} */
+    public record Capture(String name, String pointer) {
+    }
+
+    /**
+     * A value no earlier step produced.
+     *
+     * @param kind {@code body} or {@code parameter}
+     * @param target the parameter's name, absent for a body
+     * @param placeholder a synthetic value shaped by the schema; {@code ${unique}} is a per-run suffix
+     * @param needsReview a person must supply the real value: the document cannot say which object to use
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Input(String name, String step, String kind, String target, JsonNode placeholder,
+            boolean needsReview) {
+    }
+
+    /**
+     * What a step must answer.
+     *
+     * @param expectedStatuses empty until reviewed: a generated test fails on it until a person fills it in
+     * @param documentedStatuses what the document lists, for the reviewer; never an expectation by itself
+     * @param invariants response values that must equal a capture
+     */
+    public record Check(String step, List<Integer> expectedStatuses, List<String> documentedStatuses,
+            List<Invariant> invariants) {
+        public Check {
+            expectedStatuses = copy(expectedStatuses);
+            documentedStatuses = copy(documentedStatuses);
+            invariants = copy(invariants);
+        }
+
+        @JsonIgnore
+        public boolean reviewed() {
+            return !expectedStatuses.isEmpty();
+        }
+    }
+
+    /** @param pointer a JSON Pointer into the response body that must equal the capture {@code equalsCapture} */
+    public record Invariant(String pointer, String equalsCapture) {
+    }
+
+    /**
+     * A WireMock stub for one operation, answering what the document promises.
+     *
+     * @param body a synthetic body shaped by the response schema, or absent
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Mock(String operation, int status, String contentType, JsonNode body) {
+    }
+
+    /**
+     * @param status {@code ready} when every chain is, {@code blocked} when none can be emitted,
+     *        {@code needs_review} otherwise
+     */
+    public record Review(String status, List<ReviewItem> items) {
+        public static final String READY = "ready";
+        public static final String NEEDS_REVIEW = "needs_review";
+        public static final String BLOCKED = "blocked";
+
+        public Review {
+            items = copy(items);
+        }
+    }
+
+    /**
+     * @param chain a {@link Chain#id()}
+     * @param status {@code ready}, {@code needs_review} or {@code blocked} (an emitter skips it)
+     * @param needs what a person has to supply, one line each
+     */
+    public record ReviewItem(String chain, String status, List<String> needs) {
+        public ReviewItem {
+            needs = copy(needs);
+        }
+    }
+
+    private static <T> List<T> copy(List<T> list) {
+        return list == null ? List.of() : List.copyOf(list);
+    }
+}
