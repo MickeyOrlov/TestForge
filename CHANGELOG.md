@@ -7,6 +7,23 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-run (#187, step R1): `testforge run <job>` runs a job of `testforge.yml` written in any language and
+  leaves the run directory a Java run leaves. With the job's new `run.upstream` — the origin of one of its
+  `targets`, checked by the console too — an embedded WireMock reverse proxy on `127.0.0.1` forwards to that
+  target only and is given to the command as `TESTFORGE_BASE_URL`, next to `TESTFORGE_RUN_ID`. Each exchange
+  feeds the existing producers with the inputs their REST Assured filters pass: `http-summary`, the contract
+  guard and `api-coverage`, the passive security checks, configured by `run.settings` (the same `forge.*`
+  keys). No journal, no recorded mappings: bodies stay in memory and the reports are value-free. The JUnit XML
+  written during the run goes to `<run>/junit` (older files left out and counted); `run.json` says what was
+  measured and why the rest was not; a timed-out job is stopped with every process it started; a job the file
+  does not declare validly starts nothing. `RecordedRunExampleTest` runs the same four tests as a Java suite
+  on the modules and with no TestForge code through `testforge run`: every quality dimension gets the same
+  status and score, and reliability, contracts, api-coverage and security the same issues.
+- module-quality reads pytest and Playwright / Jest failures in their own dialect (`FailureTrace`): pytest's
+  `assert`, `AssertionError` and `pytest.fail` and a failed `expect(…)` are assertions, other exceptions,
+  `TimeoutError` and test timeouts errors — Playwright's `type="FAILURE"` no longer makes every failure an
+  error, and a pytest `KeyError` no longer counts as an assertion. Their fingerprints use file and function
+  without directory or line, so they match across machines; Java fingerprints are unchanged.
 - module-testgen (part 2 of the console spec #187, steps M1, E0, E1): test generation from OpenAPI. The test
   model `test-model.json` (format version 1, `test-model.schema.json`) says what to test in no language —
   provenance, operations, chains with captures and bindings, roles, synthetic inputs, checks whose expected

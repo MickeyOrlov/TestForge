@@ -91,6 +91,15 @@ jobs:
     timeout: 20m                 # default 30m, at most 6h
     workdir: .                   # inside the project
     env: { CI: "true" }          # added to the console's environment
+  api-pytest:
+    kind: command
+    traffic: active
+    targets: ["http://127.0.0.1:8080"]
+    command: ["pytest", "--junitxml=build/test-results/pytest.xml"]
+    run:                         # for `testforge run api-pytest` (module-run); checked here, used there
+      upstream: http://127.0.0.1:8080   # the origin of one of targets: the recording proxy forwards there only
+      junit: [build/test-results]
+      settings: testforge-run.yml
 ```
 
 - No request adds a job, edits a command, a target or a budget: the page

@@ -1,0 +1,31 @@
+dependencies {
+    api platform(libs.spring.boot.dependencies)
+
+    api project(":core")
+    api "org.springframework.boot:spring-boot-autoconfigure"
+    api "com.fasterxml.jackson.core:jackson-databind"
+    // the jobs of testforge.yml, read exactly as the console reads them
+    implementation project(":module-console")
+    // the producers a Java run already has: http-summary, the contract guard and api-coverage, the passive
+    // security checks, and the run index they register into — fed here from the proxy's journal
+    implementation project(":module-http")
+    implementation project(":module-api-discovery")
+    implementation project(":module-api-explorer")
+    implementation project(":module-security")
+    implementation project(":module-reporting")
+    // the recording reverse proxy (docs/toolbox-decisions.md: WireMock is the mock and proxy of the toolbox)
+    implementation libs.wiremock
+    // the settings file is the same forge.* YAML an application.yml holds
+    implementation "org.yaml:snakeyaml"
+
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// testforge run <job>: ./gradlew :module-run:installDist → build/install/testforge/bin
+apply plugin: "application"
+
+application {
+    mainClass = "io.testforge.run.RunCli"
+    applicationName = "testforge"
+}

@@ -35,7 +35,12 @@ Each dimension has a status (PASS / WARN / FAIL / NOT MEASURED), a score
   or its environment: `[error]` after the test). Each carries a
   **fingerprint**, 12 hex digits over the exception type and the first three
   stack frames outside test libraries, without line numbers. Neither the
-  trace nor its frames go into a report. Grouping failures into named
+  trace nor its frames go into a report. pytest and Playwright / Jest reports
+  are read in their own dialect: pytest's `assert`, `AssertionError` and
+  `pytest.fail` and a failed `expect(…)` are assertions, any other exception,
+  a `TimeoutError` or a test timeout an error (Playwright's `type="FAILURE"`
+  says neither); their frames are file and function, no directory, so a
+  fingerprint is the same on every machine. Grouping failures into named
   categories is Allure's job (`categories.json`); this module does not
   repeat it.
 - **Flaky** means failed and passed in the same run: a test listed twice

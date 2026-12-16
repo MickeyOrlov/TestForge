@@ -102,6 +102,61 @@ class JobsTest {
     }
 
     @Test
+    void aRecordedJobForwardsOnlyToOneOfItsTargets() throws IOException {
+        Path other = Files.createDirectories(project.resolve("other"));
+        Files.writeString(other.resolve("testforge.yml"), """
+                jobs:
+                  api:
+                    kind: command
+                    traffic: active
+                    targets: ["http://localhost:8080/api"]
+                    command: ["pytest"]
+                    run:
+                      upstream: http://LOCALHOST:8080/api/v1
+                      junit: [reports]
+                      settings: testforge-run.yml
+                  defaults:
+                    kind: command
+                    traffic: passive
+                    targets: ["https://shop.test"]
+                    command: ["pytest"]
+                    run: { upstream: "https://shop.test:443" }
+                  elsewhere:
+                    kind: command
+                    traffic: active
+                    targets: ["http://localhost:8080"]
+                    command: ["pytest"]
+                    run: { upstream: "http://localhost:8081" }
+                  silent:
+                    kind: command
+                    targets: ["http://localhost:8080"]
+                    command: ["pytest"]
+                    run: { upstream: "http://localhost:8080" }
+                  escape:
+                    kind: command
+                    command: ["pytest"]
+                    run: { junit: ["../reports"] }
+                  typo:
+                    kind: command
+                    command: ["pytest"]
+                    run: { upstrem: "http://localhost:8080" }
+                """);
+
+        ConsoleJobs.Catalog catalog = ConsoleJobs.read(other);
+
+        assertThat(catalog.jobs()).extracting(ConsoleJobs.Job::id).containsExactly("api", "defaults");
+        assertThat(catalog.job("api").orElseThrow().run())
+                .isEqualTo(new ConsoleJobs.Run("http://LOCALHOST:8080/api/v1", List.of("reports"), "testforge-run.yml"));
+        assertThat(catalog.job("defaults").orElseThrow().run().junit()).containsExactly("build/test-results");
+        assertThat(catalog.problems()).hasSize(4)
+                .anySatisfy(p -> assertThat(p).startsWith("elsewhere: run.upstream is an http(s) URL with the origin"))
+                .anySatisfy(p -> assertThat(p).startsWith("silent: a job with run.upstream sends traffic"))
+                .anySatisfy(p -> assertThat(p).startsWith("escape: run.junit lists paths inside"))
+                .anySatisfy(p -> assertThat(p).startsWith("typo: unknown key run.upstrem"));
+        assertThat(ConsoleJobs.read(properties).job("hello").orElseThrow().run()).isNull();
+    }
+
+    @Test
     void anUndeclaredCommandCannotRun() throws IOException {
         assertThatThrownBy(() -> runner.start("shell-line", false)).isInstanceOf(JobRunner.Refused.class)
                 .satisfies(e -> assertThat(((JobRunner.Refused) e).status()).isEqualTo(404));

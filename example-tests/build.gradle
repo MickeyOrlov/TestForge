@@ -18,6 +18,8 @@ dependencies {
     testImplementation project(":module-testgen")
     // runs the generated tests in their own JVM, as a team's build would (TestGenerationExampleTest)
     testRuntimeOnly "org.junit.platform:junit-platform-console"
+    // testforge run: the same tests without TestForge code, judged as the Java run (RecordedRunExampleTest)
+    testImplementation project(":module-run")
     testImplementation project(":module-data")
     testImplementation project(":module-db")
     testImplementation project(":module-db-contract")
