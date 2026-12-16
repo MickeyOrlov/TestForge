@@ -7,6 +7,19 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (part 2 of the console spec #187, steps M1, E0, E1): test generation from OpenAPI. The test
+  model `test-model.json` (format version 1, `test-model.schema.json`) says what to test in no language —
+  provenance, operations, chains with captures and bindings, roles, synthetic inputs, checks whose expected
+  statuses stay empty until reviewed, one WireMock stub per operation, and a review status per chain. A
+  `POST` whose created object carries an id becomes a create → read/update → delete chain. `TestModelDiff`
+  says what changed for tests between two models (`BREAKING` / `RISKY` / `SAFE`). The Java target renders
+  JUnit 5 tests over `ApiClient` and `@AsUser` with JMustache (decision in docs/toolbox-decisions.md §4): a
+  scaffold and tests written once and never overwritten, `generated/` with the model and the mock replaced on
+  every run, then `javac` over all of it. Unreviewed checks are `review(...)` markers failing with
+  `TESTFORGE-REVIEW`; ids are captured before any check and the cleanup still runs, its failure suppressed
+  into the step's. `TestGenerationExampleTest` generates, compiles and runs the draft (red on its markers)
+  and the reviewed test (green) in their own JVM against the generated mock, target and token from
+  `TESTFORGE_BASE_URL` and `TESTFORGE_ROLE_<ROLE>_TOKEN`.
 - module-console (step B1 of the console spec): `testforge-console [project]` serves a read-only page on
   `127.0.0.1:8787` with Overview, Quality, Load and capacity, Vulnerabilities, Release, and Runs and
   artifacts. It reads `quality.json`, `release.json`, the quality history and each run's manifest as the

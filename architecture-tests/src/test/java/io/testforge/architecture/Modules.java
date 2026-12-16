@@ -22,6 +22,7 @@ final class Modules {
             Map.entry("module-api-discovery", "io.testforge.api.discovery"),
             Map.entry("module-api-explorer", "io.testforge.api.explorer"),
             Map.entry("module-api-fuzz", "io.testforge.api.fuzz"),
+            Map.entry("module-testgen", "io.testforge.testgen"),
             Map.entry("module-contract", "io.testforge.contract"),
             Map.entry("module-contract-monitor", "io.testforge.contract.monitor"),
             Map.entry("module-data", "io.testforge.data"),
@@ -56,6 +57,9 @@ final class Modules {
             Map.entry("module-api-codegen", Set.of("module-api-discovery", "module-http")),
             Map.entry("module-api-explorer", Set.of("module-api-discovery", "module-http", "module-auth")),
             Map.entry("module-api-fuzz", Set.of("module-api-discovery")),
+            // the model is built from parsed documents and reports changes as ApiChange; the Java target's
+            // tests use module-http and module-auth as generated text only, never as a dependency
+            Map.entry("module-testgen", Set.of("module-api-discovery")),
             Map.entry("module-contract-monitor", Set.of("module-kafka", "module-contract")),
             Map.entry("module-db", Set.of("module-data")),
             Map.entry("module-db-contract", Set.of("module-db")),

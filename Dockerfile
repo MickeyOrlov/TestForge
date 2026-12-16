@@ -23,6 +23,7 @@ COPY module-api-discovery/build.gradle module-api-discovery/build.gradle
 COPY module-api-codegen/build.gradle module-api-codegen/build.gradle
 COPY module-api-explorer/build.gradle module-api-explorer/build.gradle
 COPY module-api-fuzz/build.gradle module-api-fuzz/build.gradle
+COPY module-testgen/build.gradle module-testgen/build.gradle
 COPY module-auth/build.gradle module-auth/build.gradle
 COPY module-data/build.gradle module-data/build.gradle
 COPY module-db/build.gradle module-db/build.gradle

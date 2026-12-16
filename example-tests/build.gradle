@@ -15,6 +15,9 @@ dependencies {
     testImplementation project(":module-api-codegen")
     testImplementation project(":module-api-explorer")
     testImplementation project(":module-api-fuzz")
+    testImplementation project(":module-testgen")
+    // runs the generated tests in their own JVM, as a team's build would (TestGenerationExampleTest)
+    testRuntimeOnly "org.junit.platform:junit-platform-console"
     testImplementation project(":module-data")
     testImplementation project(":module-db")
     testImplementation project(":module-db-contract")

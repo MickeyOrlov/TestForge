@@ -1,0 +1,13 @@
+# Written once by TestForge and yours to adapt; regeneration never overwrites it.
+# The run sets TESTFORGE_BASE_URL (the system or the generated mock) and TESTFORGE_RUN_ID.
+forge.http.base-url=${TESTFORGE_BASE_URL}
+forge.reporting.artifacts.run-id=${TESTFORGE_RUN_ID:local}
+{{#hasRoles}}
+forge.auth.enabled=true
+{{/hasRoles}}
+{{#roles}}
+# {{name}}: a token from the environment, never from this file. Another source
+# (client-credentials, local-jwt, session) is described in module-auth's README.
+forge.auth.roles.{{name}}.type=static
+forge.auth.roles.{{name}}.token=${TESTFORGE_ROLE_{{env}}_TOKEN}
+{{/roles}}

@@ -1,0 +1,23 @@
+{{#inputReviews}}
+{{indent}}review({{.}});
+{{/inputReviews}}
+{{indent}}Response {{var}} = api.request()
+{{#calls}}
+{{indent}}        {{.}}
+{{/calls}}
+{{indent}}        {{send}};
+{{#captures}}
+{{indent}}{{target}} = capture({{response}}, {{path}});
+{{/captures}}
+{{#reviewed}}
+{{indent}}expectStatus({{var}}, {{callLiteral}}, {{statuses}});
+{{/reviewed}}
+{{^reviewed}}
+{{indent}}review({{statusReview}});
+{{/reviewed}}
+{{#captures}}
+{{indent}}Assertions.assertNotNull({{target}}, {{missing}});
+{{/captures}}
+{{#invariants}}
+{{indent}}Assertions.assertEquals({{expected}}, {{response}}.jsonPath().getString({{path}}), {{message}});
+{{/invariants}}
