@@ -94,7 +94,10 @@ def main(argv):
         result = search.find(engine.CARDS, " ".join(args.query), limit)
         if args.starter:
             for hit in result["matches"]:
-                starters.enrich(hit)
+                name = hit["id"]
+                live = result.get("suggested") == ["scenario", name, "get"] and name == "api-explorer"
+                starters.enrich(hit, live, "json" if result.get("suggested") == ["scenario", name, "json"] else None)
+                hit["variants"] = list(scenarios.SCENARIOS[name])
         return result
     if args.action == "scenario":
         if args.run and not args.out:

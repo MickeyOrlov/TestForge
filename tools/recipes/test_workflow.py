@@ -34,6 +34,27 @@ class TaskSearch(unittest.TestCase):
         self.assertEqual(live["suggested"], ["scenario", "api-explorer", "get"])
         self.assertIn("alternatives", forge.main(["find", "openapi", "--starter"]))
 
+    def test_live_starter_matches_scenario(self):
+        for query in ("FastAPI GET endpoints", "проверить живой API", "check all GET endpoints in OpenAPI"):
+            result = forge.main(["find", query, "--starter"])
+            hit = result["matches"][0]
+            self.assertEqual(hit["id"], "api-explorer")
+            self.assertIn("get", hit["variants"])
+            self.assertIn("--live-config", hit["argv"])
+            self.assertEqual(hit["supply"], ["openapi.json"])
+            preview = forge.main(result["suggested"])
+            self.assertEqual(preview["status"], "PLAN")
+            for filename, template in hit["templates"].items():
+                self.assertEqual(template, preview["templates"][filename])
+        captured = forge.main(["find", "captured GET response OpenAPI", "--starter"])
+        self.assertIn("--config", captured["matches"][0]["argv"])
+        self.assertEqual(captured["suggested"][-1], "response")
+        for text, variant in [("health endpoint", "health"), ("readiness liveness", "probes"),
+                              ("visible heading on page", "heading")]:
+            result = forge.main(["find", text, "--starter"])
+            self.assertEqual(result["suggested"][-1], variant)
+            self.assertEqual(forge.main(result["suggested"])["status"], "PLAN")
+
     def test_boundaries(self):
         self.assertEqual(forge.main(["find", "check", "API", "authorization"])["matches"][0]["id"], "auth")
         self.assertEqual(forge.main(["find", "check Kafka message payload"])["matches"][0]["id"], "kafka")

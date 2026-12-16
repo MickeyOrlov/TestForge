@@ -1,11 +1,22 @@
 # TestForge — agent guide
 
-TestForge is a **template** test framework: it gets cloned into an organization and
-adapted. If you are reading this inside a freshly cloned repo, your job is
-probably one of: (a) adapt the template to a concrete project/system,
-(b) add a module, (c) write tests on top of it.
+## Checking another application
 
-## Using TestForge from another project
+Start in the target application directory. If `./.testforge/forge` exists,
+use it directly. For a fresh install use the pinned release on macOS or Linux
+with curl and Python 3.9+. This keeps the runtime in the project.
+
+```sh
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I - --local
+```
+
+Read the installed skill and run `./.testforge/forge find "<task>" --starter`.
+Preview a named scenario before writing custom code. For a running local API
+with an OpenAPI document start with `./.testforge/forge scenario api-explorer get`.
+Use `doctor <id>` to check prerequisites. Use `inspect` only for optional hints.
+Use the [installation guide](tools/recipes/install.md) for updates or shared installs.
+
+## Working on TestForge itself
 
 Use `./forge install <application-directory>` to [connect an application](tools/recipes/install.md)
 when requested. From its root use `./.testforge/forge` for all commands.

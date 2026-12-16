@@ -12,13 +12,15 @@ DIRECT = {
 }
 
 
-def draft(name, live=False):
+def draft(name, live=False, variant=None):
     card = engine.CARDS[name]
     if live:
         if "live" not in card:
             raise ValueError("No live mode for " + name)
         card = card["live"]
-    if name in DIRECT:
+    if name == "http" and variant == "json":
+        card = card["json"]
+    elif name in DIRECT:
         return DIRECT[name].copy(), {}, [v for k, v in DIRECT[name].items() if k in ("spec", "schema", "payload")]
     filename = name + (".live.json" if live else ".json")
     sample = card["sample"].copy()
@@ -33,9 +35,11 @@ def draft(name, live=False):
     return {"live_config" if live else "config": filename}, {filename: sample}, required
 
 
-def enrich(hit):
+def enrich(hit, live=False, variant=None):
     name = hit["id"]
-    args, files, required = draft(name)
+    args, files, required = draft(name, live, variant)
+    if live:
+        hit["goal"] = engine.CARDS[name]["live"]["goal"]
     if name == "api-explorer":
         hit["livePlan"] = ["init", name, "--live", name, "--gate", "--out", "qa-api"]
     hit["scenarios"] = ["scenario", name]
@@ -45,12 +49,15 @@ def enrich(hit):
         hit["templates"] = files
     if required:
         hit["supply"] = required
-    usage = engine.CARDS[name].get("usage")
+    usage = (engine.CARDS[name]["live"].get("usage") if live else engine.CARDS[name].get("usage"))
+    if name == "http" and variant == "json":
+        hit["goal"] = engine.CARDS[name]["json"]["goal"]
+        usage = engine.CARDS[name]["json"]["usage"]
     if usage:
         hit["usage"] = usage
     argv = ["run", name]
     for key, value in args.items():
-        argv.extend(["--" + key, str(value)])
+        argv.extend(["--" + key.replace("_", "-"), str(value)])
     hit["argv"] = argv + ["--out", "qa-" + name]
 
 

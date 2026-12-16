@@ -89,7 +89,8 @@ def install(directory, agents=None, dry_run=False, update=False):
             if name == LAUNCHER:
                 path.chmod(0o755)
     return dict(status="PLAN" if dry_run else "INSTALLED", project=str(root),
-                agents=selected, changed=changes, launcher="./" + LAUNCHER)
+                agents=selected, changed=changes, launcher="./" + LAUNCHER,
+                next=["./" + LAUNCHER, "find", "<task>", "--starter"])
 
 
 def install_local(directory, agents=None, dry_run=False, update=False):

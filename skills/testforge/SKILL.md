@@ -6,7 +6,13 @@ description: Prepare or run isolated TestForge QA checks for APIs, data, brokers
 Run from the application root. Use `./.testforge/forge` after installation,
 or the absolute path to the shared checkout's `forge`. Start with
 `./.testforge/forge find "<task>" --starter` in English or Russian. IDs work too.
-Check the goal and any alternatives. For a named workflow use
+Check the goal and any alternatives. Look at `variants` and preview the closest
+scenario before editing generated Java. Use `api-explorer get` for several
+documented GETs and `http` for a simple status check. For exact JSON and status
+(including expected 4xx) use `scenario http json` and edit `http.json`.
+Keep expectations independent of the run. Use queryEnv and headerEnv for
+test bindings. Leave PUT disabled unless explicitly authorized for a
+disposable target. Read diagnostic.failed for case IDs. For a named workflow use
 `scenario <id>`, then `scenario <id> <name>` to preview. A `suggested` array
 selects a preview only. Supply reviewed values via `--set field=value`.
 Add `--out qa` to draft, `--gate` for quality and `--run` to execute.

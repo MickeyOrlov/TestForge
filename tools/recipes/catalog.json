@@ -65,6 +65,7 @@
     },
     "usage": "Supply a captured JSON body and exact METHOD /path-template key from the spec.",
     "live": {
+      "usage": "Use a trusted local API and bundled OpenAPI JSON or YAML. Set scope=/ for root paths. Supply path/query examples via parameters and declared header variable names via headerEnv. Review skipped operations.",
       "goal": "Check documented GET operations on an approved local test service using supplied parameters",
       "fields": {
         "spec": "openapi",
@@ -301,6 +302,37 @@
   "http": {
     "goal": "Check HTTP 200 on a local path",
     "example": "example-tests/src/test/java/io/testforge/example/ApiClientExampleTest.java",
+    "json": {
+      "goal": "Check HTTP status and exact JSON for local success and error cases",
+      "usage": "Edit cases in http.json. Supply headerEnv and queryEnv through TESTFORGE_HEADER_* and TESTFORGE_QUERY_* variables. Only enable bodyless PUT on disposable services with allowPut and TESTFORGE_ALLOW_PUT=1.",
+      "fields": {
+        "port": "port",
+        "allowPut": "boolean",
+        "cases": "httpCases"
+      },
+      "sample": {
+        "port": 8080,
+        "allowPut": false,
+        "cases": [
+          {
+            "id": "found",
+            "path": "/orders/42",
+            "status": 200,
+            "json": {
+              "id": 42
+            }
+          },
+          {
+            "id": "missing",
+            "path": "/orders/missing",
+            "status": 404,
+            "json": {
+              "error": "missing"
+            }
+          }
+        ]
+      }
+    },
     "inputs": [
       "port",
       "path"

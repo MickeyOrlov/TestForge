@@ -65,6 +65,8 @@ def inputs_for(name, inputs):
         return {}
     if "fields" in CARDS[name]:
         return project.load(CARDS[name], inputs, bundled)
+    if name == "http" and set(inputs) == {"config"}:
+        return project.load(CARDS[name]["json"], inputs, bundled)
     if name == "http" and set(inputs) <= fields:
         port = inputs.get("port")
         path = inputs.get("path", "/health")
@@ -110,7 +112,12 @@ def generate(name, out, data, versions, live=False):
     if data and "fields" in CARDS[name]:
         project.generate(name, CARDS[name], out, data, live)
     elif name == "http":
-        if data:
+        if "config.json" in data:
+            (out / "inputs").mkdir(mode=0o700)
+            (out / "inputs/config.json").write_text(data["config.json"])
+            port = json.loads(data["config.json"])["port"]
+            (java / "HttpJsonTest.java").write_text(render("HttpJsonTest.java", PORT=str(port)))
+        elif data:
             (java / "LocalHttpTest.java").write_text(render("LocalHttpTest.java", PORT=data["port"], PATH=data["path"]))
         else:
             shutil.copy(SMOKE / PACKAGE / "LibraryConsumerSmokeTest.java", java)
@@ -206,8 +213,11 @@ def execute(action, name, out, inputs, offline=False, update=False, reports=None
         raise ValueError("Choose a fresh output directory to preserve previous edits")
     plan = dict(recipe=name, modules=modules(name), output=str(out), mode="project" if data else "demo")
     live = "live_config" in inputs
+    http_json = name == "http" and "config" in inputs
     if data:
-        card = CARDS[name]["live"] if live else CARDS[name]
+        card = CARDS[name]
+        if live or http_json:
+            card = card["live" if live else "json"]
         plan["check"] = card["goal"]
     if action == "plan":
         return dict(plan, status="PLAN")
@@ -216,9 +226,11 @@ def execute(action, name, out, inputs, offline=False, update=False, reports=None
     if launcher()["status"] != "READY":
         return dict(plan, status="BLOCKED", stage="doctor",
                     diagnostic=dict(code="ENVIRONMENT", action="Run forge doctor " + name))
-    versions = dict(re.findall(r'^([a-z-]+)\s*=\s*"([\w.+-]+)"',
-                               (ROOT / "gradle/libs.versions.toml").read_text(), re.M))
+    versions = library_versions()
     identity = dict(recipe=name, mode=plan["mode"], live=live)
+
+    if http_json:
+        identity["variant"] = "json"
 
     def materialize(stage):
         generate(name, stage, data, versions, live)
@@ -233,13 +245,37 @@ def execute(action, name, out, inputs, offline=False, update=False, reports=None
             (root / "manifest.json").write_text(json.dumps(dict(runId="pipeline", artifacts=artifacts)))
     changes = managed.sync(out, identity, materialize, update)
     plan["updatedFiles"] = len(changes)
-    tasks = [":" + m + ":publishMavenJavaPublicationToTestForgeRepository" for m in plan["modules"]]
-    tasks += ["-PtestforgeRepositoryUrl=" + (out / ".local-maven").as_uri(),
-              "-PtestforgeGroup=io.testforge", "-PtestforgeVersion=" + versions["testforge"]]
-    commands = [("publish-local", ROOT, tasks)]
+    commands = [publication(out, plan["modules"], versions["testforge"])]
     if action == "run":
-        commands.append(("test", out, ["test", "--rerun-tasks"]))
+        commands.append(("test", out, ["test", "--rerun"]))
     return build(out, plan, commands, offline, action == "prepare")
+
+
+def library_versions():
+    catalog = (ROOT / "gradle/libs.versions.toml").read_text()
+    return dict(re.findall(r'^([a-z-]+)\s*=\s*"([\w.+-]+)"', catalog, re.M))
+
+
+def publication(out, selected, version):
+    if (out / ".local-maven").is_symlink():
+        raise ValueError("Refusing linked recipe repository")
+    tasks = [":" + m + ":publishMavenJavaPublicationToTestForgeRepository" for m in selected]
+    tasks += ["-PtestforgeRepositoryUrl=" + (out / ".local-maven").as_uri(),
+              "-PtestforgeGroup=io.testforge", "-PtestforgeVersion=" + version]
+    return ("publish-local", ROOT, tasks + ["-PtestforgeRecipeBinariesOnly=true", "--configure-on-demand"])
+
+
+def has_libraries(out, selected, version):
+    repo = out / ".local-maven" / "io/testforge"
+    for module in selected:
+        folder = repo / module / version
+        if version.endswith("-SNAPSHOT") and not (folder / "maven-metadata.xml").is_file():
+            return False
+        if not any(folder.glob("*.pom")) or not any(
+                p.is_file() and not p.name.endswith(("-sources.jar", "-javadoc.jar"))
+                for p in folder.glob("*.jar")):
+            return False
+    return True
 
 
 def rerun(out, offline=False):
@@ -248,9 +284,17 @@ def rerun(out, offline=False):
     name = record["recipe"]
     card = CARDS[name]["live"] if record["live"] else CARDS[name]
     plan = dict(recipe=name, mode=record["mode"], modules=modules(name), output=str(out))
+    if name == "http" and record.get("variant") == "json":
+        card = card["json"]
     if plan["mode"] == "project":
         plan["check"] = card["goal"]
-    return build(out, plan, [("test", out, ["test", "--rerun-tasks"])], offline, False)
+    commands = []
+    version = library_versions()["testforge"]
+    if not has_libraries(out, plan["modules"], version):
+        commands.append(publication(out, plan["modules"], version))
+        plan["repair"] = "publish-local"
+    commands.append(("test", out, ["test", "--rerun"]))
+    return build(out, plan, commands, offline, False)
 
 
 def build(out, plan, commands, offline, prepare):

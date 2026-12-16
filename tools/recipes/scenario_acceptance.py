@@ -16,7 +16,13 @@ import scenarios
 
 class Service(examples.Handler):
     def do_GET(self):
-        if self.path == "/admin":
+        if self.path in ("/orders/42", "/orders/missing"):
+            found = self.path == "/orders/42"
+            self.send_response(200 if found else 404)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"id":42}' if found else b'{"error":"missing"}')
+        elif self.path == "/admin":
             self.send_error(403)
         elif self.path == "/api/v1/message/confirmation":
             self.send_response(200)

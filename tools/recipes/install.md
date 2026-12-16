@@ -5,10 +5,10 @@
 Run this from the application root with curl and Python 3.9+ on Linux or macOS.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I -
 ```
 
-This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py)
+This runs the [installer script](https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py)
 from the pinned release. It downloads the archive into a temporary directory,
 checks the SHA-256 embedded in the script and runs it. Only use this command
 if you trust the release. For an existing installation append `--update`
@@ -45,7 +45,7 @@ Use `--agent` to select destinations as described below. An existing
 Run the following command from the application root.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I - --local
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I - --local
 ```
 
 For offline installation run `python3 TestForge.pyz --local`.
