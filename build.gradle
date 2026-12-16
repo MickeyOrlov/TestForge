@@ -110,8 +110,12 @@ configure(subprojects.findAll { !(it.name in unpublishedProjects) }) {
         publications {
             mavenJava(MavenPublication) {
                 from components.java
-                artifact sourcesJarTask
-                artifact javadocJarTask
+                // Disposable recipe repositories only need the binary, POM and module metadata.
+                if (publicationRepositoryUri.scheme != "file" ||
+                        !providers.gradleProperty("testforgeRecipeBinariesOnly").isPresent()) {
+                    artifact sourcesJarTask
+                    artifact javadocJarTask
+                }
 
                 versionMapping {
                     usage("java-api") {

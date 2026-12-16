@@ -14,7 +14,42 @@ def spec_text(path, raw):
     return raw
 
 
+def validate_cases(cases, base, bundled):
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
+        raise ValueError("Expected 1..100 HTTP cases")
+    ids = set()
+    required = {"id", "path", "status", "json"}
+    allowed = required | {"method", "queryEnv", "headerEnv"}
+    for item in cases:
+        if not isinstance(item, dict) or not required <= set(item) <= allowed:
+            raise ValueError("Expected id, path, status, json and optional method, queryEnv, headerEnv")
+        ident = item["id"]
+        if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", ident) or ident in ids:
+            raise ValueError("Expected a unique simple HTTP case id")
+        ids.add(ident)
+        if item.get("method", "GET") not in ("GET", "PUT"):
+            raise ValueError("Only GET and explicitly enabled PUT supported")
+        validate("path", item["path"], "route", base, bundled)
+        validate("status", item["status"], "status", base, bundled)
+        validate("headerEnv", item.get("headerEnv", {}), "headerEnv", base, bundled)
+        query = item.get("queryEnv", {})
+        if not isinstance(query, dict) or not all(
+                re.fullmatch(r"[a-zA-Z0-9_.-]+", key) and isinstance(var, str)
+                and re.fullmatch(r"TESTFORGE_QUERY_[A-Z0-9_]+", var) for key, var in query.items()):
+            raise ValueError("Map query parameters to TESTFORGE_QUERY_*")
+        json.dumps(item["json"], allow_nan=False)
+
+
+def check_put(config):
+    if not config["allowPut"] and any(item.get("method") == "PUT" for item in config["cases"]):
+        raise ValueError("PUT requires allowPut=true and TESTFORGE_ALLOW_PUT=1 on a disposable service")
+
+
 def validate(key, value, kind, base, bundled):
+    if kind == "httpCases":
+        return validate_cases(value, base, bundled)
+    if kind == "boolean" and type(value) is bool:
+        return
     if kind == "headerEnv" and isinstance(value, dict):
         if (len({name.lower() for name in value}) == len(value) and all(
                 re.fullmatch(r"(?i:X-[a-z0-9-]+|Authorization|Accept-Language)", name)
@@ -79,6 +114,8 @@ def load(card, inputs, bundled):
     path = Path(inputs["config"])
     config = json.loads(path.read_text(encoding="utf-8"))
     fields = card["fields"]
+    if fields.get("cases") == "httpCases" and isinstance(config, dict):
+        config.setdefault("allowPut", False)
     if "headerEnv" in fields and isinstance(config, dict):
         config.setdefault("headerEnv", {})
     if not isinstance(config, dict) or set(config) != set(fields):
@@ -89,6 +126,8 @@ def load(card, inputs, bundled):
         if raw is not None:
             files[key] = raw
             config[key] = key
+    if fields.get("cases") == "httpCases":
+        check_put(config)
     files["config.json"] = json.dumps(config, indent=2)
     return files
 

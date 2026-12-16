@@ -39,6 +39,32 @@ class Scenarios(unittest.TestCase):
         contract = forge.main(["scenario", "contract", "payload", "--set", "schema=file with spaces.json"])
         self.assertIn(str(Path("file with spaces.json").resolve()), contract["supply"])
 
+    def test_http_json_starter(self):
+        for words in ("проверить ошибки API 4xx JSON", "HTTP JSON", "negative API"):
+            result = forge.main(["find", words, "--starter"])
+            self.assertEqual(result["suggested"], ["scenario", "http", "json"])
+            hit = result["matches"][0]
+            self.assertEqual(hit["argv"][:4], ["run", "http", "--config", "http.json"])
+            self.assertEqual(hit["templates"]["http.json"]["cases"][1]["status"], 404)
+
+    def test_http_json_validation(self):
+        item = dict(id="one", path="/", status=422, json=None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "http.json"
+            def load(cases, allow=False):
+                path.write_text(json.dumps(dict(port=8080, allowPut=allow, cases=cases)))
+                return engine.inputs_for("http", {"config": str(path)})
+            load([item, dict(item, id="two", queryEnv={"q": "TESTFORGE_QUERY_Q"},
+                             headerEnv={"X-Token": "TESTFORGE_HEADER_DEMO"})])
+            load([dict(item, method="PUT")], True)
+            for cases in ([], [item, item], [dict(item, method="PUT")], [dict(item, method="DELETE")],
+                          [dict(item, path="//remote")], [dict(item, path="/../x")], [dict(item, status=True)],
+                          [dict(item, headerEnv={"Host": "TESTFORGE_HEADER_HOST"})],
+                          [dict(item, queryEnv={"token": "literal"})], [dict(item, id="bad id")],
+                          [dict(item, extra=0)], [dict(id="one", path="/", status=200)]):
+                with self.subTest(cases=cases), self.assertRaises(ValueError):
+                    load(cases)
+
     def test_invalid_args(self):
         for args in [["http", "missing"], ["http", "health", "--run"], ["data", "order", "--offline"],
                      ["quality", "suite", "--gate"], ["api-explorer", "get", "--set", "basePath=//evil"],
@@ -60,12 +86,14 @@ class Scenarios(unittest.TestCase):
     def test_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "TEST-example.xml"
-            report.write_text('<testsuite><testcase><failure type="org.example.Bad" message="private-value-742"/>'
+            report.write_text('<testsuite><testcase name="case-missing"><failure type="org.example.Bad" message="private-value-742"/>'
                               '</testcase></testsuite>')
             for name in engine.CARDS:
                 detail = feedback.failure(name, "test", tmp, [report])
                 self.assertEqual(detail["exceptions"], ["Bad"])
                 self.assertTrue(detail["action"])
+                if name == "http":
+                    self.assertEqual(detail["failed"], ["missing"])
                 self.assertNotIn("private-value-742", json.dumps(detail))
                 self.assertEqual(feedback.failure(name, "test", tmp, [])["code"], "BUILD_FAILED")
 

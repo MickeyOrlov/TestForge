@@ -16,6 +16,43 @@ in edited configs resolve from that config. Use a fresh output directory.
 Supply numbers, maps and lists as JSON. Plain string values need only shell
 quoting. Do not pass credentials as arguments.
 
+## Check status and full JSON
+
+Draft expectations for a reviewed local test service from your application root.
+
+```sh
+./.testforge/forge find "HTTP JSON 4xx" --starter
+./.testforge/forge scenario http json --set port=8080 --out qa-orders
+# Edit qa-orders/http.json using independent fixtures or documented expectations.
+./.testforge/forge pipeline qa-orders/forge-plan.json --plan
+./.testforge/forge pipeline qa-orders/forge-plan.json --out qa-orders/results
+```
+
+Each of the 1–100 cases becomes one JUnit test. Give each a unique, public
+`id` of up to 60 letters (ASCII), digits, underscores or hyphens. The check
+compares status and the entire JSON tree, including extra keys, array order
+and nulls. Object key order and whitespace are ignored. Use non-sensitive
+fixtures because expected bodies are copied into the generated project.
+
+```json
+{
+  "port": 8080,
+  "cases": [
+    {"id": "found", "path": "/orders/42", "status": 200, "json": {"id": 42},
+     "queryEnv": {"region": "TESTFORGE_QUERY_REGION"},
+     "headerEnv": {"X-Token": "TESTFORGE_HEADER_DEMO"}},
+    {"id": "missing", "path": "/orders/missing", "status": 404, "json": {"error": "missing"}}
+  ]
+}
+```
+
+Supply environment values to the test process. Query values may appear in
+service logs. Use disposable test data. GET is the default, paths use
+127.0.0.1 and redirects are disabled. A bodyless `"method": "PUT"` requires
+both top-level `"allowPut": true` and `TESTFORGE_ALLOW_PUT=1`. Only use it
+on an approved disposable service. Inspect `diagnostic.failed` for the first
+ten failing IDs. Use `--update` after editing the original config.
+
 ## Check two payloads against a shared schema
 
 ```sh

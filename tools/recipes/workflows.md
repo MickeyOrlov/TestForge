@@ -137,6 +137,12 @@ step still stops the pipeline. Inspect its own evidence in that case.
 ## Repeat a check
 
 `rerun qa/api` uses the generated build, current edits and saved inputs.
+Wait for preparation to finish. If the local module binaries or POMs are missing,
+`rerun` republishes the selected libraries from the current runtime before testing.
+The result includes `"repair": "publish-local"` in this case. This preserves
+edited tests. The local recipe repository omits source and Javadoc jars.
+Gradle reuses unchanged compilation outputs and always executes the test task.
+
 Repeat a run or prepare command with `--update` to regenerate the same recipe
 and mode. Retain the local .testforge.json file and pipeline.json for a chain.
 A generated file edited locally is preserved if its template and inputs produce

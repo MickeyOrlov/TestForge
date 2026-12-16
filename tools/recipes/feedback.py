@@ -1,5 +1,6 @@
 """Safe, structured recovery hints. Do not copy logs or response bodies into the CLI."""
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -18,7 +19,7 @@ HINTS = {
     "faults": "Compare each named upstream with the exact host and port in the reviewed allowlist.",
     "flow": "Compare the declared steps to path.json and verify both terminal states.",
     "gherkin": "Match each feature placeholder to a supplied scenario variable.",
-    "http": "Check the loopback port and GET path. HTTP 200 is required without redirects.",
+    "http": "Check the local port and path. Expect 200 for probes. For JSON cases verify status, full body and environment bindings.",
     "kafka": "Check topic, key and payload. For live mode send a fresh test event after the ready marker.",
     "load": "Review p95, failed or empty thresholds and dropped iterations in metrics.json.",
     "mail": "Verify the Mailpit message ID, intended recipient and subject substring.",
@@ -38,7 +39,7 @@ HINTS = {
 def failure(name, stage, out, suites):
     if stage != "test" or not suites:
         return dict(code="BUILD_FAILED", action="Check the Gradle log, JDK 21 and dependency cache before retrying.")
-    errors = []
+    errors, failed = [], []
     for path in suites:
         try:
             suite = ET.parse(path).getroot()
@@ -47,8 +48,12 @@ def failure(name, stage, out, suites):
         for case in suite.findall("testcase"):
             for item in case:
                 if item.tag in ("failure", "error"):
+                    if name == "http" and re.fullmatch(r"case-[A-Za-z0-9_-]{1,60}", case.get("name", "")):
+                        failed.append(case.get("name")[5:])
                     errors.append(item.get("type", "unknown").split(".")[-1])
     diagnostic = dict(code="CHECK_FAILED", action=HINTS[name], exceptions=sorted(set(errors))[:5])
+    if failed:
+        diagnostic["failed"] = failed[:10]
     if name == "api-explorer":
         path = Path(out) / "build/project"
         for filename in ("live.json", "mismatches.json"):

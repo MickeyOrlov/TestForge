@@ -18,6 +18,8 @@ TASKS = {
     ),
     "api-explorer": (
         "контракт* openapi", "контракт* swagger", "contract* openapi", "contract* swagger",
+        "fastapi get", "fastapi routes", "fastapi endpoints", "маршрут* fastapi",
+        "эндпоинт* fastapi", "live api", "жив* api", "running api", "get api",
         "get openapi", "get swagger", "get операц*", "all get", "все get", "всех get",
         "ответ* json openapi", "json response openapi", "response openapi", "response swagger",
         "ответ* openapi", "ответ* swagger", "ответ* api", "response api",
@@ -43,7 +45,8 @@ TASKS = {
     "faults": ("toxiproxy", "fault*", "allowlist", "сбо*", "отказоустойчив*"),
     "flow": ("workflow*", "flow*", "transition*", "переход*", "цепочк* шаг*"),
     "gherkin": ("gherkin", "cucumber", "bdd", "геркин*"),
-    "http": ("health*", "ping", "200", "http", "статус* http", "доступност* api", "доступност* сервис*"),
+    "http": ("http json", "4xx", "4xx json", "negative api", "негатив* api", "ошиб* api json",
+             "http 404", "status json", "health* endpoint*", "health*", "readiness", "liveness", "готовност* сервис*", "ping", "200", "http", "статус* http", "доступност* api", "доступност* сервис*"),
     "kafka": ("kafka* message*", "kafka* payload", "kafka* сообщен*", "kafka*", "кафк*"),
     "mail": ("mail", "mailpit", "email*", "smtp", "письм*", "почт*"),
     "mobile-appium": ("appium", "android", "ios", "mobile", "device*", "мобильн*", "устройств*"),
@@ -62,6 +65,7 @@ TASKS = {
     "state": ("state*", "tag*", "состояни*", "тег*"),
     "web": ("page*", "website", "prewarm", "страниц*", "сайт*", "прогре*"),
     "web-playwright": (
+        "heading page*", "заголовок страниц*", "h1", "heading",
         "элемент* страниц*", "видим* элемент*", "кнопк* страниц*", "visible element*",
         "element* page*", "playwright page*", "браузер* страниц*", "playwright", "browser*",
         "chromium", "visible*", "element*", "ui", "браузер*", "элемент*", "видимост*", "кнопк*",
@@ -123,8 +127,24 @@ def find(cards, query, limit):
     if not results:
         return dict(status="OK", matches=[], next="list")
     answer = dict(status="OK", matches=results)
-    if ranked[0] == "api-explorer" and (matches("жив*") or matches("live") or matches("get")):
-        answer["suggested"] = ["scenario", "api-explorer", "get"]
+    first = ranked[0]
+    variant = None
+    if first == "api-explorer":
+        if tokens.intersection({"captured", "saved", "snapshot"}) or matches("сохран*"):
+            variant = "response"
+        elif tokens.intersection({"live", "get", "running", "fastapi"}) or matches("жив*"):
+            variant = "get"
+    elif first == "http" and (tokens.intersection({"json", "4xx", "404", "negative"}) or matches("негатив*")):
+        variant = "json"
+        results[0].update(goal=cards[first]["json"]["goal"], inputs=["config"])
+    elif first == "http" and {"readiness", "liveness"} <= tokens:
+        variant = "probes"
+    elif first == "http" and matches("health*"):
+        variant = "health"
+    elif first == "web-playwright" and tokens.intersection({"heading", "h1", "заголовок"}):
+        variant = "heading"
+    if variant:
+        answer["suggested"] = ["scenario", first, variant]
     if len(ranked) > 1 and (ranks[ranked[0]] < 10 or ranks[ranked[0]] // 10 == ranks[ranked[1]] // 10):
         answer["alternatives"] = [dict(id=k, goal=cards[k]["goal"]) for k in ranked[1:3]
                                   if ranks[k] // 10 == ranks[ranked[0]] // 10]

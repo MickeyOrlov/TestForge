@@ -1,0 +1,67 @@
+package io.testforge.smoke;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.testforge.core.context.ScenarioContextExtension;
+import io.testforge.http.ApiClient;
+import java.io.File;
+import java.io.IOException;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(classes = SmokeTestApplication.class,
+        properties = {"forge.http.logging.enabled=false", "forge.http.base-url=http://127.0.0.1:@PORT@"})
+@ExtendWith(ScenarioContextExtension.class)
+class HttpJsonTest {
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
+    @Autowired ApiClient api;
+
+    static Stream<Arguments> cases() throws IOException {
+        var config = JSON.readTree(new File("inputs/config.json"));
+        return StreamSupport.stream(config.required("cases").spliterator(), false)
+                .map(item -> Arguments.of(item.required("id").asText(), item, config.path("allowPut").asBoolean()));
+    }
+
+    private static String binding(String name, String prefix) {
+        assertTrue(name.matches(prefix + "[A-Z0-9_]+"), "Invalid environment binding");
+        String value = System.getenv(name);
+        assertTrue(value != null && !value.isBlank(), "Missing " + name);
+        return value;
+    }
+
+    @ParameterizedTest(name = "case-{0}")
+    @MethodSource("cases")
+    void verify(String id, JsonNode item, boolean allowPut) {
+        String method = item.path("method").asText("GET");
+        assertTrue(method.equals("GET") || (method.equals("PUT") && allowPut
+                && "1".equals(System.getenv("TESTFORGE_ALLOW_PUT"))), "Method disabled for case-" + id);
+        String path = item.required("path").asText();
+        assertTrue(path.matches("/[a-zA-Z0-9_.~/-]*") && !path.contains("//"), "Invalid local route");
+        var request = api.request().baseUri("http://127.0.0.1:@PORT@").redirects().follow(false);
+        try {
+            item.path("queryEnv").fields().forEachRemaining(e ->
+                    request.queryParam(e.getKey(), binding(e.getValue().asText(), "TESTFORGE_QUERY_")));
+            item.path("headerEnv").fields().forEachRemaining(e ->
+                    request.header(e.getKey(), binding(e.getValue().asText(), "TESTFORGE_HEADER_")));
+            var response = request.request(method, path);
+            assertEquals(item.required("status").intValue(), response.statusCode(), "Status mismatch for case-" + id);
+            var actual = JSON.readTree(response.asByteArray());
+            assertTrue(item.required("json").equals(actual), "JSON mismatch for case-" + id);
+        } catch (IOException | RuntimeException ignored) {
+            fail("Request failed or response is invalid JSON for case-" + id);
+        }
+    }
+}

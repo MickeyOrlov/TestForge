@@ -18,8 +18,9 @@ integer `version` and string `status`. Help is human-readable.
 | Arguments | Result |
 |---|---|
 | `find "check API authorization"` | Up to three ranked matches with ID, goal, inputs, live support and next command. Use `--limit 1` through `--limit 10`. |
-| `find "check API authorization" --starter` | One match by default with run arguments, optional templates, usage and required files. |
+| `find "check API authorization" --starter` | One match by default with variants, run arguments, templates and required files. Preview suggested scenarios first. Explicit live OpenAPI GET queries return a live configuration. Review all values before execution. |
 | `scenario http` | List named checks and their cases. See [scenario examples](scenarios.md). |
+| `scenario http json --out qa-orders` | Draft [status and full JSON checks](scenarios.md#check-status-and-full-json) for local API cases including expected errors. |
 | `scenario http probes --set port=8080 --out qa --run` | Run readiness and liveness steps against a reviewed test service. |
 | `init http db --gate --out qa` | DRAFT in a new directory. Edit the samples and supply inputs before validation. |
 | `inspect .` | Optional project scan for stack hints and input candidates. |

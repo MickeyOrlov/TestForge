@@ -5,15 +5,31 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
 [![CI](https://github.com/MickeyOrlov/TestForge/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/MickeyOrlov/TestForge/actions/workflows/build.yml)
 
-**A pragmatic test automation template for JVM teams.**
+**Run ready-made QA checks in an existing application, in any language.**
 
-A template test framework for JVM backend ecosystems (Spring services, REST,
-PostgreSQL, Kafka). Stack: Java 21 LTS, Spring Boot 3.5.x, Gradle 9.x, JUnit 5.
-Clone and adapt the whole template, or consume only the modules a project needs
-as Maven artifacts. Publishing to GitHub Packages is an explicit manual action;
-normal pushes never deploy artifacts. Its goal is to give a team a tested
-automation skeleton with clear module boundaries and CI-safe defaults instead
-of starting from an empty directory.
+From the **application root** on macOS or Linux with curl and Python 3.9+,
+install the pinned release locally. No clone, pip install or admin access required.
+Review the [installer](tools/recipes/install.md) before running it.
+
+```sh
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I - --local
+```
+
+Append `--update` for an existing local install. Start with a task, then preview
+a scenario before writing tests. For example, with a local OpenAPI service:
+
+```sh
+./.testforge/forge find "check all GET endpoints in OpenAPI" --starter
+./.testforge/forge scenario api-explorer get
+./.testforge/forge doctor api-explorer --live
+```
+
+Review the [inputs and run command](tools/recipes/scenarios.md#check-a-running-local-api).
+JUnit checks use JDK 21 and Gradle dependencies. The CLI installs project
+skills for Codex, Claude Code and Cursor. Stack inspection is optional.
+
+For JVM teams adopting the framework, TestForge also provides a Java 21,
+Spring Boot 3.5.x and Gradle 9.x template and individual Maven libraries.
 
 ### Why TestForge?
 
@@ -145,7 +161,7 @@ flowchart LR
 From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and
@@ -158,11 +174,7 @@ dependencies. To connect from an existing TestForge checkout instead, run
 (cd ../my-app && ./.testforge/forge find "check API authorization" --starter)
 ```
 
-To keep the runtime inside the application, use this command instead.
-
-```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.2.0/install.py | python3 -I - --local
-```
+For a project-local runtime use the command at the top of this README.
 
 Append `--update` to upgrade an existing installation. Both modes support
 [named scenarios](tools/recipes/scenarios.md) and live OpenAPI GET checks.

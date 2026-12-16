@@ -97,6 +97,7 @@ SCENARIOS = {
     },
     "http": {
         "health": case("Require HTTP 200 on the health route"),
+        "json": case(engine.CARDS["http"]["json"]["goal"]),
         "probes": series("Check readiness and liveness separately",
                          ready=dict(path="/ready"), alive=dict(path="/live")),
     },
@@ -203,10 +204,12 @@ def create(name, variant, out, options, gate):
     card = engine.CARDS[name]
     if is_live:
         card = card["live"]
+    if name == "http" and variant == "json":
+        card = card["json"]
     files, steps, supply = {}, [], set()
     for label, defaults in item["cases"].items():
         ident = name if len(item["cases"]) == 1 else name + "-" + label
-        args, templates, _ = starters.draft(name, is_live)
+        args, templates, _ = starters.draft(name, is_live, variant)
         values = next(iter(templates.values())) if templates else args
         values.update(defaults)
         file_fields = {k for k, kind in card.get("fields", {}).items() if kind in ("file", "openapi")}
@@ -219,6 +222,8 @@ def create(name, variant, out, options, gate):
                     supply.add(values[field])
                 else:
                     engine.project.validate(field, values[field], kind, Path("."), engine.bundled)
+            if card["fields"].get("cases") == "httpCases":
+                engine.project.check_put(values)
             filename = ident + (".live.json" if is_live else ".json")
             files[filename] = values
             args = {"live_config" if is_live else "config": filename}

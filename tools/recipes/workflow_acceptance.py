@@ -74,6 +74,50 @@ class Workflow(unittest.TestCase):
             self.assertEqual(failure["steps"][0]["diagnostic"]["failed"], ["GET /api/orders/{id}"])
             self.assertIn("MISSING_REQUIRED_FIELD", (out / "api-explorer/build/project/contract-guard.json").read_text())
 
+    @patch.dict(os.environ, TESTFORGE_QUERY_TEST="fixture-query-684",
+                TESTFORGE_HEADER_TEST="fixture-header-684", TESTFORGE_ALLOW_PUT="0")
+    def test_http_json_cases(self):
+        requests = []
+
+        class Service(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                requests.append((self.command, self.path, self.headers.get("X-Token")))
+                self.send_response(404)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"detail":"fixture-body-684"}')
+
+            do_PUT = do_GET
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = HTTPServer(("127.0.0.1", 0), Service)
+            self.addCleanup(server.server_close)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            root = Path(tmp)
+            item = dict(id="missing", path="/orders", status=404, json={"detail": "fixture-body-684"},
+                        queryEnv={"q": "TESTFORGE_QUERY_TEST"}, headerEnv={"X-Token": "TESTFORGE_HEADER_TEST"})
+            cases = [item, dict(item, id="body", json={"detail": "changed"}),
+                     dict(item, id="status", status=200), dict(item, id="blocked", method="PUT")]
+            draft = forge.main(["scenario", "http", "json", "--out", str(root / "checks"),
+                                "--set", "port=" + str(server.server_port), "--set", "allowPut=true",
+                                "--set", "cases=" + json.dumps(cases)])
+            result = forge.main(draft["run"] + (["--offline"] if offline else []))
+            self.assertEqual(result["status"], "FAILED")
+            self.assertEqual(requests, [("GET", "/orders?q=fixture-query-684", "fixture-header-684")] * 3)
+            self.assertCountEqual(result["steps"][0]["diagnostic"]["failed"], ["body", "status", "blocked"])
+            for part in ("query", "header", "body"):
+                marker = "fixture-" + part + "-684"
+                self.assertNotIn(marker, json.dumps(result))
+                for file in root.rglob("*"):
+                    if file.suffix in (".xml", ".log", ".html") and file.is_file():
+                        self.assertNotIn(marker.encode(), file.read_bytes(), str(file))
+
     def test_project(self):
         with tempfile.TemporaryDirectory() as directory:
             app = Path(directory) / "sample app"
@@ -101,7 +145,17 @@ class Workflow(unittest.TestCase):
             consumer = out / "contract"
             test = next((consumer / "src").rglob("PayloadTest.java"))
             test.write_text(test.read_text() + "\n// project customization\n")
-            self.assertEqual(engine.rerun(consumer, offline)["status"], "PASSED")
+            repo = consumer / ".local-maven"
+            self.assertFalse(list(repo.rglob("*-javadoc.jar")))
+            self.assertFalse(list(repo.rglob("*-sources.jar")))
+            repo.rename(consumer / "missing-repo")
+            repaired = engine.rerun(consumer, offline)
+            self.assertEqual(repaired["status"], "PASSED", repaired)
+            self.assertEqual(repaired["repair"], "publish-local")
+            self.assertIn("project customization", test.read_text())
+            repeat = engine.rerun(consumer, offline)
+            self.assertNotIn("repair", repeat)
+            self.assertGreater(repeat["executed"], 0)
             stale = consumer / "build/project/old.txt"
             stale.parent.mkdir(parents=True, exist_ok=True)
             stale.write_text("previous run")
