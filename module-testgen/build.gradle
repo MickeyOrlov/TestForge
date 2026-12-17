@@ -8,6 +8,20 @@ dependencies {
     api "com.fasterxml.jackson.core:jackson-databind"
     // the template engine of every emitter (docs/toolbox-decisions.md §4); version from the Boot BOM
     implementation "com.samskivert:jmustache"
+    // the command reads the same forge.testgen YAML an application.yml holds
+    implementation "org.yaml:snakeyaml"
+}
+
+// testforge-testgen: ./gradlew :module-testgen:installDist → build/install/testforge-testgen/bin; the console's
+// Generate view runs it (forge.console.testgen-command)
+apply plugin: "application"
+
+application {
+    mainClass = "io.testforge.testgen.TestgenCli"
+    applicationName = "testforge-testgen"
+}
+
+dependencies {
 
     testImplementation "org.springframework.boot:spring-boot-starter-test"
     testImplementation libs.json.schema.validator

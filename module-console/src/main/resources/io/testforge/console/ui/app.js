@@ -172,10 +172,15 @@ const artifactUrl = (run, artifact) => "/runs/" + encodeURIComponent(run.dir) + 
 // ---------- shell ----------
 
 const VIEWS = { overview, quality, load, security, coverage: coverageView, release, history: historyView,
-  compare: compareView, runs, modules: modulesView, jobs: jobsView };
+  compare: compareView, runs, modules: modulesView, jobs: jobsView, generate: generateView };
 const TITLES = { overview: "Overview", quality: "Quality", load: "Load and capacity", security: "Vulnerabilities",
   coverage: "Coverage", release: "Release", history: "History", compare: "Compare two runs", runs: "Runs and artifacts",
-  modules: "Modules", jobs: "Jobs" };
+  modules: "Modules", jobs: "Jobs", generate: "Generate" };
+// a static export writes nothing: Generate is not in it, neither as a view nor as a link
+if (EXPORT) {
+  delete VIEWS.generate;
+  document.querySelectorAll('nav a[data-view="generate"]').forEach(a => a.remove());
+}
 
 let drawing = 0;
 let lastView = null;
@@ -1388,6 +1393,126 @@ async function executionCard(execution, logState, cancel) {
     pre,
     execution.newRuns.length ? h("p", {}, "New runs: ", execution.newRuns.map((r, i) => [i ? ", " : "",
       h("a", { href: "#/runs/" + encodeURIComponent(r), text: r })])) : null);
+}
+
+// ---------- generate ----------
+
+const FILE_ACTION = { NEW: ["PASS", "new"], REPLACE: ["WARN", "replaced"], UNCHANGED: [null, "unchanged"],
+  DELETE: ["FAIL", "deleted"], KEPT: ["INFO", "kept: the team's"] };
+const actionPill = a => pill((FILE_ACTION[a] || [null])[0], (FILE_ACTION[a] || [null, a])[1]);
+const CHECKED = v => v === true ? pill("PASS", "checked") : v === false ? pill("FAIL", "check failed")
+  : pill(null, "not checked");
+
+const TESTGEN_EXAMPLE = `forge:
+  api-discovery:
+    specs:
+      tasks:
+        location: file:openapi/tasks.yaml
+  testgen:
+    output-dir: generated-tests      # the only directory Generate writes to`;
+
+/**
+ * Generate: a spec, a target per kind, then the preview — every file with what would happen to it, each target's
+ * own check, what changed for tests, the diff — and only then the write, of exactly that preview.
+ */
+async function generateView() {
+  const root = h("div", {});
+  const answer = await live("/generate");
+  if (!answer.ok) {
+    replace(root, h("h1", { text: "Generate" }), empty("Generate not available", answer.body.error));
+    return root;
+  }
+  const g = answer.body;
+  const intro = [h("h1", { text: "Generate" }),
+    h("p", { class: "sub", text: "Draft tests from one of the project's API documents. testforge-testgen runs into a "
+      + "temporary directory; you see every file it would write before anything is written. Tests and scaffolds the "
+      + "team already has are kept as they are; only the model and each target's generated/ are replaced." })];
+  if (!g.present) {
+    replace(root, ...intro, empty("Nothing to generate from", g.problem),
+      card("Example " + g.configFile, h("pre", { class: "code", text: TESTGEN_EXAMPLE })));
+    return root;
+  }
+  const spec = h("select", { id: "g-spec" }, g.specs.map(s => h("option", { value: s.id, text: s.id + " — " + s.location })));
+  const api = h("select", { id: "g-api" }, h("option", { value: "", text: "none" }),
+    g.kinds.api.map(t => h("option", { value: t, text: t })));
+  api.value = g.kinds.api.includes("python-pytest") ? "python-pytest" : "";
+  const load = h("input", { type: "checkbox", id: "g-load" });
+  const status = h("p", { class: "alert", role: "alert", hidden: true });
+  const result = h("div", { class: "stack" });
+  const go = h("button", { type: "button", class: "btn primary", text: "Preview", disabled: !g.command,
+    title: g.command ? null : "set forge.console.testgen-command" });
+  const fail = message => { status.textContent = message; status.hidden = false; };
+
+  go.addEventListener("click", async () => {
+    status.hidden = true;
+    go.disabled = true;
+    go.textContent = "Running testforge-testgen…";
+    const preview = await action("/generate/preview", { spec: spec.value, api: api.value || null, load: load.checked });
+    go.disabled = false;
+    go.textContent = "Preview";
+    if (!preview.ok) { fail(preview.body.error || "refused: " + preview.status); replace(result); return; }
+    showPreview(preview.body);
+  });
+
+  const showPreview = p => {
+    const counts = p.counts || {};
+    const write = h("button", { type: "button", class: "btn primary", disabled: !p.writable,
+      text: "Write to " + p.dir });
+    write.addEventListener("click", async () => {
+      write.disabled = true;
+      const written = await action("/generate/" + p.id + "/apply");
+      if (!written.ok) { fail(written.body.error || "not written: " + written.status); write.disabled = false; return; }
+      replace(result, card("Written",
+        h("p", {}, pill("PASS", "written"), " ", written.body.written.length + " file(s) in ",
+          h("span", { class: "mono", text: written.body.dir }), ", " + written.body.deleted.length + " deleted, "
+          + written.body.kept.length + " of the team's kept."),
+        h("p", { class: "muted", text: "Nothing is committed: review it with git diff. Fill in the review markers, then "
+          + "run the tests from Jobs with a job testforge.yml declares for them." }),
+        h("p", {}, h("a", { href: "#/jobs", text: "Open Jobs" }))));
+    });
+    replace(result,
+      card("What would be written to " + p.dir,
+        h("div", { class: "toolbar" }, ["new", "replace", "delete", "kept", "unchanged"].filter(k => counts[k])
+          .map(k => h("span", { class: "muted", text: counts[k] + " " + k }))),
+        p.review ? h("p", {}, "Review: ", h("strong", { text: String(p.review).replaceAll("_", " ") }),
+          p.needs ? " — " + p.needs + " item(s) for a person to fill in; each fails as a review marker until then" : "")
+          : null,
+        p.failure ? h("p", { class: "alert", text: p.failure }) : null,
+        table([
+          { label: "File", cell: f => h("span", { class: "mono", text: f.path }) },
+          { label: "Write", nowrap: true, cell: f => actionPill(f.action) },
+        ], p.files)),
+      card("Each target's own check", table([
+        { label: "Target", cell: t => h("strong", { text: t.target }) },
+        { label: "Check", nowrap: true, cell: t => CHECKED(t.checked) },
+        { label: "Ran", cell: t => (t.checks || []).join(", ") || "—" },
+        { label: "Not run", cell: t => t.checkSkipped || "—" },
+      ], p.results || []),
+        (p.results || []).flatMap(t => (t.errors || []).map(e => h("p", { class: "mono small", text: t.target + ": " + e }))),
+        (p.results || []).flatMap(t => (t.skipped || []).map(s => h("p", { class: "muted small", text: t.target
+          + " skipped " + s })))),
+      (p.changes || []).length ? card("What changed for tests", h("ul", { class: "plain" },
+        p.changes.map(c => h("li", {}, pill(c.impact === "BREAKING" ? "FAIL" : "WARN", c.impact),
+          " ", h("span", { class: "mono", text: c.location }), c.detail ? " — " + c.detail : "")))) : null,
+      card("Diff", diffView(p.diff)),
+      h("div", { class: "modal-actions" },
+        p.writable ? null : h("span", { class: "muted", text: "A target's check failed: this generation is not written." }),
+        write));
+  };
+
+  replace(root, ...intro,
+    g.command ? null : h("p", { class: "alert", text: "Set forge.console.testgen-command to testforge-testgen "
+      + "(./gradlew :module-testgen:installDist) to generate from the console." }),
+    card("What to generate",
+      h("div", { class: "form" },
+        h("label", { for: "g-spec", text: "API document" }), spec,
+        h("label", { for: "g-api", text: "API and contract tests" }), api,
+        h("label", { class: "check", for: "g-load" }, load, " Load: a k6 staircase for module-load"),
+        h("p", { class: "muted", text: "Written to " + g.outputDir + (g.role ? ", chains acting as " + g.role : "")
+          + ". From " + g.configFile + "; the console cannot change where it writes." })),
+      h("div", { class: "modal-actions" }, go)),
+    status, result);
+  return root;
 }
 
 // ---------- start ----------

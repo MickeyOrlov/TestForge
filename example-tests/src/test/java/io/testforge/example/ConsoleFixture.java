@@ -36,6 +36,22 @@ final class ConsoleFixture {
         copy(project);
         loadRun(project.resolve("reports/runs/load-1"), scratch);
         release(project.resolve("reports/quality/release.json"));
+        testgen(project.resolve(TESTGEN));
+    }
+
+    /** The project's testforge-testgen, as {@code forge.console.testgen-command} names it. */
+    static final String TESTGEN = "bin/testforge-testgen";
+
+    /**
+     * testforge-testgen of this build, as {@code :module-testgen:installDist} would install it: the same main class
+     * on the classpath this suite runs with, started by the same Java.
+     */
+    private static void testgen(Path launcher) throws IOException {
+        Files.createDirectories(launcher.getParent());
+        String jvm = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Files.writeString(launcher, "#!/bin/sh\nexec '" + jvm + "' -cp '" + System.getProperty("java.class.path")
+                + "' io.testforge.testgen.TestgenCli \"$@\"\n");
+        Files.setPosixFilePermissions(launcher, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
     }
 
     /**
@@ -75,6 +91,7 @@ final class ConsoleFixture {
                 "forge.console.quality-dir", "reports/quality",
                 "forge.console.runs-dir", "reports/runs",
                 "forge.console.history-dir", "reports/quality/history",
+                "forge.console.testgen-command", TESTGEN,
                 "server.port", "0",
                 "spring.config.location", "optional:classpath:/console-none/"));
         return new SpringApplicationBuilder(ConsoleApplication.class).properties(settings).run();

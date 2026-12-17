@@ -94,6 +94,17 @@ public class TestForgeConsoleAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean
+    public ConsoleGenerate consoleGenerate(ConsoleProperties properties, ConsoleAudit audit, ConsoleBusy busy) {
+        return new ConsoleGenerate(properties, audit, busy, java.time.Clock.systemUTC());
+    }
+
+    @Bean
+    public GenerateController generateController(ConsoleGenerate generate) {
+        return new GenerateController(generate);
+    }
+
+    @Bean
     public JobController jobController(ConsoleProperties properties, JobRunner runner, ConsoleSession session) {
         return new JobController(properties, runner, session.token());
     }

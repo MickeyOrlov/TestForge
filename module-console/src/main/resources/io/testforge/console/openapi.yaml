@@ -295,6 +295,74 @@ paths:
           $ref: '#/components/responses/Missing'
         '422':
           $ref: '#/components/responses/Missing'
+  /api/generate:
+    get:
+      operationId: generate
+      summary: The specs of the project's testgen.yml, the kinds of test with their targets, where Generate writes
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Generate' }
+  /api/generate/preview:
+    post:
+      operationId: previewGeneration
+      summary: Every file a generation would write, run by testforge-testgen into a temporary directory; nothing is written
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateRequest' }
+      responses:
+        '200':
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GeneratePreview' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Missing'
+        '422':
+          $ref: '#/components/responses/Missing'
+        '500':
+          $ref: '#/components/responses/Missing'
+        '504':
+          $ref: '#/components/responses/Missing'
+  /api/generate/{id}/apply:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-f-]{36}$' }
+    post:
+      operationId: applyGeneration
+      summary: Write a previewed generation, only while every file it touches is as it was previewed
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: Written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Generated' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Missing'
+        '409':
+          $ref: '#/components/responses/Missing'
+        '422':
+          $ref: '#/components/responses/Missing'
+        '500':
+          $ref: '#/components/responses/Missing'
 components:
   parameters:
     Run:
@@ -605,6 +673,92 @@ components:
         reason: { type: string }
         baselineFile: { type: string }
         runId: { type: string, nullable: true }
+    Generate:
+      type: object
+      required: [configFile, command, kinds, present, specs]
+      properties:
+        configFile: { type: string }
+        command: { type: boolean, description: whether forge.console.testgen-command is set }
+        kinds:
+          type: object
+          required: [api, load]
+          properties:
+            api: { type: array, items: { type: string } }
+            load: { type: array, items: { type: string } }
+        present: { type: boolean }
+        problem: { type: string }
+        outputDir: { type: string, description: forge.testgen.output-dir, inside the project }
+        role: { type: string, nullable: true }
+        specs:
+          type: array
+          items:
+            type: object
+            required: [id, location]
+            properties:
+              id: { type: string }
+              location: { type: string }
+    GenerateRequest:
+      type: object
+      required: [spec]
+      properties:
+        spec: { type: string, description: a spec of the project's testgen.yml }
+        api: { type: string, nullable: true, enum: [java-junit, python-pytest, typescript-playwright, null] }
+        load: { type: boolean, nullable: true }
+    GeneratePreview:
+      type: object
+      required: [id, spec, targets, dir, writable, files, diff, results, counts]
+      properties:
+        id: { type: string }
+        spec: { type: string }
+        targets: { type: array, items: { type: string } }
+        dir: { type: string, description: where the files go, relative to the project }
+        writable: { type: boolean, description: false when a target's own check failed }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, action]
+            properties:
+              path: { type: string }
+              action: { type: string, enum: [NEW, REPLACE, UNCHANGED, DELETE, KEPT] }
+        diff: { type: string }
+        review: { type: string, nullable: true }
+        needs: { type: integer }
+        failure: { type: string, nullable: true }
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              location: { type: string }
+              impact: { type: string }
+              detail: { type: string, nullable: true }
+        results:
+          description: each target's own check, as testforge-testgen reported it
+          type: array
+          items:
+            type: object
+            required: [target]
+            properties:
+              target: { type: string }
+              checked: { type: boolean, nullable: true }
+              checks: { type: array, items: { type: string } }
+              checkSkipped: { type: string, nullable: true }
+              errors: { type: array, items: { type: string } }
+              skipped: { type: array, items: { type: string } }
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+    Generated:
+      type: object
+      required: [dir, spec, targets, written, deleted, kept]
+      properties:
+        dir: { type: string }
+        spec: { type: string }
+        targets: { type: array, items: { type: string } }
+        written: { type: array, items: { type: string } }
+        deleted: { type: array, items: { type: string } }
+        kept: { type: array, items: { type: string } }
     Applied:
       type: object
       required: [written, kind, diff]

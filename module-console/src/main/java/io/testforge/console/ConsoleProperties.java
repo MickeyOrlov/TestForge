@@ -25,6 +25,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     quality-config: quality.yml          # where decisions add forge.quality.accepted entries
  *     quality-command: module-quality/build/install/testforge-quality/bin/testforge-quality  # promotes the baseline
  *     max-accept-days: 90                  # the furthest an acceptance may run until
+ *     testgen-config: testgen.yml          # forge.api-discovery.specs and forge.testgen of the Generate view
+ *     testgen-command: module-testgen/build/install/testforge-testgen/bin/testforge-testgen  # generates tests
  * </pre>
  *
  * @param enabled      serve the console; the {@code testforge-console} launcher switches it on
@@ -40,13 +42,26 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param qualityConfig  the project's forge.quality YAML, the file accept and quarantine edit
  * @param qualityCommand testforge-quality, which a baseline promotion runs; without it there is none
  * @param maxAcceptDays  the furthest {@code until} an acceptance may have
+ * @param testgenConfig  the project's forge.api-discovery and forge.testgen YAML: the specs Generate offers and
+ *                       {@code forge.testgen.output-dir}, the only directory it writes to
+ * @param testgenCommand testforge-testgen, which Generate runs into a temporary directory; without it there is none
  */
 @ConfigurationProperties(prefix = "forge.console")
 public record ConsoleProperties(boolean enabled, String root, String qualityDir, String runsDir, String historyDir,
                                 Long maxFileBytes, List<String> allowedHosts, String jobsFile, String auditFile,
                                 Integer maxLogLines, String qualityConfig, String qualityCommand,
-                                Integer maxAcceptDays) {
+                                Integer maxAcceptDays, String testgenConfig, String testgenCommand) {
 
+    /** Without Generate's settings: both at their defaults. */
+    public ConsoleProperties(boolean enabled, String root, String qualityDir, String runsDir, String historyDir,
+                             Long maxFileBytes, List<String> allowedHosts, String jobsFile, String auditFile,
+                             Integer maxLogLines, String qualityConfig, String qualityCommand,
+                             Integer maxAcceptDays) {
+        this(enabled, root, qualityDir, runsDir, historyDir, maxFileBytes, allowedHosts, jobsFile, auditFile,
+                maxLogLines, qualityConfig, qualityCommand, maxAcceptDays, null, null);
+    }
+
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
     public ConsoleProperties {
         root = blank(root) ? "." : root;
         qualityDir = blank(qualityDir) ? "build/quality" : qualityDir;
@@ -61,6 +76,8 @@ public record ConsoleProperties(boolean enabled, String root, String qualityDir,
         qualityConfig = blank(qualityConfig) ? "quality.yml" : qualityConfig;
         qualityCommand = blank(qualityCommand) ? null : qualityCommand;
         maxAcceptDays = maxAcceptDays == null || maxAcceptDays < 1 ? 90 : maxAcceptDays;
+        testgenConfig = blank(testgenConfig) ? "testgen.yml" : testgenConfig;
+        testgenCommand = blank(testgenCommand) ? null : testgenCommand;
     }
 
     /** The defaults, reading the project in {@code root}. */

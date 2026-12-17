@@ -133,6 +133,35 @@ class ConsoleApiTest {
     }
 
     @Test
+    void aGenerationIsPreviewedAndWrittenOnlyFromTheConsolesOwnPage() throws Exception {
+        String token = com.jayway.jsonpath.JsonPath.read(mvc.perform(get("/api/session")).andReturn().getResponse()
+                .getContentAsString(), "$.token");
+        String request = "{\"spec\":\"tasks\",\"api\":\"python-pytest\"}";
+
+        mvc.perform(post("/api/generate/preview").contentType("application/json").content(request))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/generate/preview").header("X-Console-Token", token).header("Origin",
+                "http://attacker.example").contentType("application/json").content(request))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/generate/" + java.util.UUID.randomUUID() + "/apply").header("Sec-Fetch-Site",
+                "cross-site").header("X-Console-Token", token)).andExpect(status().isForbidden());
+        // only the two Generate actions pass the guard: anything else under /api/generate is not a POST route
+        mvc.perform(post("/api/generate").header("X-Console-Token", token)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/generate/run").header("X-Console-Token", token)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/generate/not-a-uuid/apply").header("X-Console-Token", token))
+                .andExpect(status().isMethodNotAllowed());
+
+        mvc.perform(post("/api/generate/preview").header("X-Console-Token", token).contentType("application/json")
+                .content(request)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("testgen.yml")));
+        mvc.perform(post("/api/generate/" + java.util.UUID.randomUUID() + "/apply").header("X-Console-Token", token))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/generate")).andExpect(jsonPath("$.present").value(false))
+                .andExpect(jsonPath("$.command").value(false))
+                .andExpect(jsonPath("$.kinds.api[1]").value("python-pytest"));
+    }
+
+    @Test
     void anyOtherApplicationWithThisModuleIsLeftAlone() {
         new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(TestForgeConsoleAutoConfiguration.class))

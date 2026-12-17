@@ -18,7 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>only a loopback {@code Host} (a page on another site cannot reach it through DNS rebinding);</li>
  *   <li>{@code GET} and {@code HEAD} anywhere; {@code POST} only to start a declared job or cancel one,
- *       or to preview a decision and write a previewed one,
+ *       to preview a decision and write a previewed one, or to preview a generation and write a previewed one,
  *       with the session token in {@value #TOKEN_HEADER} and, when the browser says, from the same
  *       origin — a page elsewhere can neither read the token nor send the header without CORS,
  *       which the console never grants;</li>
@@ -33,7 +33,7 @@ public class ConsoleGuardFilter extends OncePerRequestFilter {
     static final String TOKEN_HEADER = "X-Console-Token";
     static final Pattern ACTIONS =
             Pattern.compile("^/api/(jobs/[a-z0-9][a-z0-9-]{0,62}/start|executions/[0-9a-f-]{36}/cancel"
-                    + "|decisions/preview|decisions/[0-9a-f-]{36}/apply)$");
+                    + "|decisions/preview|decisions/[0-9a-f-]{36}/apply|generate/preview|generate/[0-9a-f-]{36}/apply)$");
 
     private final List<String> allowedHosts;
     private final String token;
@@ -67,7 +67,7 @@ public class ConsoleGuardFilter extends OncePerRequestFilter {
         if (!method.equals("POST") || !ACTIONS.matcher(request.getRequestURI()).matches()) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                    "the console only reads, runs declared jobs and writes previewed decisions");
+                    "the console only reads, runs declared jobs and writes previewed decisions and generations");
             return;
         }
         if (!sameToken(request.getHeader(TOKEN_HEADER)) || !sameOrigin(request, host)) {

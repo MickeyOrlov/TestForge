@@ -102,7 +102,7 @@ class ConsoleScaleIT {
         Map<String, Long> drawnIn = new LinkedHashMap<>();
         Map<String, Integer> asked = new LinkedHashMap<>();
         for (String view : List.of("runs", "runs/scale-0500", "history", "compare", "overview", "load", "quality",
-                "coverage", "security", "modules")) {
+                "coverage", "security", "modules", "generate")) {
             page.navigate(base + "/#/" + view);
             requests.set(0);
             long start = System.nanoTime();

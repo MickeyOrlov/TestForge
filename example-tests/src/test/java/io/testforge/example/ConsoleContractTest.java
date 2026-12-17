@@ -143,9 +143,25 @@ class ConsoleContractTest {
         assertThat(Files.readString(project.resolve("quality.yml")))
                 .contains("api-coverage demo POST /api/v1/tasks  # TASK-1 covered elsewhere; owner team-tasks");
 
+        // generating: the state, a refused preview, a preview by this build's testforge-testgen, its write
+        assertThat(api.request().get("/api/generate").jsonPath().getList("specs.id")).containsExactly("tasks");
+        assertThat(action(token).body(Map.of("spec", "tasks", "api", "cobol")).post("/api/generate/preview")
+                .statusCode()).as("a target from the list only").isEqualTo(422);
+        Response generation = action(token).body(Map.of("spec", "tasks", "api", "python-pytest", "load", true))
+                .post("/api/generate/preview");
+        assertThat(generation.statusCode()).as(generation.asString()).isEqualTo(200);
+        assertThat(generation.jsonPath().getString("dir")).isEqualTo("generated-tests/tasks");
+        assertThat(generation.jsonPath().getList("files.path"))
+                .contains("test-model.json", "python-pytest/tests/test_tasks_lifecycle.py", "k6-load/load-settings.yml");
+        assertThat(Files.exists(project.resolve("generated-tests"))).as("a preview writes nothing").isFalse();
+        assertThat(action(token).post("/api/generate/" + unknown + "/apply").statusCode()).isEqualTo(404);
+        Response written = action(token).post("/api/generate/" + generation.jsonPath().getString("id") + "/apply");
+        assertThat(written.jsonPath().getList("written")).contains("python-pytest/conftest.py");
+        assertThat(project.resolve("generated-tests/tasks/python-pytest/tests/test_tasks_lifecycle.py")).exists();
+
         // nothing the document describes went uncalled, and nothing was called that it does not describe
         assertThat(guard.coverage().uncalled()).isEmpty();
-        assertThat(guard.coverage().called()).as("every operation of the document, and only those").hasSize(17)
+        assertThat(guard.coverage().called()).as("every operation of the document, and only those").hasSize(20)
                 .allSatisfy((operation, calls) -> assertThat(operation).startsWith("console "));
     }
 
