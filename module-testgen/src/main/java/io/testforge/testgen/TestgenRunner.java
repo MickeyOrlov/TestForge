@@ -17,10 +17,10 @@ import java.util.TreeMap;
 
 /**
  * For each spec of {@code forge.api-discovery.specs}: the test model, what
- * changed for tests since the baseline model, and the Java tests emitted from
- * it — {@code <output-dir>/<spec>/test-model.json} and
- * {@code <output-dir>/<spec>/java-junit/}. Reads only the documents; sends no
- * request to any system.
+ * changed for tests since the baseline model, and the tests each target of
+ * {@code forge.testgen.targets} emits from it — {@code <output-dir>/<spec>/test-model.json},
+ * {@code <output-dir>/<spec>/java-junit/} and {@code <output-dir>/<spec>/python-pytest/}.
+ * Reads only the documents; sends no request to any system.
  */
 public class TestgenRunner {
 
@@ -70,9 +70,9 @@ public class TestgenRunner {
                 if (spec.failure() != null) {
                     message.append("\n- ").append(spec.spec()).append(": ").append(spec.failure());
                 }
-                if (spec.emit() != null) {
-                    spec.emit().errors().forEach(error -> message.append("\n- ").append(spec.spec()).append(": ")
-                            .append(error));
+                for (EmitReport emit : spec.emits()) {
+                    emit.errors().forEach(error -> message.append("\n- ").append(spec.spec()).append(" ")
+                            .append(emit.target()).append(": ").append(error));
                 }
             }
             throw new AssertionError(message.toString());
@@ -86,7 +86,7 @@ public class TestgenRunner {
             model = builder.build(new SpecDocument(id, location, parser.parse(new ApiSpecSource(id, location))),
                     properties.role());
         } catch (RuntimeException e) {
-            return new TestgenReport.Spec(id, null, null, 0, null, List.of(), null,
+            return new TestgenReport.Spec(id, null, null, 0, null, List.of(), List.of(),
                     "the document could not be read: " + e.getMessage());
         }
         Path modelFile = dir.resolve(MODEL_FILE);
@@ -100,17 +100,24 @@ public class TestgenRunner {
                 comparedWith = baseline.toString();
             } catch (RuntimeException e) {
                 return new TestgenReport.Spec(id, null, model.review().status(), needs(model), baseline.toString(),
-                        List.of(), null, "the baseline model could not be read: " + e.getMessage());
+                        List.of(), List.of(), "the baseline model could not be read: " + e.getMessage());
             }
         }
         TestModelJson.write(model, modelFile);
-        EmitReport emit = new JavaJunitEmitter(properties.basePackage(), properties.check())
-                .emit(model, dir.resolve(JavaJunitEmitter.TARGET));
+        List<EmitReport> emits = new ArrayList<>();
+        for (String target : properties.targets()) {
+            emits.add(switch (target) {
+                case PythonPytestEmitter.TARGET -> new PythonPytestEmitter(properties.check(), properties.python())
+                        .emit(model, dir.resolve(target));
+                default -> new JavaJunitEmitter(properties.basePackage(), properties.check())
+                        .emit(model, dir.resolve(target));
+            });
+        }
         List<ApiChange> breaking = TestModelDiff.breaking(changes);
         String failure = properties.failOnBreakingChanges() && !breaking.isEmpty()
                 ? breaking.size() + " change(s) break tests built on " + comparedWith : null;
         return new TestgenReport.Spec(id, modelFile.toString(), model.review().status(), needs(model), comparedWith,
-                changes, emit, failure);
+                changes, emits, failure);
     }
 
     private static int needs(TestModel model) {
@@ -130,15 +137,22 @@ public class TestgenRunner {
                 out.append("- review: ").append(spec.review()).append(", ").append(spec.needs())
                         .append(" item(s) to fill in\n");
             }
-            EmitReport emit = spec.emit();
-            if (emit != null) {
+            for (EmitReport emit : spec.emits()) {
                 out.append("- ").append(emit.target()).append(": ").append(emit.written().size()).append(" written, ")
                         .append(emit.kept().size()).append(" kept as the team has them, ")
                         .append(emit.skipped().size()).append(" chain(s) skipped\n");
-                out.append("- compiled: ").append(emit.compiled() == null ? "not checked (" + emit.checkSkipped() + ")"
-                        : emit.compiled() ? "yes" : "**no**").append('\n');
-                emit.errors().forEach(error -> out.append("  - `").append(error.replace("`", "'")).append("`\n"));
-                emit.skipped().forEach(chain -> out.append("- skipped ").append(chain).append('\n'));
+                out.append("  - ").append(emit.target().equals(JavaJunitEmitter.TARGET) ? "compiled" : "checked")
+                        .append(": ").append(emit.compiled() == null ? "not checked (" + emit.checkSkipped() + ")"
+                        : emit.compiled() ? "yes" : "**no**");
+                if (!emit.checks().isEmpty()) {
+                    out.append(" — ").append(String.join(", ", emit.checks()));
+                }
+                if (emit.compiled() != null && emit.checkSkipped() != null) {
+                    out.append("; not checked: ").append(emit.checkSkipped());
+                }
+                out.append('\n');
+                emit.errors().forEach(error -> out.append("    - `").append(error.replace("`", "'")).append("`\n"));
+                emit.skipped().forEach(chain -> out.append("  - skipped ").append(chain).append('\n'));
             }
             if (spec.comparedWith() != null) {
                 out.append("\n### What changed for tests\n\n");

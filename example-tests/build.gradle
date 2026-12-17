@@ -95,7 +95,7 @@ tasks.withType(Test).configureEach {
 // container/browser tests need Docker/a browser binary — keep the default build offline
 test {
     useJUnitPlatform {
-        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "pilot", "browser", "live-api", "quality-gate", "load", "api-load-research"
+        excludeTags "containers", "trivy", "nmap", "mail", "testssl", "nuclei", "schemathesis", "pilot", "browser", "live-api", "lab-shop", "quality-gate", "load", "api-load-research"
     }
     // fixtures run only through EngineTestKit (they fail on purpose)
     exclude "**/*TestkitFixture*"
@@ -185,6 +185,17 @@ tasks.register("liveApiTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {
         includeTags "live-api"
+    }
+    shouldRunAfter tasks.named("test")
+}
+
+tasks.register("labShopTest", Test) {
+    description = "Runs generated Python tests against the k6 lab's shop (needs TESTFORGE_LAB_SHOP_URL and a Python with pytest and httpx)"
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "lab-shop"
     }
     shouldRunAfter tasks.named("test")
 }

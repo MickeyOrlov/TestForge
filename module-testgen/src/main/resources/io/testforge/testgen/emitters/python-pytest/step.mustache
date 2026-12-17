@@ -1,0 +1,23 @@
+{{#inputReviews}}
+{{indent}}_review({{.}})
+{{/inputReviews}}
+{{indent}}{{#assigned}}{{var}} = {{/assigned}}api.request(
+{{#arguments}}
+{{indent}}    {{.}},
+{{/arguments}}
+{{indent}})
+{{#captures}}
+{{indent}}{{target}} = _capture({{response}}, {{pointer}})
+{{/captures}}
+{{#reviewed}}
+{{indent}}_expect_status({{var}}, {{callLiteral}}, {{statuses}})
+{{/reviewed}}
+{{^reviewed}}
+{{indent}}_review({{statusReview}})
+{{/reviewed}}
+{{#captures}}
+{{indent}}assert {{target}} is not None, {{missing}}
+{{/captures}}
+{{#invariants}}
+{{indent}}assert _capture({{response}}, {{pointer}}) == {{expected}}, {{message}}
+{{/invariants}}

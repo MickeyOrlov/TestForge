@@ -1,0 +1,45 @@
+# Written once by TestForge and yours to adapt; regeneration never overwrites it.
+#
+# The run sets TESTFORGE_BASE_URL (the system or the generated mock) and TESTFORGE_RUN_ID;
+# `testforge run <job>` sets both. A role's token comes from TESTFORGE_ROLE_<ROLE>_TOKEN,
+# never from a file.
+import os
+
+import httpx
+import pytest
+
+
+@pytest.fixture(scope="session")
+def base_url():
+    url = os.environ.get("TESTFORGE_BASE_URL")
+    if not url:
+        pytest.fail("TESTFORGE_BASE_URL is not set: point it at the system or at the generated mock",
+                    pytrace=False)
+    return url
+
+
+@pytest.fixture(scope="session")
+def run_id():
+    """The run this test belongs to, for test data and reports; "local" outside a run."""
+    return os.environ.get("TESTFORGE_RUN_ID", "local")
+
+
+@pytest.fixture
+def client(base_url):
+    """An httpx client acting as a role: client("owner") sends that role's token, client() none."""
+    opened = []
+
+    def open_client(role=None):
+        headers = {}
+        if role is not None:
+            variable = "TESTFORGE_ROLE_" + role.upper().replace("-", "_") + "_TOKEN"
+            token = os.environ.get(variable)
+            if not token:
+                pytest.fail(f"{variable} is not set: the token of role {role}", pytrace=False)
+            headers["Authorization"] = "Bearer " + token
+        opened.append(httpx.Client(base_url=base_url, headers=headers, timeout=30.0))
+        return opened[-1]
+
+    yield open_client
+    for opened_client in opened:
+        opened_client.close()

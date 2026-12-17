@@ -36,15 +36,26 @@ public record TestgenReport(List<Spec> specs, String reportMarkdown) {
             int needs,
             String comparedWith,
             List<ApiChange> changes,
-            EmitReport emit,
+            List<EmitReport> emits,
             String failure) {
 
         public Spec {
             changes = List.copyOf(changes);
+            emits = emits == null ? List.of() : List.copyOf(emits);
         }
 
         public boolean healthy() {
-            return failure == null && emit != null && emit.healthy();
+            return failure == null && !emits.isEmpty() && emits.stream().allMatch(EmitReport::healthy);
+        }
+
+        /** The first target's report (Java unless {@code forge.testgen.targets} says otherwise), or {@code null}. */
+        public EmitReport emit() {
+            return emits.isEmpty() ? null : emits.getFirst();
+        }
+
+        /** The report of one target, or {@code null} when it did not run. */
+        public EmitReport emit(String target) {
+            return emits.stream().filter(emit -> emit.target().equals(target)).findFirst().orElse(null);
         }
 
         public List<ApiChange> breakingChanges() {

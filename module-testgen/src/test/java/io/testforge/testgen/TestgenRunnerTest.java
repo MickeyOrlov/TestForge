@@ -56,6 +56,38 @@ class TestgenRunnerTest {
     }
 
     @Test
+    void eachTargetWritesItsOwnProjectFromTheSameModel(@TempDir Path dir) {
+        context.withPropertyValues(
+                        "forge.testgen.enabled=true",
+                        "forge.testgen.output-dir=" + dir,
+                        "forge.testgen.targets=java-junit,python-pytest",
+                        "forge.testgen.python=" + PythonPytestEmitterTest.python(),
+                        "forge.api-discovery.specs.tasks.location=classpath:openapi/write-chain-demo.yaml")
+                .run(started -> {
+                    TestgenReport report = started.getBean(TestgenRunner.class).assertGenerated();
+
+                    TestgenReport.Spec spec = report.specs().getFirst();
+                    assertThat(spec.emits()).extracting(EmitReport::target)
+                            .containsExactly("java-junit", "python-pytest");
+                    assertThat(spec.emit("python-pytest").compiled()).isNotEqualTo(false);
+                    assertThat(dir.resolve("tasks/python-pytest/tests/test_tasks_lifecycle.py")).exists();
+                    assertThat(Files.readString(Path.of(report.reportMarkdown())))
+                            .contains("- java-junit: ")
+                            .contains("- python-pytest: ");
+                });
+    }
+
+    @Test
+    void anUnknownTargetIsRefused() {
+        context.withPropertyValues(
+                        "forge.testgen.enabled=true",
+                        "forge.testgen.targets=cobol",
+                        "forge.api-discovery.specs.tasks.location=classpath:openapi/write-chain-demo.yaml")
+                .run(started -> assertThat(started).hasFailed().getFailure()
+                        .rootCause().hasMessageContaining("forge.testgen.targets names cobol"));
+    }
+
+    @Test
     void aBreakingChangeAgainstTheBaselineFailsWhenAskedTo(@TempDir Path dir) throws Exception {
         Path baseline = dir.resolve("baseline/tasks/test-model.json");
         Files.createDirectories(baseline.getParent());
