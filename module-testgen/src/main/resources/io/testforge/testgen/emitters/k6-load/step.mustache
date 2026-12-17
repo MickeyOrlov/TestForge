@@ -1,0 +1,24 @@
+{{indent}}const {{var}} = http.request({{method}}, {{url}}, {{body}}, {
+{{indent}}  headers: {{headers}},
+{{indent}}  tags: { name: {{callLiteral}} },
+{{#reviewed}}
+{{indent}}  responseCallback: http.expectedStatuses({{statuses}}),
+{{/reviewed}}
+{{indent}}});
+{{#captures}}
+{{indent}}{{target}} = capture({{response}}, {{pointer}});
+{{/captures}}
+{{#reviewed}}
+{{indent}}expectStatus({{var}}, {{callLiteral}}, [{{statuses}}]);
+{{/reviewed}}
+{{^reviewed}}
+{{indent}}expectStatus({{var}}, {{callLiteral}}, [] /* TESTFORGE-REVIEW: the statuses it must answer{{documented}} */);
+{{/reviewed}}
+{{#invariants}}
+{{indent}}check({{response}}, { {{message}}: (r: Answer) => capture(r, {{pointer}}) === {{expected}} });
+{{/invariants}}
+{{#stopOnMissing}}
+{{#captures}}
+{{indent}}if (!check({{target}}, { {{missing}}: (value: string | undefined) => value !== undefined })) return;
+{{/captures}}
+{{/stopOnMissing}}

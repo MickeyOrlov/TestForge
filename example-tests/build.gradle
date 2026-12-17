@@ -190,7 +190,7 @@ tasks.register("liveApiTest", Test) {
 }
 
 tasks.register("labShopTest", Test) {
-    description = "Runs generated Python and TypeScript tests against the k6 lab's shop (needs TESTFORGE_LAB_SHOP_URL; TESTFORGE_PYTHON with pytest and httpx; TESTFORGE_NODE_MODULES with typescript and @playwright/test)"
+    description = "Runs generated Python, TypeScript and k6 load tests against the k6 lab's shop (needs TESTFORGE_LAB_SHOP_URL; TESTFORGE_PYTHON with pytest and httpx; TESTFORGE_NODE_MODULES with typescript and @playwright/test; TESTFORGE_K6 with k6 2.3.0)"
     group = "verification"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

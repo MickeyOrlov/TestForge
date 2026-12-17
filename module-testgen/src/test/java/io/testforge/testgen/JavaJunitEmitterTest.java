@@ -24,7 +24,7 @@ class JavaJunitEmitterTest {
                                 check.documentedStatuses(),
                                 check.step().endsWith(".1")
                                         ? List.of(new TestModel.Invariant("/id", "taskId")) : List.of()))
-                        .toList(), model.mocks(), null).reassessed();
+                        .toList(), model.mocks(), null, model.load()).reassessed();
     }
 
     @Test

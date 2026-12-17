@@ -20,7 +20,8 @@ import java.util.TreeMap;
  * changed for tests since the baseline model, and the tests each target of
  * {@code forge.testgen.targets} emits from it — {@code <output-dir>/<spec>/test-model.json},
  * {@code <output-dir>/<spec>/java-junit/}, {@code <output-dir>/<spec>/python-pytest/} and
- * {@code <output-dir>/<spec>/typescript-playwright/}.
+ * {@code <output-dir>/<spec>/typescript-playwright/}; the {@code k6-load} target writes a load script for
+ * module-load to {@code <output-dir>/<spec>/k6-load/}.
  * Reads only the documents; sends no request to any system.
  */
 public class TestgenRunner {
@@ -112,6 +113,8 @@ public class TestgenRunner {
                         .emit(model, dir.resolve(target));
                 case TypeScriptPlaywrightEmitter.TARGET -> new TypeScriptPlaywrightEmitter(properties.check(),
                         properties.node()).emit(model, dir.resolve(target));
+                case K6LoadEmitter.TARGET -> new K6LoadEmitter(properties.check(), properties.k6())
+                        .emit(model, dir.resolve(target));
                 default -> new JavaJunitEmitter(properties.basePackage(), properties.check())
                         .emit(model, dir.resolve(target));
             });

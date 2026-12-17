@@ -27,6 +27,7 @@ import java.util.Optional;
  * @param checks what each step must answer; empty expectations are review markers
  * @param mocks one stub per operation, for running generated tests offline
  * @param review whether the model can be emitted as finished tests
+ * @param load what a load run offers; absent in a model written before it, which then has no load target
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TestModel(
@@ -38,7 +39,8 @@ public record TestModel(
         List<Input> inputs,
         List<Check> checks,
         List<Mock> mocks,
-        Review review) {
+        Review review,
+        Load load) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -50,10 +52,20 @@ public record TestModel(
         mocks = copy(mocks);
     }
 
+    /** A model without a load section. */
+    public TestModel(int formatVersion, Provenance provenance, Api api, List<Chain> chains, List<String> roles,
+            List<Input> inputs, List<Check> checks, List<Mock> mocks, Review review) {
+        this(formatVersion, provenance, api, chains, roles, inputs, checks, mocks, review, null);
+    }
+
     /** The same model with its review assessed again, after checks or inputs were filled in. */
     public TestModel reassessed() {
         return new TestModel(formatVersion, provenance, api, chains, roles, inputs, checks, mocks,
-                TestModelReview.assess(this));
+                TestModelReview.assess(this), load);
+    }
+
+    public Optional<Chain> chain(String id) {
+        return chains.stream().filter(chain -> chain.id().equals(id)).findFirst();
     }
 
     public Optional<Operation> operation(String id) {
@@ -261,6 +273,47 @@ public record TestModel(
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Mock(String operation, int status, String contentType, JsonNode body) {
+    }
+
+    /**
+     * What a load run offers: a mix of chains, a capacity staircase and the service level each step is held to.
+     * The plan and the level are starting points for a person to set, never measured values; k6 schedules and
+     * measures, module-load reads each step.
+     *
+     * @param mix the chains an iteration runs, picked by weight; by default every chain that only reads
+     * @param plan the staircase: offered rates, how long each holds, the ramp between them
+     * @param serviceLevel what a step must keep to hold
+     */
+    public record Load(List<MixEntry> mix, Plan plan, ServiceLevel serviceLevel) {
+        public Load {
+            mix = copy(mix);
+        }
+    }
+
+    /**
+     * @param chain a {@link Chain#id()}
+     * @param weight its share of the iterations, relative to the other entries
+     */
+    public record MixEntry(String chain, int weight) {
+    }
+
+    /**
+     * @param rates offered arrival rates, iterations/s, strictly increasing
+     * @param stepHoldSeconds how long each step holds its rate
+     * @param rampSeconds how long the ramp to each step takes; it belongs to no step
+     */
+    public record Plan(List<Double> rates, int stepHoldSeconds, int rampSeconds) {
+        public Plan {
+            rates = copy(rates);
+        }
+    }
+
+    /**
+     * @param maxP95Millis a step holds only with an HTTP p95 at or below this
+     * @param maxErrorRate ... and an HTTP error rate at or below this
+     * @param minDelivered ... and at least this share of its offered iterations completed
+     */
+    public record ServiceLevel(double maxP95Millis, double maxErrorRate, double minDelivered) {
     }
 
     /**

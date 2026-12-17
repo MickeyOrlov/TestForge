@@ -60,7 +60,7 @@ class TestgenRunnerTest {
         context.withPropertyValues(
                         "forge.testgen.enabled=true",
                         "forge.testgen.output-dir=" + dir,
-                        "forge.testgen.targets=java-junit,python-pytest,typescript-playwright",
+                        "forge.testgen.targets=java-junit,python-pytest,typescript-playwright,k6-load",
                         "forge.testgen.python=" + PythonPytestEmitterTest.python(),
                         "forge.api-discovery.specs.tasks.location=classpath:openapi/write-chain-demo.yaml")
                 .run(started -> {
@@ -68,7 +68,8 @@ class TestgenRunnerTest {
 
                     TestgenReport.Spec spec = report.specs().getFirst();
                     assertThat(spec.emits()).extracting(EmitReport::target)
-                            .containsExactly("java-junit", "python-pytest", "typescript-playwright");
+                            .containsExactly("java-junit", "python-pytest", "typescript-playwright", "k6-load");
+                    assertThat(dir.resolve("tasks/k6-load/load-settings.yml")).exists();
                     assertThat(spec.emit("python-pytest").compiled()).isNotEqualTo(false);
                     assertThat(spec.emit("typescript-playwright").compiled()).isNotEqualTo(false);
                     assertThat(dir.resolve("tasks/python-pytest/tests/test_tasks_lifecycle.py")).exists();
@@ -76,7 +77,8 @@ class TestgenRunnerTest {
                     assertThat(Files.readString(Path.of(report.reportMarkdown())))
                             .contains("- java-junit: ")
                             .contains("- python-pytest: ")
-                            .contains("- typescript-playwright: ");
+                            .contains("- typescript-playwright: ")
+                            .contains("- k6-load: ");
                 });
     }
 

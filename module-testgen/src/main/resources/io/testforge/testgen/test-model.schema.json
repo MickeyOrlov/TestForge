@@ -56,9 +56,49 @@
           }
         }
       }
-    }
+    },
+    "load": { "$ref": "#/$defs/load" }
   },
   "$defs": {
+    "load": {
+      "description": "What a load run offers. The plan and the service level are starting points a person sets, never measured values.",
+      "type": "object",
+      "required": ["mix", "plan", "serviceLevel"],
+      "properties": {
+        "mix": {
+          "description": "The chains an iteration runs, picked by weight; by default every chain that only reads.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["chain", "weight"],
+            "properties": {
+              "chain": { "type": "string" },
+              "weight": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "plan": {
+          "description": "A capacity staircase: offered iterations/s, strictly increasing; each step holds, ramps belong to no step.",
+          "type": "object",
+          "required": ["rates", "stepHoldSeconds", "rampSeconds"],
+          "properties": {
+            "rates": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "number", "exclusiveMinimum": 0 } },
+            "stepHoldSeconds": { "type": "integer", "minimum": 1 },
+            "rampSeconds": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "serviceLevel": {
+          "description": "What a step must keep to hold: HTTP p95, HTTP error rate, the share of its offered iterations completed.",
+          "type": "object",
+          "required": ["maxP95Millis", "maxErrorRate", "minDelivered"],
+          "properties": {
+            "maxP95Millis": { "type": "number", "exclusiveMinimum": 0 },
+            "maxErrorRate": { "type": "number", "minimum": 0, "maximum": 1 },
+            "minDelivered": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
     "reviewStatus": { "enum": ["ready", "needs_review", "blocked"] },
     "method": { "enum": ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "TRACE"] },
     "schema": {

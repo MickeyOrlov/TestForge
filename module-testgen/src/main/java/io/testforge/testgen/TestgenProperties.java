@@ -14,10 +14,11 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param modelBaselineDir a directory holding {@code <spec>/test-model.json} from the last accepted
  *        generation; unset, the previous run's own model is the baseline
  * @param failOnBreakingChanges fail a spec whose model breaks tests built on the baseline (default {@code false})
- * @param targets the emitters to run, {@code java-junit} (default), {@code python-pytest} and
- *        {@code typescript-playwright}; each writes {@code <output-dir>/<spec>/<target>/}
+ * @param targets the emitters to run, {@code java-junit} (default), {@code python-pytest},
+ *        {@code typescript-playwright} and {@code k6-load}; each writes {@code <output-dir>/<spec>/<target>/}
  * @param python the interpreter of the Python target's check, a name on the PATH or a path (default {@code python3})
  * @param node the Node.js of the TypeScript target's check, a name on the PATH or a path (default {@code node})
+ * @param k6 the k6 of the load target's check, a name on the PATH or a path (default {@code k6})
  */
 @ConfigurationProperties(prefix = "forge.testgen")
 public record TestgenProperties(
@@ -31,11 +32,12 @@ public record TestgenProperties(
         Boolean failOnBreakingChanges,
         List<String> targets,
         String python,
-        String node) {
+        String node,
+        String k6) {
 
     /** The emitters this version has. */
     public static final List<String> TARGETS = List.of(JavaJunitEmitter.TARGET, PythonPytestEmitter.TARGET,
-            TypeScriptPlaywrightEmitter.TARGET);
+            TypeScriptPlaywrightEmitter.TARGET, K6LoadEmitter.TARGET);
 
     @ConstructorBinding
     public TestgenProperties {
@@ -79,9 +81,12 @@ public record TestgenProperties(
         if (node == null || node.isBlank()) {
             node = TypeScriptPlaywrightEmitter.DEFAULT_NODE;
         }
+        if (k6 == null || k6.isBlank()) {
+            k6 = K6LoadEmitter.DEFAULT_K6;
+        }
     }
 
     public TestgenProperties(Boolean enabled, String outputDir, String basePackage) {
-        this(enabled, outputDir, basePackage, null, null, null, null, null, null, null, null);
+        this(enabled, outputDir, basePackage, null, null, null, null, null, null, null, null, null);
     }
 }
