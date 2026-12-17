@@ -1,0 +1,13 @@
+// Written once by TestForge and yours to adapt; regeneration never overwrites it.
+//
+//   TESTFORGE_BASE_URL=http://127.0.0.1:8080 npx playwright test
+//
+// or, through the engine's recording proxy, `testforge run <job>` with this command in testforge.yml.
+// The tests use Playwright's request context only: no browser is installed or started.
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "tests",
+  outputDir: "build/test-output",
+  reporter: [["list"], ["junit", { outputFile: "build/test-results/playwright.xml" }]],
+});

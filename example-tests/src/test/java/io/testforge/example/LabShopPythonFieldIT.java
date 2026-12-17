@@ -121,7 +121,7 @@ class LabShopPythonFieldIT {
      * What a reviewer of the shop supplies: each step must answer its documented success, an order read back is
      * the one placed, an order is one unit of product 1, and the product read is product 1.
      */
-    private static TestModel review(TestModel draft) {
+    static TestModel review(TestModel draft) {
         ObjectNode tree = (ObjectNode) TestModelJson.tree(draft);
         for (JsonNode check : tree.withArray("checks")) {
             ArrayNode expected = ((ObjectNode) check).putArray("expectedStatuses");

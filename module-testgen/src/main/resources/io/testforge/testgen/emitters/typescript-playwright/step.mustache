@@ -1,0 +1,23 @@
+{{#inputReviews}}
+{{indent}}review({{.}});
+{{/inputReviews}}
+{{indent}}{{#assigned}}const {{var}} = {{/assigned}}await api.fetch({{url}}, {
+{{#options}}
+{{indent}}  {{.}},
+{{/options}}
+{{indent}}});
+{{#captures}}
+{{indent}}{{target}} = await capture({{response}}, {{pointer}});
+{{/captures}}
+{{#reviewed}}
+{{indent}}expectStatus({{var}}, {{callLiteral}}, {{statuses}});
+{{/reviewed}}
+{{^reviewed}}
+{{indent}}review({{statusReview}});
+{{/reviewed}}
+{{#captures}}
+{{indent}}expect({{target}}, {{missing}}).toBeDefined();
+{{/captures}}
+{{#invariants}}
+{{indent}}expect(await capture({{response}}, {{pointer}}), {{message}}).toBe({{expected}});
+{{/invariants}}

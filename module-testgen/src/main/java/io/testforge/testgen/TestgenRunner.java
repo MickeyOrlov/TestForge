@@ -19,7 +19,8 @@ import java.util.TreeMap;
  * For each spec of {@code forge.api-discovery.specs}: the test model, what
  * changed for tests since the baseline model, and the tests each target of
  * {@code forge.testgen.targets} emits from it — {@code <output-dir>/<spec>/test-model.json},
- * {@code <output-dir>/<spec>/java-junit/} and {@code <output-dir>/<spec>/python-pytest/}.
+ * {@code <output-dir>/<spec>/java-junit/}, {@code <output-dir>/<spec>/python-pytest/} and
+ * {@code <output-dir>/<spec>/typescript-playwright/}.
  * Reads only the documents; sends no request to any system.
  */
 public class TestgenRunner {
@@ -109,6 +110,8 @@ public class TestgenRunner {
             emits.add(switch (target) {
                 case PythonPytestEmitter.TARGET -> new PythonPytestEmitter(properties.check(), properties.python())
                         .emit(model, dir.resolve(target));
+                case TypeScriptPlaywrightEmitter.TARGET -> new TypeScriptPlaywrightEmitter(properties.check(),
+                        properties.node()).emit(model, dir.resolve(target));
                 default -> new JavaJunitEmitter(properties.basePackage(), properties.check())
                         .emit(model, dir.resolve(target));
             });

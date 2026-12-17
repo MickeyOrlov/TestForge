@@ -7,6 +7,18 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187, step E3): the TypeScript target, `forge.testgen.targets: [typescript-playwright]`.
+  The same test model becomes Playwright Test API tests with no TestForge code in TypeScript and no browser:
+  `package.json`, a strict `tsconfig.json`, `playwright.config.ts` (JUnit XML in
+  `build/test-results/playwright.xml`) and `fixtures.ts` written once (fixtures read `TESTFORGE_BASE_URL`,
+  `TESTFORGE_RUN_ID` and a role's `TESTFORGE_ROLE_<ROLE>_TOKEN`), one `tests/<chain>.spec.ts` per chain written
+  once and then the team's, and `generated/` with the model and the WireMock mock. Captures before checks,
+  cleanup however the steps ended (a failing cleanup is appended to the step's error), `TESTFORGE-REVIEW …` on
+  every unreviewed check, document text only as escaped ASCII literals. The target's own check, with
+  `forge.testgen.node` (default `node`) and the project's `node_modules`: `tsc --noEmit` (types and unused
+  names), then `playwright test --list`; before `npm install` it says what is missing instead of passing.
+  example-tests: `TypeScriptTestGenerationExampleTest` (offline, through `testforge run`, judged) and
+  `LabShopTypeScriptFieldIT` in the opt-in `labShopTest`, both needing `TESTFORGE_NODE_MODULES`.
 - module-testgen (#187, step E2): the Python target, `forge.testgen.targets: [python-pytest]`. The same test
   model becomes a pytest project over httpx with no TestForge code in Python: `pyproject.toml` and
   `conftest.py` written once (fixtures read `TESTFORGE_BASE_URL`, `TESTFORGE_RUN_ID` and a role's
