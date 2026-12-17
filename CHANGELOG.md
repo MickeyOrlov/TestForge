@@ -7,6 +7,20 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187, step E4): the load target, `forge.testgen.targets: [k6-load]`. The test model gains an
+  optional `load` section (within format version 1): a `mix` of chains with weights — by default every chain that
+  only reads, since writing under load is a person's decision — a capacity staircase `plan` (5, 10, 20, 40
+  iterations/s, 20 s a step) and a `serviceLevel` (p95 ≤ 500 ms, errors ≤ 1 %, delivered ≥ 95 %), both starting
+  points to set. The target writes `load-settings.yml` once (`forge.load` with `capacity` from the plan, role
+  tokens from the environment) and `load.ts` once: a k6 open model (`ramping-arrival-rate`, scenario `capacity`)
+  whose iterations each run one chain of the mix with its captures, invariants and cleanup, every sample tagged
+  with its step, requests named by their call, reviewed statuses passed to `http.expectedStatuses`. An
+  unreviewed status or input is a review marker, and `setup()` stops the run before any request while one is
+  left. k6 makes the load; module-load passes the staircase and reads each step. The target's own check is
+  `k6 inspect` (`forge.testgen.k6`, default `k6`) with the model's staircase; it sends nothing. example-tests:
+  `K6LoadGenerationExampleTest` (the draft refused with no request sent; the reviewed staircase run by
+  module-load against the generated mock and judged) and `LabShopK6FieldIT` in the opt-in `labShopTest`, both
+  needing a k6 2.3.0 (`TESTFORGE_K6`).
 - module-testgen (#187, step E3): the TypeScript target, `forge.testgen.targets: [typescript-playwright]`.
   The same test model becomes Playwright Test API tests with no TestForge code in TypeScript and no browser:
   `package.json`, a strict `tsconfig.json`, `playwright.config.ts` (JUnit XML in

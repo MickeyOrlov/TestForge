@@ -1,0 +1,30 @@
+# Written once by TestForge and yours to adapt; regeneration never overwrites it.
+#
+# The forge.load settings that run load.ts with module-load: put them in the profile or job that runs load,
+# never in the default one. k6 makes the load and measures it; module-load reads each step of the staircase
+# and names the last one that held the service level. The staircase and the service level are the model's
+# starting points, not measured values: set them for your system before the first run.
+#
+# Run it only against an environment you own: a staircase is meant to push the target past what it serves.
+forge:
+  load:
+    enabled: true
+    script: ./load.ts                       # relative to the working directory of the run
+    base-url: ${TESTFORGE_BASE_URL}          # the system under load, never a shared or production one
+    timeout: {{timeoutMinutes}}m
+    policy:
+      fail-on-dropped-iterations: false     # a staircase is expected to run out of capacity
+{{#hasEnvironment}}
+    environment:                            # each role's token, from the environment, never from a file
+{{#environment}}
+      {{.}}
+{{/environment}}
+{{/hasEnvironment}}
+    capacity:
+      enabled: true
+      scenario: capacity
+      rates: {{rates}}                      # iterations/s, strictly increasing
+      step-hold: {{stepHold}}s
+      max-p95-millis: {{maxP95}}
+      max-error-rate: {{maxErrorRate}}
+      min-delivered: {{minDelivered}}

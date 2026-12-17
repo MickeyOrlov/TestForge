@@ -1,11 +1,13 @@
 # module-testgen
 
 Draft tests from an OpenAPI document — part 2 of the console spec (#187): a
-language-neutral **test model**, what changed in it **for tests**, and three
+language-neutral **test model**, what changed in it **for tests**, and the
 targets that render it with a WireMock mock to run them offline: the **Java
 target**, JUnit 5 tests over the TestForge modules, the **Python target**,
 pytest tests over httpx, and the **TypeScript target**, Playwright Test API
-tests — the last two with no TestForge code in their language.
+tests — the last two with no TestForge code in their language. The **load
+target** writes a k6 script for module-load's capacity staircase: k6 makes the
+load, TestForge only writes the script and runs it through module-load.
 
 Generated is not verified. A generated test carries review markers that fail
 until a person fills them in; it never counts as coverage, and regeneration
@@ -28,12 +30,16 @@ observed values and no credentials, and validates against
 | `checks` | per step: `expectedStatuses` (empty until reviewed), `documentedStatuses` (for the reviewer), `invariants` (a response value equals a capture) |
 | `mocks` | one WireMock stub per operation, answering what the document promises |
 | `review` | per chain `ready`, `needs_review` (with what to fill in) or `blocked` (an emitter skips it) |
+| `load` | what a load run offers: `mix` (chains and their weights), `plan` (a capacity staircase: `rates`, `stepHoldSeconds`, `rampSeconds`) and `serviceLevel` (`maxP95Millis`, `maxErrorRate`, `minDelivered`); optional, added within format version 1 |
 
 What the builder infers from a document, and nothing more: a `POST` on a
 collection whose created object carries an id becomes a chain — create, then
 `GET` / `PUT` / `PATCH` on the item with the captured id, and its `DELETE` as
-cleanup. Every other operation is a chain of its own. A `load` section arrives
-with the k6 target (E4).
+cleanup. Every other operation is a chain of its own. The load mix holds every
+chain that only reads (`GET` / `HEAD`), one share each: writing under load is a
+person's decision. The staircase (5, 10, 20, 40 iterations/s, 20 s a step, 5 s
+ramps) and the service level (p95 ≤ 500 ms, errors ≤ 1 %, delivered ≥ 95 %)
+are starting points to set for the system, never measured values.
 
 ## What changed for tests
 
@@ -218,6 +224,70 @@ jobs:
       settings: testforge-run.yml
 ```
 
+## The load target
+
+`new K6LoadEmitter(true, "k6").emit(model, dir)` writes the model's `load`
+section as a k6 script in TypeScript and the settings that run it with
+[module-load](../module-load/README.md#capacity-where-the-system-bends). k6
+schedules the arrivals and measures; module-load passes the staircase, reads
+each step and names the last one that held the service level. Nothing of
+TestForge runs in k6.
+
+```text
+dir/
+  load-settings.yml                    scaffold, once: forge.load with capacity (the plan and the service level), role tokens from the environment
+  load.ts                              once: the team's from then on
+  generated/                           replaced on every run: test-model.json, wiremock/mappings/*.json
+```
+
+`load.ts` is an open model (`ramping-arrival-rate`, scenario `capacity`):
+each iteration runs one chain of the mix, picked by weight, with the steps,
+captures, invariants and cleanup of its tests — the cleanup in a `finally`,
+each of its steps only when what it sends was captured. Every sample carries
+its step (`step:<rate>`, ramps `step:ramp`), and every step gets the no-op
+thresholds that make k6 export its sub-metrics. Requests are named by their
+call (`tags.name = "GET /products/{id}"`), never by URL, and a reviewed step
+tells k6 which statuses are expected (`http.expectedStatuses`), so
+`http_req_failed` counts what the reviewer said fails.
+
+An unreviewed status or input is a review marker:
+
+```typescript
+review("expected status of GET /products/{id} (documented: 200, 404)");
+```
+
+and `setup()` throws `TESTFORGE-REVIEW …` before any request while one is
+left: a draft never sends load. A person also sets the mix, the staircase and
+the service level for the system before the first run.
+
+The target's own check is `k6 inspect` with `forge.testgen.k6` (default `k6`)
+and the model's staircase as `TESTFORGE_LOAD_STEP_RATES` /
+`TESTFORGE_LOAD_STEP_HOLD_SECONDS`: the script must load — TypeScript, imports,
+init code, options — and have the `capacity` scenario. It sends nothing. Without
+a k6 the check says so instead of passing. A mix with nothing to run writes no
+script and says why.
+
+Run it in the profile that runs load, never the default one, and only against
+an environment you own (`forge.load.script` is relative to the working
+directory of the run):
+
+```yaml
+# application-load.yml
+spring:
+  config:
+    import: file:load/load-settings.yml   # where the generated folder was copied
+```
+
+```java
+@Autowired LoadRunner load;
+
+@Test
+void capacity() {
+    LoadReport report = load.run();             // a staircase is meant to break: read it
+    assertThat(report.capacity().sustainedRate()).isNotNull();
+}
+```
+
 ## Configuration
 
 ```yaml
@@ -229,13 +299,14 @@ forge:
   testgen:
     enabled: true
     output-dir: build/testgen            # <output-dir>/<spec>/test-model.json and one folder per target
-    targets: [java-junit]                # and/or python-pytest, typescript-playwright
+    targets: [java-junit]                # and/or python-pytest, typescript-playwright, k6-load
     python: python3                      # the Python target's check: a name on the PATH or a path
     node: node                           # the TypeScript target's check: a name on the PATH or a path
+    k6: k6                               # the load target's check: a name on the PATH or a path
     base-package: com.example.tests.generated
     role: owner                          # optional; unset, chains act as the default role
     specs: []                            # empty = every spec above
-    check: true                          # the target's own check after writing (javac; Python syntax, import, lint; tsc, playwright --list)
+    check: true                          # the target's own check after writing (javac; Python syntax, import, lint; tsc, playwright --list; k6 inspect)
     model-baseline-dir:                  # <spec>/test-model.json of the last accepted generation; unset = previous run
     fail-on-breaking-changes: false
 ```
@@ -267,7 +338,9 @@ template engine is JMustache —
   TypeScript client generator) are not used yet.
 - Bindings come from captures or inputs; values inside a body are not bound from earlier responses.
 - The TypeScript target writes API tests only: Playwright's HAR from browser tests is not collected yet.
-- The k6 load target (E4) is not built.
+- The load target writes k6 only; Locust, Gatling and Goose come on demand (E5, X1). Its script is not
+  type-checked: k6 strips the types, and `k6 inspect` checks that it loads.
+- `TestModelDiff` does not compare `load` sections yet.
 
 The examples:
 
@@ -295,3 +368,16 @@ The examples:
   in December 2026 with TypeScript 7.0 and Playwright 1.66: offline,
   functional, contracts and api-coverage PASS; on the lab shop, two spec files,
   three exchanges, the same numbers as the Python run.
+- `K6LoadGenerationExampleTest` generates the load target from
+  `write-chain-demo.yaml`: its only chain writes, so no script until a person
+  adds it to the mix. With it added and a 2 → 4 iterations/s staircase, the
+  draft is refused by `setup()` (module-load: `EXECUTION_ERROR`, no request
+  reached the mock), and the reviewed script runs through module-load with the
+  generated `load-settings.yml`: `PASSED`, both steps held, as many deletes as
+  creates, module-quality's load dimension PASS. `LabShopK6FieldIT`, in the
+  opt-in `labShopTest`, runs product reads and order placements (4 : 1) at 10,
+  20 and 40 iterations/s against the lab shop. Both need a k6 2.3.0
+  (`TESTFORGE_K6`, else `k6`); without it they are skipped and say so. Measured
+  in December 2026: 960 requests, every step held (p95 128, 198 and 280 ms, no
+  errors), peak 47.3 successful requests/s, load PASS 100 — the staircase ran
+  out before the shop did.

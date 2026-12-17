@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -95,8 +96,32 @@ public final class OpenApiTestModelBuilder {
                 inputs,
                 checks,
                 mocks,
-                null);
+                null,
+                load(chains, operations));
         return model.reassessed();
+    }
+
+    /** Starting points a person sets before load runs: a staircase from 5 to 40 iterations/s, 20 s a step. */
+    static final List<Double> LOAD_RATES = List.of(5.0, 10.0, 20.0, 40.0);
+    static final TestModel.ServiceLevel LOAD_SERVICE_LEVEL = new TestModel.ServiceLevel(500, 0.01, 0.95);
+
+    /**
+     * The default load mix is every chain that only reads (each step and cleanup a {@code GET} or {@code HEAD}),
+     * one share each: writing under load is a business decision, so a person adds such a chain on purpose.
+     */
+    private static TestModel.Load load(List<Chain> chains, List<TestModel.Operation> operations) {
+        Map<String, String> methods = new HashMap<>();
+        operations.forEach(operation -> methods.put(operation.id(), operation.method()));
+        List<TestModel.MixEntry> mix = new ArrayList<>();
+        for (Chain chain : chains) {
+            boolean reads = !chain.steps().isEmpty() && chain.allSteps().stream()
+                    .map(step -> methods.get(step.operation()))
+                    .allMatch(method -> "GET".equals(method) || "HEAD".equals(method));
+            if (reads) {
+                mix.add(new TestModel.MixEntry(chain.id(), 1));
+            }
+        }
+        return new TestModel.Load(mix, new TestModel.Plan(LOAD_RATES, 20, 5), LOAD_SERVICE_LEVEL);
     }
 
     // ---------------------------------------------------------------- operations
