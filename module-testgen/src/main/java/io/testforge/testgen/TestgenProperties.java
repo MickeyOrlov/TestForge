@@ -14,6 +14,9 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param modelBaselineDir a directory holding {@code <spec>/test-model.json} from the last accepted
  *        generation; unset, the previous run's own model is the baseline
  * @param failOnBreakingChanges fail a spec whose model breaks tests built on the baseline (default {@code false})
+ * @param targets the emitters to run, {@code java-junit} (default) and {@code python-pytest}; each writes
+ *        {@code <output-dir>/<spec>/<target>/}
+ * @param python the interpreter of the Python target's check, a name on the PATH or a path (default {@code python3})
  */
 @ConfigurationProperties(prefix = "forge.testgen")
 public record TestgenProperties(
@@ -24,7 +27,12 @@ public record TestgenProperties(
         List<String> specs,
         Boolean check,
         String modelBaselineDir,
-        Boolean failOnBreakingChanges) {
+        Boolean failOnBreakingChanges,
+        List<String> targets,
+        String python) {
+
+    /** The emitters this version has. */
+    public static final List<String> TARGETS = List.of(JavaJunitEmitter.TARGET, PythonPytestEmitter.TARGET);
 
     @ConstructorBinding
     public TestgenProperties {
@@ -54,9 +62,20 @@ public record TestgenProperties(
         if (failOnBreakingChanges == null) {
             failOnBreakingChanges = false;
         }
+        targets = targets == null || targets.isEmpty() ? List.of(JavaJunitEmitter.TARGET)
+                : List.copyOf(new java.util.LinkedHashSet<>(targets));
+        for (String target : targets) {
+            if (!TARGETS.contains(target)) {
+                throw new IllegalArgumentException("forge.testgen.targets names " + target + "; the targets are "
+                        + String.join(", ", TARGETS));
+            }
+        }
+        if (python == null || python.isBlank()) {
+            python = PythonPytestEmitter.DEFAULT_PYTHON;
+        }
     }
 
     public TestgenProperties(Boolean enabled, String outputDir, String basePackage) {
-        this(enabled, outputDir, basePackage, null, null, null, null, null);
+        this(enabled, outputDir, basePackage, null, null, null, null, null, null, null);
     }
 }

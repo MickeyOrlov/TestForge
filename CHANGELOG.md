@@ -7,6 +7,23 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187, step E2): the Python target, `forge.testgen.targets: [python-pytest]`. The same test
+  model becomes a pytest project over httpx with no TestForge code in Python: `pyproject.toml` and
+  `conftest.py` written once (fixtures read `TESTFORGE_BASE_URL`, `TESTFORGE_RUN_ID` and a role's
+  `TESTFORGE_ROLE_<ROLE>_TOKEN`), one `tests/test_<chain>.py` per chain written once and then the team's, and
+  `generated/` with the model and the WireMock mock. A test captures ids before any check can stop it, cleans
+  up however the steps ended (a failing cleanup becomes a note on the step's failure), and fails with
+  `TESTFORGE-REVIEW …` on every unreviewed check. Document text reaches the code only as escaped ASCII
+  literals. The target's own check runs over kept files too with `forge.testgen.python` (default `python3`):
+  syntax, then `pytest --collect-only` when pytest and httpx are installed, then ruff (or pyflakes) when one
+  is; a part that could not run is named in `EmitReport.checkSkipped()` and `report.md`, never passed. The
+  emitters now share `EmitterFiles`; `EmitReport` gains `checks()`, `TestgenReport.Spec` lists one report per
+  target (`emits()`, `emit(target)`). `PythonTestGenerationExampleTest` runs the draft with pytest against the
+  generated mock (it fails on its markers and still deletes what it created), the reviewed chain green, and
+  the same chain through `testforge run` and the quality gate: functional, contracts and api-coverage PASS.
+  `LabShopPythonFieldIT` (`./gradlew :example-tests:labShopTest`, opt-in) is the field run against the k6
+  lab's shop from `lab-shop.yaml`: two tests, three exchanges, PASS on functional, contracts, api-coverage and
+  reliability, security WARN 97 for a missing `X-Content-Type-Options: nosniff`.
 - module-run (#187, step R1): `testforge run <job>` runs a job of `testforge.yml` written in any language and
   leaves the run directory a Java run leaves. With the job's new `run.upstream` — the origin of one of its
   `targets`, checked by the console too — an embedded WireMock reverse proxy on `127.0.0.1` forwards to that

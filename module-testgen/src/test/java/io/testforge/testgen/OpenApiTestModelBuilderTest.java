@@ -46,7 +46,7 @@ class OpenApiTestModelBuilderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"write-chain-demo", "demo-api"})
+    @ValueSource(strings = {"write-chain-demo", "demo-api", "lab-shop"})
     void theReferenceDocumentsGiveAModelThatValidates(String spec) throws Exception {
         TestModel model = model(spec, "owner");
 

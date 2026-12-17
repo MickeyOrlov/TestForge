@@ -1,9 +1,6 @@
 package io.testforge.testgen;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import io.testforge.testgen.TestModel.Binding;
@@ -12,21 +9,12 @@ import io.testforge.testgen.TestModel.Chain;
 import io.testforge.testgen.TestModel.Check;
 import io.testforge.testgen.TestModel.Input;
 import io.testforge.testgen.TestModel.Invariant;
-import io.testforge.testgen.TestModel.Mock;
 import io.testforge.testgen.TestModel.Operation;
 import io.testforge.testgen.TestModel.Review;
 import io.testforge.testgen.TestModel.ReviewItem;
 import io.testforge.testgen.TestModel.Step;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,8 +23,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -66,16 +52,13 @@ public final class JavaJunitEmitter {
     public static final String CONFIGURATION_CLASS = "TestForgeGeneratedTests";
     public static final String PROPERTIES_FILE = "testforge-generated.properties";
 
-    private static final String TEMPLATES = "io/testforge/testgen/emitters/java-junit/";
     private static final Pattern ROLE = Pattern.compile("[A-Za-z0-9_-]+");
-    private static final Pattern PATH_PARAMETER = Pattern.compile("\\{[^}/]+}");
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final Set<String> LOCAL_NAMES = Set.of("api", "unique", "response", "call", "expected", "actual",
             "status", "what", "path", "failure", "cleanupFailure", "notJson");
     private static final Map<String, String> VERBS = Map.of(
             "GET", "get", "POST", "post", "PUT", "put", "PATCH", "patch", "DELETE", "delete", "HEAD", "head",
             "OPTIONS", "options");
-    private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     private final String basePackage;
     private final boolean check;
@@ -95,12 +78,10 @@ public final class JavaJunitEmitter {
         }
         this.basePackage = basePackage;
         this.check = check;
-        Mustache.Compiler compiler = Mustache.compiler()
-                .escapeHTML(false)
-                .withLoader(name -> reader(TEMPLATES + name + ".mustache"));
-        this.test = compiler.compile(reader(TEMPLATES + "test.mustache"));
-        this.configuration = compiler.compile(reader(TEMPLATES + "configuration.mustache"));
-        this.properties = compiler.compile(reader(TEMPLATES + "properties.mustache"));
+        Mustache.Compiler compiler = EmitterFiles.compiler(TARGET);
+        this.test = compiler.compile(EmitterFiles.template(TARGET, "test"));
+        this.configuration = compiler.compile(EmitterFiles.template(TARGET, "configuration"));
+        this.properties = compiler.compile(EmitterFiles.template(TARGET, "properties"));
     }
 
     public EmitReport emit(TestModel model, Path outputDir) {
@@ -124,9 +105,10 @@ public final class JavaJunitEmitter {
         scaffold.put("hasRoles", !model.roles().isEmpty());
         scaffold.put("roles", model.roles().stream().map(role -> Map.of(
                 "name", role, "env", role.toUpperCase(Locale.ROOT).replace('-', '_'))).toList());
-        once(outputDir, packageDir.resolve(CONFIGURATION_CLASS + ".java"), () -> configuration.execute(scaffold),
+        EmitterFiles.once(outputDir, packageDir.resolve(CONFIGURATION_CLASS + ".java"),
+                () -> configuration.execute(scaffold), written, kept);
+        EmitterFiles.once(outputDir, resources.resolve(PROPERTIES_FILE), () -> properties.execute(scaffold),
                 written, kept);
-        once(outputDir, resources.resolve(PROPERTIES_FILE), () -> properties.execute(scaffold), written, kept);
 
         TestModel assessed = model.reassessed();
         Map<String, ReviewItem> review = new HashMap<>();
@@ -140,36 +122,23 @@ public final class JavaJunitEmitter {
             }
             String local = chain.source() != null && chain.id().startsWith(chain.source() + ".")
                     ? chain.id().substring(chain.source().length() + 1) : chain.id();
-            String className = unique(JavaText.type(local) + "Test", classes);
-            once(outputDir, packageDir.resolve(className + ".java"),
+            String className = EmitterFiles.unique(JavaText.type(local) + "Test", classes);
+            EmitterFiles.once(outputDir, packageDir.resolve(className + ".java"),
                     () -> test.execute(view(assessed, chain, className, local)), written, kept);
         }
 
-        Path generated = outputDir.resolve("generated");
-        delete(generated);
-        write(generated.resolve("test-model.json"), TestModelJson.write(assessed));
-        written.add("generated/test-model.json");
-        for (Mock mock : assessed.mocks()) {
-            Operation operation = assessed.operation(mock.operation()).orElse(null);
-            if (operation == null) {
-                continue;
-            }
-            String name = "generated/wiremock/mappings/" + mock.operation().replaceAll("[^A-Za-z0-9._-]", "_")
-                    + ".json";
-            write(outputDir.resolve(name), mapping(operation, mock));
-            written.add(name);
-        }
+        EmitterFiles.writeGenerated(assessed, outputDir, written);
 
         Path classesDir = outputDir.resolve("build/classes");
         JavaTargetCheck.Result result;
         if (check) {
-            delete(classesDir);
+            EmitterFiles.delete(classesDir);
             result = JavaTargetCheck.compile(javaRoot, classesDir);
         } else {
             result = new JavaTargetCheck.Result(null, List.of(), "the check is switched off");
         }
         return new EmitReport(TARGET, outputDir.toString(), written, kept, skipped, result.compiled(),
-                result.errors(), result.skipped(), classesDir.toString());
+                result.errors(), result.skipped(), classesDir.toString(), check ? List.of("javac") : List.of());
     }
 
     // ---------------------------------------------------------------- the test view
@@ -179,7 +148,8 @@ public final class JavaJunitEmitter {
         Map<String, String> captureVars = new LinkedHashMap<>();
         for (Step step : chain.allSteps()) {
             for (Capture capture : step.captures()) {
-                captureVars.computeIfAbsent(capture.name(), name -> unique(JavaText.member(name), used));
+                captureVars.computeIfAbsent(capture.name(),
+                        name -> EmitterFiles.unique(JavaText.member(name), used));
             }
         }
         boolean hasCleanup = !chain.cleanup().isEmpty();
@@ -220,7 +190,7 @@ public final class JavaJunitEmitter {
             int indent, boolean cleanup) {
         Operation operation = model.operation(step.operation()).orElseThrow(() ->
                 new IllegalArgumentException(step.id() + ": operation " + step.operation() + " is not in the model"));
-        String var = unique(JavaText.member(operation.operationId()), used);
+        String var = EmitterFiles.unique(JavaText.member(operation.operationId()), used);
         List<String> inputReviews = new ArrayList<>();
         List<String> calls = new ArrayList<>();
         Set<String> guard = new LinkedHashSet<>();
@@ -320,7 +290,7 @@ public final class JavaJunitEmitter {
     }
 
     private static String text(JsonNode value) {
-        return value.isValueNode() ? value.asText() : value.toString();
+        return EmitterFiles.text(value);
     }
 
     /** A JSON Pointer as a REST Assured (GPath) path: {@code /items/0/id} is {@code items[0].id}. */
@@ -346,106 +316,5 @@ public final class JavaJunitEmitter {
 
     private static String display(String pointer) {
         return pointer == null || pointer.isEmpty() ? "body" : pointer;
-    }
-
-    // ---------------------------------------------------------------- the generated mock
-
-    private static String mapping(Operation operation, Mock mock) {
-        ObjectNode mapping = JSON.createObjectNode();
-        boolean templated = PATH_PARAMETER.matcher(operation.path()).find();
-        // defaults are low priority (10+); a literal path wins over a template that would also match it
-        mapping.put("priority", templated ? 11 : 10);
-        ObjectNode request = mapping.putObject("request");
-        request.put("method", operation.method());
-        if (templated) {
-            request.put("urlPathPattern", pathPattern(operation.path()));
-        } else {
-            request.put("urlPath", operation.path());
-        }
-        ObjectNode response = mapping.putObject("response");
-        response.put("status", mock.status());
-        if (mock.contentType() != null) {
-            response.putObject("headers").put("Content-Type", mock.contentType());
-        }
-        if (mock.body() != null) {
-            if (TestModelReview.json(mock.contentType())) {
-                response.set("jsonBody", mock.body());
-            } else {
-                response.put("body", text(mock.body()));
-            }
-        }
-        try {
-            return JSON.writeValueAsString(mapping) + "\n";
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    static String pathPattern(String path) {
-        StringBuilder pattern = new StringBuilder();
-        Matcher matcher = PATH_PARAMETER.matcher(path);
-        int last = 0;
-        while (matcher.find()) {
-            if (matcher.start() > last) {
-                pattern.append(Pattern.quote(path.substring(last, matcher.start())));
-            }
-            pattern.append("[^/]+");
-            last = matcher.end();
-        }
-        if (last < path.length()) {
-            pattern.append(Pattern.quote(path.substring(last)));
-        }
-        return pattern.toString();
-    }
-
-    // ---------------------------------------------------------------- files
-
-    private static void once(Path root, Path file, Supplier<String> content, List<String> written,
-            List<String> kept) {
-        String relative = root.relativize(file).toString().replace('\\', '/');
-        if (Files.exists(file)) {
-            kept.add(relative);
-            return;
-        }
-        write(file, content.get());
-        written.add(relative);
-    }
-
-    private static void write(Path file, String content) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, content, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to write " + file, e);
-        }
-    }
-
-    private static void delete(Path directory) {
-        if (!Files.exists(directory)) {
-            return;
-        }
-        try (var walk = Files.walk(directory)) {
-            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(path);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to clear " + directory, e);
-        }
-    }
-
-    private static String unique(String name, Set<String> used) {
-        String candidate = name;
-        for (int n = 2; !used.add(candidate); n++) {
-            candidate = name + n;
-        }
-        return candidate;
-    }
-
-    private static Reader reader(String resource) {
-        InputStream in = JavaJunitEmitter.class.getClassLoader().getResourceAsStream(resource);
-        if (in == null) {
-            throw new IllegalStateException("Template not found on the classpath: " + resource);
-        }
-        return new InputStreamReader(in, StandardCharsets.UTF_8);
     }
 }

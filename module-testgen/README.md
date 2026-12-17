@@ -1,9 +1,10 @@
 # module-testgen
 
 Draft tests from an OpenAPI document — part 2 of the console spec (#187): a
-language-neutral **test model**, what changed in it **for tests**, and the
-**Java target**, JUnit 5 tests over the TestForge modules with a WireMock mock
-to run them offline.
+language-neutral **test model**, what changed in it **for tests**, and two
+targets that render it with a WireMock mock to run them offline: the **Java
+target**, JUnit 5 tests over the TestForge modules, and the **Python target**,
+pytest tests over httpx with no TestForge code in Python.
 
 Generated is not verified. A generated test carries review markers that fail
 until a person fills them in; it never counts as coverage, and regeneration
@@ -92,6 +93,68 @@ new WireMockServer(options().dynamicPort().bindAddress("127.0.0.1")
 Paths are the document's path templates; when the document's server URL has a
 base path, it belongs in `TESTFORGE_BASE_URL`.
 
+## The Python target
+
+`new PythonPytestEmitter(true, "python3").emit(model, dir)` writes the same
+model as pytest tests over httpx. Nothing of TestForge runs in Python: the
+project needs pytest and httpx and nothing else.
+
+```text
+dir/
+  pyproject.toml                       scaffold, once: dependencies, pytest and ruff settings
+  conftest.py                          scaffold, once: fixtures from TESTFORGE_BASE_URL, TESTFORGE_RUN_ID, role tokens
+  tests/test_tasks_lifecycle.py        one per chain, once: the team's from then on
+  generated/                           replaced on every run: test-model.json, wiremock/mappings/*.json
+```
+
+A test does what the Java one does, in Python's words: `client("owner")`
+acts as the chain's role with `TESTFORGE_ROLE_OWNER_TOKEN`, ids are captured
+by JSON Pointer before any check can stop the test, and `_cleanup(...)` runs
+however the steps ended — a failing cleanup is added to the step's failure as a
+note (`add_note`, Python 3.11+), never hides it. An unreviewed check is
+
+```python
+_review("expected status of POST /api/v1/tasks (documented: 201)")
+```
+
+which fails with `TESTFORGE-REVIEW …` (`pytest.fail`) until a person replaces
+it. Names and paths from the document reach the code only as escaped ASCII
+literals (`PythonText`).
+
+The target's own check runs over the whole project, kept files included, with
+`forge.testgen.python` (default `python3`), isolated (`-I`) and writing no
+bytecode or cache:
+
+| Part | Runs when | Fails the generation on |
+|---|---|---|
+| syntax | an interpreter starts | a file that does not compile |
+| import | pytest and httpx are installed for it | `pytest --collect-only` cannot import `conftest.py` or a test module |
+| lint | ruff (or pyflakes) is installed for it | the project's ruff rules (`E4`, `E7`, `E9`, `F` as generated) |
+
+A part that could not run is named in `EmitReport.checkSkipped()` and in
+`report.md`; `EmitReport.checks()` lists what ran. Without any interpreter the
+check is skipped and says why, as `javac` is on a JRE.
+
+Run it against the generated mock, or through the engine's recording proxy
+with a `testforge.yml` job (module-run):
+
+```bash
+TESTFORGE_BASE_URL=http://127.0.0.1:8080 uv run pytest --junitxml=build/test-results/pytest.xml
+```
+
+```yaml
+jobs:
+  tasks-pytest:
+    kind: command
+    traffic: active
+    targets: ["http://127.0.0.1:8080"]
+    command: ["python3", "-m", "pytest", "--junitxml=build/test-results/pytest.xml"]
+    run:
+      upstream: http://127.0.0.1:8080
+      junit: [build/test-results]
+      settings: testforge-run.yml      # forge.api-discovery.specs, contract-guard, security.passive
+```
+
 ## Configuration
 
 ```yaml
@@ -102,11 +165,13 @@ forge:
         location: classpath:/openapi/tasks.yaml
   testgen:
     enabled: true
-    output-dir: build/testgen            # <output-dir>/<spec>/test-model.json and java-junit/
+    output-dir: build/testgen            # <output-dir>/<spec>/test-model.json and one folder per target
+    targets: [java-junit]                # and/or python-pytest
+    python: python3                      # the Python target's check: a name on the PATH or a path
     base-package: com.example.tests.generated
     role: owner                          # optional; unset, chains act as the default role
     specs: []                            # empty = every spec above
-    check: true                          # javac after writing
+    check: true                          # the target's own check after writing (javac; Python syntax, import, lint)
     model-baseline-dir:                  # <spec>/test-model.json of the last accepted generation; unset = previous run
     fail-on-breaking-changes: false
 ```
@@ -120,8 +185,9 @@ void generate() {
 }
 ```
 
-`report.md` in the output directory lists per spec the review status, what was
-written and kept, the compile result and what changed for tests. Promoting a
+`report.md` in the output directory lists per spec the review status, per
+target what was written and kept and what its check ran and found, and what
+changed for tests. Promoting a
 baseline is copying the new `test-model.json` into `model-baseline-dir` in a
 reviewed change, never a side effect of generation.
 
@@ -132,11 +198,26 @@ template engine is JMustache —
 ## Limits of format version 1
 
 - Bodies are JSON; a chain with another request content type is `blocked`.
-- The Java target calls `ApiClient` directly; generated typed clients of `module-api-codegen` are not used yet.
+- The Java target calls `ApiClient` directly and the Python target httpx; generated typed clients
+  (`module-api-codegen`, a Python client generator) are not used yet.
 - Bindings come from captures or inputs; values inside a body are not bound from earlier responses.
-- Python, TypeScript and k6 targets (E2–E4) and `testforge run` with the recording proxy (R1) are not built.
+- TypeScript and k6 targets (E3, E4) are not built.
 
-The example is `TestGenerationExampleTest`: it generates from
-`write-chain-demo.yaml`, compiles, runs the draft in its own JVM against the
-generated mock (it fails on its review markers and still cleans up), then
-runs the reviewed chain green.
+The examples:
+
+- `TestGenerationExampleTest` generates the Java target from
+  `write-chain-demo.yaml`, compiles, runs the draft in its own JVM against the
+  generated mock (it fails on its review markers and still cleans up), then
+  runs the reviewed chain green.
+- `PythonTestGenerationExampleTest` does the same with pytest in its own
+  process, then runs the reviewed chain through `testforge run` and the quality
+  gate: functional, contracts and api-coverage PASS. Its live part needs a
+  Python with pytest and httpx (`TESTFORGE_PYTHON`, else `python3`); without
+  one it is skipped and says so.
+- `LabShopPythonFieldIT` (`./gradlew :example-tests:labShopTest`, opt-in) is
+  the field run: Python tests generated from
+  [`lab-shop.yaml`](src/test/resources/openapi/lab-shop.yaml), the shop of the
+  k6 performance lab described from its controllers, reviewed and run through
+  `testforge run` against the running shop. Measured in December 2026: two
+  tests, three exchanges, functional, contracts, api-coverage and reliability
+  PASS, security WARN 97 — the shop sends no `X-Content-Type-Options: nosniff`.
