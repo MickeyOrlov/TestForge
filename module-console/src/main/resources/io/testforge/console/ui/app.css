@@ -151,7 +151,9 @@ code.cmd { max-width: 460px; }
 .btn.small-btn { padding: 3px 9px; font-size: 12px; }
 dialog.modal.wide { max-width: 860px; }
 .form { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; align-items: center; margin-top: 10px; }
-.form input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.form input:not([type="checkbox"]), .form select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.form .check { grid-column: 1 / -1; margin-top: 0; }
+.form p { grid-column: 1 / -1; margin: 0; }
 pre.diff { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; max-height: 420px; overflow: auto; margin: 10px 0 0; }
 pre.diff span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .d-add { background: rgba(18,161,80,.25); } .d-del { background: rgba(220,60,61,.28); }

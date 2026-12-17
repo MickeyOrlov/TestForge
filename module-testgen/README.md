@@ -311,6 +311,19 @@ forge:
     fail-on-breaking-changes: false
 ```
 
+Or as a command, with no Spring application around it — a person, a build step or the console's Generate view
+runs it (`./gradlew :module-testgen:installDist`):
+
+```bash
+testforge-testgen --config testgen.yml [--set key=value]... [--json]
+```
+
+The YAML holds the same `forge.api-discovery.specs` and `forge.testgen.*`; a `--set` key without `forge.` is a
+`forge.testgen.` key (`--set targets=python-pytest,k6-load`). It prints `report.md`, or the report as one JSON
+line with `--json`, and exits 0 when every spec was generated and every check passed or could not run, 1 when a
+spec or a check failed, 2 when there was nothing to generate or the configuration could not be read, 64 on a wrong
+command line.
+
 ```java
 @Autowired TestgenRunner testgen;
 

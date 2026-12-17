@@ -7,6 +7,21 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-console (#187, step B5): the Generate view. Choose an API document of the project's `testgen.yml`
+  (`forge.console.testgen-config`) and a target per kind — Java, Python or TypeScript API tests, the k6 load
+  staircase — and preview: the project's `testforge-testgen` (`forge.console.testgen-command`) runs into a
+  temporary directory with the project's model as the baseline, and the page shows every file as new, replaced,
+  deleted, kept (a test or scaffold the team has: never overwritten) or unchanged, each target's own check, what
+  changed for tests and the diff. The write is of exactly that preview, only while every file it touches is as
+  previewed, never when a check failed, only under `forge.testgen.output-dir` inside the project (links followed),
+  and nothing is committed. `POST /api/generate/preview` and `/api/generate/{id}/apply` pass the guard only with
+  the session token from the console's own page; every preview, write and refusal is audited; a generation and a
+  job never overlap. The static export has no Generate. The API has 20 operations, all called by
+  `ConsoleContractTest`; `ConsoleBrowserIT` previews and writes a generation in Chromium under axe;
+  `ConsoleGenerateRunIT` (with `TESTFORGE_PYTHON`) runs a project generated from the console as a declared job.
+- module-testgen: `testforge-testgen`, test generation as a command (`TestgenCli`, `installDist`):
+  `--config testgen.yml`, `--set key=value`, `--json`; exit 0 generated, 1 a spec or a check failed, 2 nothing to
+  generate, 64 usage.
 - module-testgen (#187, step E4): the load target, `forge.testgen.targets: [k6-load]`. The test model gains an
   optional `load` section (within format version 1): a `mix` of chains with weights — by default every chain that
   only reads, since writing under load is a person's decision — a capacity staircase `plan` (5, 10, 20, 40

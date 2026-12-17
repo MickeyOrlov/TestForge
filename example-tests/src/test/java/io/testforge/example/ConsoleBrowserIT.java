@@ -44,7 +44,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 class ConsoleBrowserIT {
 
     static final List<String> VIEWS = List.of("overview", "quality", "load", "security", "coverage", "release",
-            "history", "compare", "runs", "modules", "jobs");
+            "history", "compare", "runs", "modules", "jobs", "generate");
 
     @TempDir
     static Path project;
@@ -161,6 +161,27 @@ class ConsoleBrowserIT {
     }
 
     @Test
+    void aGenerationIsPreviewedFileByFileAndWrittenOnlyWhenConfirmed(Page page) {
+        Path written = project.resolve("generated-tests/tasks/python-pytest/tests/test_tasks_lifecycle.py");
+        page.navigate(base + "/#/generate");
+        drawn(page);
+
+        page.locator("#g-api").selectOption("python-pytest");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Preview")).click();
+        page.waitForFunction("() => document.getElementById('view').textContent.includes('What would be written')");
+        assertThat(page.locator("#view").textContent()).contains("python-pytest/tests/test_tasks_lifecycle.py",
+                "Each target's own check");
+        assertThat(page.getByLabel("Proposed change").textContent()).contains("+++ b/generated-tests/tasks/");
+        assertThat(serious(axe("generate-preview").check(page, "/console/generate/preview"), "generate")).isEmpty();
+        assertThat(written).as("a preview writes nothing").doesNotExist();
+
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Write to generated-tests/tasks")).click();
+        page.waitForFunction("() => document.getElementById('view').textContent.includes('Nothing is committed')");
+
+        assertThat(written).exists();
+    }
+
+    @Test
     void theStaticExportShowsTheViewsFromDiskAndAsksForNothing(Page page) throws IOException {
         Path file = evidence.resolve("console.html");
         new ConsoleExport(new ConsoleProperties(true, project.toString(), "reports/quality", "reports/runs",
@@ -178,6 +199,11 @@ class ConsoleBrowserIT {
         }
 
         assertThat(page.locator("#project").textContent()).contains("Read-only export");
+        // an export writes nothing: Generate is neither a link nor a view in it
+        assertThat(page.locator("nav a[data-view=generate]").count()).isZero();
+        page.navigate(file.toUri() + "#/generate");
+        drawn(page);
+        assertThat(page.locator("#crumbs").textContent()).contains("Overview");
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Start")).count()).isZero();
         assertThat(violations).isEmpty();
         assertThat(requests).allMatch(url -> url.startsWith("file:"));

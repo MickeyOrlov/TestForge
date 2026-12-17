@@ -50,6 +50,7 @@ class CodingRulesTest {
         // a command's output is its standard streams; every library class logs instead
         noClasses().that().doNotHaveFullyQualifiedName("io.testforge.quality.QualityCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.run.RunCli")
+                .and().doNotHaveFullyQualifiedName("io.testforge.testgen.TestgenCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.console.ConsoleExportCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityZapCli")
                 .and().doNotHaveFullyQualifiedName("io.testforge.security.SecurityTestsslCli")

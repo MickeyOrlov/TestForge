@@ -7,7 +7,8 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
 against the project's build and configuration files), `ConsoleController` (the JSON API), `ConsoleJobs` (the
 declared jobs), `JobRunner` (start, log, cancel), `ConsoleDecisions` and `TextDiff` (accept, quarantine, baseline as
 previewed file changes), `ConsoleAudit`, `ConsoleExport` and `ConsoleExportCli` (the read-only views as one HTML file),
-`JobController`, `DecisionController`, `ConsoleGuardFilter`
+`ConsoleGenerate` and `GenerateController` (draft tests through the project's `testforge-testgen`, previewed file by
+file, then written), `JobController`, `DecisionController`, `ConsoleGuardFilter`
 (method, host, token and headers), `ConsoleApplication` (the launcher) and the page under
 `src/main/resources/io/testforge/console/ui`. Spec: [issue #187](https://github.com/MickeyOrlov/TestForge/issues/187).
 
@@ -21,8 +22,18 @@ read as plain JSON from files, never through their classes: a module that is not
 - The console reads, and starts only a job `testforge.yml` declares. No request carries a command, an argument,
   a target, a working directory or an environment value: it names a declared job, nothing more. The file is
   read, never written.
-- The only `POST`s are a job's start and an execution's cancel, behind the session token and the same-origin
-  checks in `ConsoleGuardFilter`. A new state-changing endpoint goes through the same guard and the audit log.
+- The only `POST`s are a job's start, an execution's cancel, a decision's preview and apply and a generation's
+  preview and apply, behind the session token and the same-origin checks in `ConsoleGuardFilter`. A new
+  state-changing endpoint is a deliberate edit of `ConsoleGuardFilter.ACTIONS` with a refusal test, and goes
+  through the same guard and the audit log.
+- Generate runs only the project's `testforge-testgen` (`forge.console.testgen-command`), and never while a job
+  or a baseline preview holds `ConsoleBusy`. A request names a spec listed in `testgen.yml` and a target per
+  kind from a fixed list, nothing more: no path, argument or environment value. The preview generates into a
+  temporary directory and changes nothing in the project. Apply writes exactly the previewed changes, only
+  under `forge.testgen.output-dir` resolved inside the project, only while every touched file hashes as
+  previewed and only when every target's check passed; never a commit, never `testforge.yml`. Only
+  `test-model.json` and each target's `generated/` are replaced or pruned: a file the team owns is never
+  overwritten. Every preview, write and refusal is in the audit log. The export has no Generate.
 - A job with traffic starts only with `confirmTraffic`; one job at a time; cancel, timeout and shutdown end
   every process the job started (`JobRunner.kill`). Never a job's output or an environment value into the audit
   log.
@@ -61,6 +72,9 @@ job waits for confirmation, cancel and timeout leave no process, one job at a ti
 `DecisionsTest` (the diff is the only effect, reason/owner/expiry enforced, only reported issues, a file changed
 since the preview is not overwritten, the edit in every layout of the config, the baseline through the command),
 `ModulesTest` (the catalog matches the build, used from build files only, settings without a credential),
+`GenerateTest` (a preview writes nothing and names each file's fate, the team's files kept, a changed file stops the
+write, a failed check is not written, only listed specs and targets, an output directory outside the project or
+linked out refused, one thing at a time),
 `ExportTest` (one file, every answer, the policy's hashes match the inline code, a report cannot close the data
 element, the budget, the CLI's arguments). After changing the page, export a real run and `node --check` its
 inline script.
@@ -73,7 +87,10 @@ The page itself is judged by TestForge: `./gradlew :example-tests:consoleBrowser
 `:module-web-playwright:playwrightInstall`) runs `ConsoleBrowserIT` — every view, the file drawer and both dialogs
 in Chromium over real reports (`example-tests/src/test/resources/console-project`), axe from module-a11y at
 serious and above, no request outside the console and no console error; a job started and a traffic job left
-unconfirmed from the page; an acceptance previewed and written; the export opened from disk. Run it after any
+unconfirmed from the page; an acceptance previewed and written; a generation previewed and written; the export
+opened from disk, with no Generate in it. `ConsoleFixture` gives the project a `testgen.yml` and a
+`bin/testforge-testgen` that runs this build's `TestgenCli`; `ConsoleGenerateRunIT` (default build, live with
+`TESTFORGE_PYTHON`) generates a pytest project through the API and runs it from the console as a declared job. Run it after any
 change to the page; a new view goes into its `VIEWS`. The same task runs `ConsoleScaleIT`: 1000 runs and 1000
 history entries made from the real ones; the list of runs and a run's page drawn within a second, the API within
 a second, and no view asking once per run (fewer than 50 requests). A view that needs "the newest run with X"

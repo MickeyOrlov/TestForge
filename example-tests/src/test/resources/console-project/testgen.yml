@@ -1,0 +1,8 @@
+# What the console's Generate view generates from, and the only directory it writes to.
+forge:
+  api-discovery:
+    specs:
+      tasks:
+        location: file:openapi/tasks.yaml
+  testgen:
+    output-dir: generated-tests

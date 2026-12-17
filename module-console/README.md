@@ -48,6 +48,8 @@ testforge-console path/to/project \
 | `forge.console.quality-config` | `quality.yml` | the forge.quality YAML that accept and quarantine edit |
 | `forge.console.quality-command` | none | `testforge-quality` — a name on `PATH` or a path in the project — for promoting the baseline; it needs `baseline --to` (module-quality 1.4); without it there is no promotion |
 | `forge.console.max-accept-days` | 90 | the furthest `until` an acceptance may have |
+| `forge.console.testgen-config` | `testgen.yml` | the project's `forge.api-discovery.specs` and `forge.testgen` for Generate; its `forge.testgen.output-dir` is the only directory Generate writes to |
+| `forge.console.testgen-command` | none | `testforge-testgen` (`./gradlew :module-testgen:installDist`) — a name on `PATH` or a path in the project; without it there is no Generate |
 
 ## Views
 
@@ -64,6 +66,7 @@ testforge-console path/to/project \
 | Runs and artifacts | each run's manifest; opens a listed JSON, Markdown or text file | `manifest.json` |
 | Modules | every TestForge module: what it is for and which tool it wraps; whether a build file of the project depends on it (and which); its `forge.*` settings from the project's `application*.yml` / `.properties` under `src/*/resources` and the quality config, read-only; what its dimensions said in the judged run, or why they are NOT MEASURED; the files it left in the run; its declared jobs; its README | the catalog in the console, the project's build and configuration files, `quality.json`, the judged run's manifest, `testforge.yml` |
 | Jobs | the declared jobs with kind, environment, traffic and targets; start one, watch its output, cancel it; the runs it left | `testforge.yml` |
+| Generate | the API documents to generate from, a target per kind (API and contract: Java, Python, TypeScript; load: k6), then every file the generation would write with what happens to it, each target's own check, what changed for tests and the diff; the write | `testgen.yml`, the output of `testforge-testgen` |
 
 A setting whose key looks like a secret (`password`, `secret`, `token`, `credential`, `private`, `api-key`,
 `cookie`, …) is shown as `(hidden)`, and a URL loses its user information; only `forge.*` keys are read at all.
@@ -150,16 +153,53 @@ mapping is not edited: make it a block first. A linked config or baseline file
 is changed where it lives, and refused when that is outside the project. `module-quality` reads the entry
 as any other — the release lists its owner.
 
+## Generate
+
+Draft tests from one of the project's API documents without leaving the console. Choose a document of
+`testgen.yml` and a target per kind — API and contract tests in Java (JUnit 5), Python (pytest) or TypeScript
+(Playwright Test), and the k6 load staircase — then preview:
+
+```yaml
+# testgen.yml
+forge:
+  api-discovery:
+    specs:
+      tasks:
+        location: file:openapi/tasks.yaml
+  testgen:
+    output-dir: generated-tests      # the only directory Generate writes to, inside the project
+```
+
+The console runs the project's `testforge-testgen` into a temporary directory, with the project's current
+`test-model.json` as the baseline, and shows every file with what would happen to it:
+
+| Action | Means |
+|---|---|
+| new | not in the project yet: written |
+| replaced | `test-model.json` or a file of a target's `generated/`, which TestForge owns: replaced |
+| deleted | a file of a target's `generated/` the new generation no longer has |
+| kept | a test or scaffold the team already has: never overwritten, whatever the generator would write |
+| unchanged | the same bytes: left as it is |
+
+With it come each target's own check (`javac`, a Python import and lint, `tsc --noEmit`, `k6 inspect`), what
+changed for tests (`BREAKING` / `RISKY`) and the diff. Nothing is written until you confirm; then exactly that
+preview is written, only while every file it touches is as it was previewed, and never when a target's check
+failed. Nothing is committed. A generated test carries review markers that fail until a person fills them in;
+run it from Jobs through a job `testforge.yml` declares for it — the console never writes that file.
+
+A request names a document of `testgen.yml` and targets from the list, nothing else: no path, argument or setting
+reaches the command. A generation and a job never overlap. Every preview, write and refusal is in the audit log.
+
 ## Guarantees
 
-- **Reads, starts a declared job, writes a previewed decision.** `GET` and
+- **Reads, starts a declared job, writes a previewed decision or generation.** `GET` and
   `HEAD` read; the only `POST`s start a declared job, cancel one, preview a
-  decision or write a previewed one, and need the session token the page
+  decision or write a previewed one, preview a generation or write a previewed one, and need the session token the page
   reads from `/api/session` plus, where the browser sends them, a same-origin
   `Origin` and `Sec-Fetch-Site`. A page on another site can neither read the
   token nor send the header: the console grants no CORS. Every start, cancel,
-  timeout, finish, decision preview, decision and refusal is appended to the
-  audit log.
+  timeout, finish, decision preview, decision, generation preview, generation
+  and refusal is appended to the audit log.
 - **Loopback.** It binds to `127.0.0.1`, and refuses any `Host` outside
   `allowed-hosts` (a page elsewhere cannot reach it through DNS rebinding).
 - **Only listed files.** An artifact is served only when a run's manifest
@@ -175,7 +215,7 @@ as any other — the release lists its owner.
 ## API
 
 The page reads and acts through a JSON API under `/api`, described in OpenAPI and served by the console itself
-at `/api/openapi.yaml` (17 operations). Reports are passed through as their modules wrote them; the console's own
+at `/api/openapi.yaml` (20 operations). Reports are passed through as their modules wrote them; the console's own
 answers are described field by field. `ConsoleContractTest` in example-tests calls every operation through
 `ApiClient` with module-api-explorer's contract guard in `fail` mode, so a response that drifts from the
 document — a field added, dropped or retyped, a status not declared — fails the default build.
@@ -203,7 +243,7 @@ when it was written: Overview, Quality, Load, Vulnerabilities, Coverage, Release
 artifacts, Modules, and the declared jobs.
 
 - **Read-only.** No session token is embedded and no control works: no start, cancel, accept, quarantine or
-  promotion. The page says so where they would be.
+  promotion. The page says so where they would be. Generate is not in it at all, neither as a view nor as a link.
 - **What is embedded.** The answers of the API, the manifests of up to 200 newest runs, and the served artifacts
   of the judged runs first, then newer runs, until `--max-bytes` (25 MiB by default). A file left out says so
   where it is opened; the JSON line counts them (`leftOut`). HTML artifacts are never embedded, as never served.
@@ -221,5 +261,4 @@ In a GitHub Actions job after the quality gate:
 
 ## Not yet
 
-Team mode (jobs through the CI, decisions as pull requests) and the Generate view. See the delivery steps in the
-spec.
+Team mode (jobs through the CI, decisions and generations as pull requests). See the delivery steps in the spec.
