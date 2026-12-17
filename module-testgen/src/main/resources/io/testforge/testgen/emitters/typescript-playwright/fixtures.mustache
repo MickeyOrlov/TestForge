@@ -1,0 +1,52 @@
+// Written once by TestForge and yours to adapt; regeneration never overwrites it.
+//
+// The run sets TESTFORGE_BASE_URL (the system or the generated mock) and TESTFORGE_RUN_ID;
+// `testforge run <job>` sets both. A role's token comes from TESTFORGE_ROLE_<ROLE>_TOKEN,
+// never from a file.
+import { test as base, expect, type APIRequestContext } from "@playwright/test";
+
+/** A request context acting as a role: client("owner") sends that role's token, client() none. */
+export type Client = (role?: string) => Promise<APIRequestContext>;
+
+export const test = base.extend<{ baseUrl: string; runId: string; client: Client }>({
+  baseUrl: async ({}, use) => {
+    const url = process.env.TESTFORGE_BASE_URL;
+    if (!url) {
+      throw new Error("TESTFORGE_BASE_URL is not set: point it at the system or at the generated mock");
+    }
+    await use(url);
+  },
+
+  /** The run this test belongs to, for test data and reports; "local" outside a run. */
+  runId: async ({}, use) => {
+    await use(process.env.TESTFORGE_RUN_ID || "local");
+  },
+
+  client: async ({ playwright, baseUrl }, use) => {
+    const opened: APIRequestContext[] = [];
+    await use(async (role?: string) => {
+      const headers: Record<string, string> = {};
+      if (role !== undefined) {
+        const variable = "TESTFORGE_ROLE_" + role.toUpperCase().replaceAll("-", "_") + "_TOKEN";
+        const token = process.env[variable];
+        if (!token) {
+          throw new Error(`${variable} is not set: the token of role ${role}`);
+        }
+        headers["Authorization"] = "Bearer " + token;
+      }
+      // paths are relative ("./orders"), so a base URL with a path prefix keeps it
+      const context = await playwright.request.newContext({
+        baseURL: baseUrl.endsWith("/") ? baseUrl : baseUrl + "/",
+        extraHTTPHeaders: headers,
+        timeout: 30_000,
+      });
+      opened.push(context);
+      return context;
+    });
+    for (const context of opened) {
+      await context.dispose();
+    }
+  },
+});
+
+export { expect };
