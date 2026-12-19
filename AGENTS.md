@@ -36,7 +36,7 @@ module-contract/ JSON message contracts for API/queue/file drift checks
 module-contract-monitor/ Kafka drift monitor: contract validation + shape diff report
 module-api-discovery/ OpenAPI catalog + schema shape snapshots
 module-api-codegen/ OpenAPI-first Java records + typed ApiClient skeletons
-module-testgen/ test model (test-model.json + schema + diff) from OpenAPI; Java target: JUnit tests with review markers + WireMock mock
+module-testgen/ test model (test-model.json + schema + diff) from OpenAPI and module-security's scenario drafts; targets java-junit, python-pytest, typescript-playwright, k6-load: review markers, a role per step, WireMock mock
 module-run/    testforge run <job>: any language's tests through a recording WireMock proxy → http-summary, contract guard, api-coverage, passive security, JUnit XML
 module-api-explorer/ runs an OpenAPI document against a live API; runtime contract report; contract guard for every ApiClient response; access matrix (operation × role); stub contract (WireMock stubs vs the downstream's document)
 module-data/   RunUniqueValues, TemplateRenderer for generated test data
@@ -192,12 +192,17 @@ must not replace each other. `example-tests` is never published.
    not attach its output to a Gradle source set automatically. In CI, point
    `forge.api-codegen.surface-baseline-dir` at the last accepted
    `<spec>/surface.json` so the report says which tests a new document breaks.
-10a. **module-testgen**: reuse `forge.api-discovery.specs`, set `forge.testgen.base-package` and `role`,
-   and call `TestgenRunner.assertGenerated()` only when drafts are wanted. Generated tests fail on their
-   `review(...)` markers until a person fills in the expected statuses and identifiers; they are the team's
-   from then on and never overwritten. Run them with `TESTFORGE_BASE_URL` (the system, or WireMock over
-   `generated/wiremock`) and `TESTFORGE_ROLE_<ROLE>_TOKEN`. Point `forge.testgen.model-baseline-dir` at the
-   last accepted `<spec>/test-model.json` to read what a new document changes for tests.
+10a. **module-testgen**: reuse `forge.api-discovery.specs`, choose `forge.testgen.targets` (`java-junit` by
+   default, `python-pytest`, `typescript-playwright`, `k6-load`), set `forge.testgen.role` (and `base-package`
+   for Java), and call `TestgenRunner.assertGenerated()` or `testforge-testgen` only when drafts are wanted.
+   Generated tests fail on their review markers until a person fills in the expected statuses and identifiers;
+   they are the team's from then on and never overwritten. Who may do what is that person's too: a step of the
+   model may name its own `role`, and a refused write needs a read after it. To start from drafts that already
+   carry both, name the file of module-security's `BusinessScenarioGenerator` in
+   `forge.testgen.scenario-drafts.<spec>`. Run the tests with `TESTFORGE_BASE_URL` (the system, or WireMock over
+   `generated/wiremock`) and `TESTFORGE_ROLE_<ROLE>_TOKEN`; the load script runs through module-load with its
+   `load-settings.yml`. Point `forge.testgen.model-baseline-dir` at the last accepted
+   `<spec>/test-model.json` to read what a new document, role or load plan changes for tests.
 10b. **module-run**: for tests that are not Java (pytest, Playwright, Jest), declare the job in
    `testforge.yml` with `run.upstream` (one of its `targets`), `run.junit` and `run.settings` (the same
    `forge.api-discovery`, `forge.contract-guard` and `forge.security.passive` keys a Java suite sets), make

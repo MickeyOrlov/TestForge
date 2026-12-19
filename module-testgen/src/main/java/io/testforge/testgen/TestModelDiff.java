@@ -3,10 +3,13 @@ package io.testforge.testgen;
 import io.testforge.api.discovery.ApiChange;
 import io.testforge.api.discovery.ApiChange.Impact;
 import io.testforge.testgen.TestModel.Chain;
+import io.testforge.testgen.TestModel.Load;
 import io.testforge.testgen.TestModel.Operation;
 import io.testforge.testgen.TestModel.Parameter;
+import io.testforge.testgen.TestModel.Plan;
 import io.testforge.testgen.TestModel.Response;
 import io.testforge.testgen.TestModel.Schema;
+import io.testforge.testgen.TestModel.ServiceLevel;
 import io.testforge.testgen.TestModel.Step;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * What changed for tests between two models — the language-neutral
@@ -24,6 +28,11 @@ import java.util.Objects;
  * of those fail is {@code BREAKING}; one that keeps it passing but may now
  * test the wrong thing is {@code RISKY}; anything a test of the old model does
  * not touch is {@code SAFE}.
+ *
+ * <p>{@code load.ts} and {@code load-settings.yml} are written once too, so no change of the {@code load} section
+ * reaches them: the run goes on as before, against a plan or a level nobody asks for any more. That is
+ * {@code RISKY}, never {@code BREAKING}. A looser level or a lighter plan is as risky as a stricter one: with it, a
+ * run that was red turns green though the system is the same.
  */
 public final class TestModelDiff {
 
@@ -50,6 +59,7 @@ public final class TestModelDiff {
             }
         }
         roles(before, after, changes);
+        load(before, after, changes);
         changes.sort(Comparator.comparing(ApiChange::impact).thenComparing(ApiChange::location));
         return List.copyOf(changes);
     }
@@ -86,6 +96,148 @@ public final class TestModelDiff {
     private static ApiChange role(String at, String before, String after) {
         return new ApiChange(at, Impact.RISKY, "role changed " + (before == null ? "(default)" : before) + " -> "
                 + (after == null ? "(default)" : after) + ": tests written before it still act as the old one");
+    }
+
+    // ---------------------------------------------------------------- load
+
+    private static final String OLD_PASSES =
+            ": settings already written keep the old one, and pass what is no longer enough";
+    private static final String RED_TURNS_GREEN =
+            ": settings already written keep the old one, and a red run can turn green under the new one";
+
+    private static void load(TestModel before, TestModel after, List<ApiChange> changes) {
+        Load old = before.load();
+        Load now = after.load();
+        if (old == null || now == null) {
+            if (now != null) {
+                changes.add(new ApiChange("load", Impact.SAFE,
+                        "section added: no script was written from a model without one"));
+            } else if (old != null) {
+                risky("load", "section removed: a script already written still runs, with no plan here to hold it to",
+                        changes);
+            }
+            return;
+        }
+        mix(before, after, changes);
+        if (described("load plan", old.plan(), now.plan(), changes)) {
+            plan(old.plan(), now.plan(), changes);
+        }
+        if (described("load serviceLevel", old.serviceLevel(), now.serviceLevel(), changes)) {
+            ServiceLevel was = old.serviceLevel();
+            ServiceLevel is = now.serviceLevel();
+            level("maxP95Millis", was.maxP95Millis(), is.maxP95Millis(), is.maxP95Millis() > was.maxP95Millis(),
+                    changes);
+            level("maxErrorRate", was.maxErrorRate(), is.maxErrorRate(), is.maxErrorRate() > was.maxErrorRate(),
+                    changes);
+            level("minDelivered", was.minDelivered(), is.minDelivered(), is.minDelivered() < was.minDelivered(),
+                    changes);
+        }
+    }
+
+    /** Weights are relative: a chain's share is compared among the chains both mixes have. */
+    private static void mix(TestModel before, TestModel after, List<ApiChange> changes) {
+        Map<String, Integer> old = weights(before.load());
+        Map<String, Integer> now = weights(after.load());
+        long oldTotal = 0;
+        long nowTotal = 0;
+        for (String chain : old.keySet()) {
+            if (now.containsKey(chain)) {
+                oldTotal += old.get(chain);
+                nowTotal += now.get(chain);
+            }
+        }
+        for (Map.Entry<String, Integer> entry : old.entrySet()) {
+            String chain = entry.getKey();
+            String at = "load mix " + chain;
+            Integer weight = now.get(chain);
+            if (weight == null) {
+                risky(at, "removed from the mix: a script already written still sends it", changes);
+                continue;
+            }
+            if (entry.getValue() * nowTotal != weight * oldTotal) {
+                risky(at, "share changed " + entry.getValue() + " of " + oldTotal + " -> " + weight + " of " + nowTotal
+                        + ": a script already written keeps the old share, so its capacity is that of another mix",
+                        changes);
+            }
+            String oldCalls = calls(before, chain);
+            String nowCalls = calls(after, chain);
+            if (!oldCalls.equals(nowCalls)) {
+                risky(at, "calls changed " + oldCalls + " -> " + nowCalls
+                        + ": a script already written sends the old ones", changes);
+            }
+        }
+        long total = now.values().stream().mapToLong(Integer::longValue).sum();
+        now.forEach((chain, weight) -> {
+            if (!old.containsKey(chain)) {
+                changes.add(new ApiChange("load mix " + chain, Impact.SAFE, "added to the mix with " + weight + " of "
+                        + total + ": no script already written sends it"));
+            }
+        });
+    }
+
+    /** What the emitter runs: the first entry of each chain with a weight of at least 1. */
+    private static Map<String, Integer> weights(Load load) {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        load.mix().stream().filter(entry -> entry.weight() > 0)
+                .forEach(entry -> result.putIfAbsent(entry.chain(), entry.weight()));
+        return result;
+    }
+
+    private static String calls(TestModel model, String chain) {
+        return model.chain(chain).map(found -> found.allSteps().stream()
+                .map(step -> model.operation(step.operation()).map(Operation::call).orElse(step.operation()))
+                .collect(Collectors.joining(", "))).orElse("none");
+    }
+
+    private static void plan(Plan old, Plan now, List<ApiChange> changes) {
+        if (!old.rates().equals(now.rates())) {
+            int peak = Double.compare(peak(now), peak(old));
+            risky("load plan rates", (peak < 0 ? "lighter " : peak > 0 ? "heavier " : "other steps to the same peak ")
+                    + rates(old) + " -> " + rates(now) + " iterations/s" + (peak < 0 ? RED_TURNS_GREEN
+                    : peak > 0 ? OLD_PASSES
+                    : ": settings already written keep the old ones, and the two runs' steps do not compare"), changes);
+        }
+        if (old.stepHoldSeconds() != now.stepHoldSeconds()) {
+            boolean lighter = now.stepHoldSeconds() < old.stepHoldSeconds();
+            risky("load plan stepHoldSeconds", (lighter ? "lighter " : "heavier ") + old.stepHoldSeconds() + " -> "
+                    + now.stepHoldSeconds() + (lighter ? RED_TURNS_GREEN : OLD_PASSES), changes);
+        }
+        if (old.rampSeconds() != now.rampSeconds()) {
+            risky("load plan rampSeconds", "changed " + old.rampSeconds() + " -> " + now.rampSeconds()
+                    + ": a script already written ramps as before", changes);
+        }
+    }
+
+    private static void level(String name, double old, double now, boolean looser, List<ApiChange> changes) {
+        if (old != now) {
+            risky("load serviceLevel " + name, (looser ? "looser " : "stricter ") + K6TargetCheck.rate(old) + " -> "
+                    + K6TargetCheck.rate(now) + (looser ? RED_TURNS_GREEN : OLD_PASSES), changes);
+        }
+    }
+
+    /** Whether both models describe a part; a model edited by hand may lack one. */
+    private static boolean described(String at, Object old, Object now, List<ApiChange> changes) {
+        if (old != null && now != null) {
+            return true;
+        }
+        if (old != null) {
+            risky(at, "no longer described: settings already written keep the old one", changes);
+        } else if (now != null) {
+            risky(at, "now described: settings already written may hold another one", changes);
+        }
+        return false;
+    }
+
+    private static double peak(Plan plan) {
+        return plan.rates().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+    }
+
+    private static String rates(Plan plan) {
+        return plan.rates().stream().map(K6TargetCheck::rate).collect(Collectors.joining(","));
+    }
+
+    private static void risky(String at, String detail, List<ApiChange> changes) {
+        changes.add(new ApiChange(at, Impact.RISKY, detail));
     }
 
     public static List<ApiChange> breaking(List<ApiChange> changes) {

@@ -7,6 +7,13 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187): `TestModelDiff` compares the `load` section: the mix (chains, their shares, the calls they
+  make), the staircase and the service level. A load script and its settings are written once and go on as before, so
+  a change is `RISKY`, never `BREAKING`; a looser level or a lighter plan is said as plainly as a stricter one, since
+  either can turn a red capacity run green. A chain new to the mix and a section that appears are `SAFE`.
+- smoke-tests/library-consumer: `PublishedRunSmokeTest` runs the published `testforge run` with nothing on its
+  classpath but module-run and what its POM brings: one short job through the recording proxy to a loopback service,
+  every report of the run directory, the refusal of an undeclared job, the opt-in auto-configuration.
 - module-testgen (#187): the drafts module-security's `BusinessScenarioGenerator` writes become tests in Java,
   Python, TypeScript and k6. `forge.testgen.scenario-drafts.<spec>` names the `business-scenario-drafts.json` of a
   spec, in the runner and in `testforge-testgen`; without it the output is what it was. Each draft is one more chain
@@ -196,6 +203,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- module-security: `BusinessScenarioGenerator` asked to review the last link of a chain under a step the suite does
+  not have (`step2`): the call had been renamed to `probe`. Every `need` now names a step of its draft.
+  module-testgen still reads the files written before.
 - `./gradlew publishTestForgeLibraries` failed on two Javadoc errors that `./gradlew build` does not see: a bare
   `<job>` in module-console's `ConsoleJobs` and a `@param` in module-testgen's `TestgenReport` left from before
   it had one report per target. Nothing was released with them; no behaviour change.

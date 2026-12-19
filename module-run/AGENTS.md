@@ -35,5 +35,6 @@ exchanges to the existing producers, collecting JUnit XML, and the run directory
 
 Own: `TestforgeRunTest` (proxy and allowlist, reports and their value-freedom, JUnit freshness, timeout, the
 command's refusals). Example: `RecordedRunExampleTest` (the same tests as a Java suite and with no TestForge
-code, judged with the same numbers). The job format's checks live in `module-console`'s `JobsTest`; failure
+code, judged with the same numbers). Published JAR: `PublishedRunSmokeTest` in smoke-tests/library-consumer starts
+the command with only what the POM brings. The job format's checks live in `module-console`'s `JobsTest`; failure
 kinds of pytest and Playwright in `module-quality`'s `FailureTraceTest`.

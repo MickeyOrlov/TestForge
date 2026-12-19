@@ -46,3 +46,8 @@ auto-configuration and named upstream binding without starting Docker or a proxy
 `PublishedTestgenSmokeTest` consumes the published module-testgen JAR/POM: opt-in auto-configuration, the Java
 target compiled against the published module-http and module-auth, and the other targets rendered from the templates
 in the JAR. It needs no Python, Node.js or k6: their own checks are switched off here.
+
+`PublishedRunSmokeTest` starts the published `testforge run` in a JVM whose classpath is module-run and what its
+POM brings, nothing else of this build. It records one short job against a loopback service of its own and reads the
+run directory, checks that an undeclared job is refused and that the auto-configuration is opt-in. The job is a Java
+file started by the same JDK; nothing has to be installed.

@@ -403,7 +403,7 @@ public final class ScenarioDrafts {
             }
             Step step = byId.get(need.step());
             if (step == null && need.step().equals("step" + (draft.chain().size() - 1))) {
-                // the generator numbers the calls of the chain and renames the last to probe, but not in its needs
+                // files written before December 2026 number the last call in their needs, though it became the probe
                 step = byId.get("probe");
             }
             if (step == null) {
