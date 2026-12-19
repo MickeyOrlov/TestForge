@@ -26,7 +26,7 @@ public record TestgenReport(List<Spec> specs, String reportMarkdown) {
      * @param needs how many things a person still has to fill in
      * @param comparedWith the baseline model, or {@code null} on a first generation
      * @param changes what changed for tests since the baseline, worst first
-     * @param emit what the Java target wrote and whether it compiled
+     * @param emits one report per target: what it wrote and whether its own check passed
      * @param failure why the spec failed, or {@code null}
      */
     public record Spec(
