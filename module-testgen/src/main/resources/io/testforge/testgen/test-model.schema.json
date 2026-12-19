@@ -166,7 +166,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "source": { "type": "string" },
-        "role": { "type": "string", "description": "Absent: the default role." },
+        "role": { "type": "string", "description": "The role of every step that names none. Absent: the default role." },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
         "cleanup": { "type": "array", "items": { "$ref": "#/$defs/step" } }
       }
@@ -177,6 +177,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "operation": { "type": "string", "description": "An operation id." },
+        "role": { "type": "string", "minLength": 1, "description": "The role this call acts as, set by a person. Absent: the chain's." },
         "bindings": {
           "type": "array",
           "items": {

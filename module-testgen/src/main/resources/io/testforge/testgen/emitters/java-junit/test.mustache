@@ -1,9 +1,15 @@
 package {{package}};
 
 import io.restassured.response.Response;
+{{#hasStepRoles}}
+import io.restassured.specification.RequestSpecification;
+{{/hasStepRoles}}
 {{#hasRole}}
 import io.testforge.auth.AsUser;
 {{/hasRole}}
+{{#hasStepRoles}}
+import io.testforge.auth.AuthContext;
+{{/hasStepRoles}}
 import io.testforge.http.ApiClient;
 import java.util.Arrays;
 import java.util.UUID;

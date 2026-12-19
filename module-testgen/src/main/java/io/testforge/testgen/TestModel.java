@@ -5,9 +5,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What to test, never how a language says it: {@code test-model.json}, held to
@@ -62,6 +65,18 @@ public record TestModel(
     public TestModel reassessed() {
         return new TestModel(formatVersion, provenance, api, chains, roles, inputs, checks, mocks,
                 TestModelReview.assess(this), load);
+    }
+
+    /**
+     * Every role {@code chains} act as, {@link #roles} first: a role a reviewer gave one step needs its token
+     * too, whether or not they also listed it.
+     */
+    static List<String> roles(List<String> listed, List<Chain> chains) {
+        Set<String> result = new LinkedHashSet<>(listed);
+        for (Chain chain : chains) {
+            chain.allSteps().stream().map(chain::roleOf).filter(Objects::nonNull).forEach(result::add);
+        }
+        return List.copyOf(result);
     }
 
     public Optional<Chain> chain(String id) {
@@ -182,7 +197,7 @@ public record TestModel(
 
     /**
      * @param id unique in the model; names the generated test
-     * @param role the role every step acts as, or absent for the default
+     * @param role the role of every step that names none, or absent for the default
      * @param steps in order
      * @param cleanup run after the steps however they ended, for what the steps created
      */
@@ -197,6 +212,11 @@ public record TestModel(
         public List<Step> allSteps() {
             return java.util.stream.Stream.concat(steps.stream(), cleanup.stream()).toList();
         }
+
+        /** Who {@code step} acts as: its own role, else the chain's, else {@code null} for the default one. */
+        public String roleOf(Step step) {
+            return step.role() == null ? role : step.role();
+        }
     }
 
     /**
@@ -207,12 +227,20 @@ public record TestModel(
      * @param bindings where each parameter's value comes from
      * @param body the {@link Input#name()} of the request body, or absent
      * @param captures values read from the response for later steps
+     * @param role the role this call acts as, or absent for the chain's ({@link Chain#roleOf}). Only a person
+     *        sets it: who may do what is never read from a document
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures) {
+    public record Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures,
+            String role) {
         public Step {
             bindings = copy(bindings);
             captures = copy(captures);
+        }
+
+        /** A step acting as its chain does. */
+        public Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures) {
+            this(id, operation, bindings, body, captures, null);
         }
     }
 

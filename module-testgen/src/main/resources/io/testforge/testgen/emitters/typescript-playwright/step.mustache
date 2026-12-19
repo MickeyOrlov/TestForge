@@ -1,7 +1,7 @@
 {{#inputReviews}}
 {{indent}}review({{.}});
 {{/inputReviews}}
-{{indent}}{{#assigned}}const {{var}} = {{/assigned}}await api.fetch({{url}}, {
+{{indent}}{{#assigned}}const {{var}} = {{/assigned}}await {{client}}.fetch({{url}}, {
 {{#options}}
 {{indent}}  {{.}},
 {{/options}}

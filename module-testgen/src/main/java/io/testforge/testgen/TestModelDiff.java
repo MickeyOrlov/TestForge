@@ -2,10 +2,12 @@ package io.testforge.testgen;
 
 import io.testforge.api.discovery.ApiChange;
 import io.testforge.api.discovery.ApiChange.Impact;
+import io.testforge.testgen.TestModel.Chain;
 import io.testforge.testgen.TestModel.Operation;
 import io.testforge.testgen.TestModel.Parameter;
 import io.testforge.testgen.TestModel.Response;
 import io.testforge.testgen.TestModel.Schema;
+import io.testforge.testgen.TestModel.Step;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -47,8 +49,43 @@ public final class TestModelDiff {
                 changes.add(new ApiChange(key, Impact.SAFE, "operation added: no test calls it yet"));
             }
         }
+        roles(before, after, changes);
         changes.sort(Comparator.comparing(ApiChange::impact).thenComparing(ApiChange::location));
         return List.copyOf(changes);
+    }
+
+    /**
+     * Who a call acts as: the same step of the same chain, calling the same operation. Tests already written
+     * keep acting as the old role, so they pass and may test the wrong right. A chain's own role is one item,
+     * not one for each step that follows it; naming a step's role without changing it is none.
+     */
+    private static void roles(TestModel before, TestModel after, List<ApiChange> changes) {
+        for (Chain old : before.chains()) {
+            Chain now = after.chain(old.id()).orElse(null);
+            if (now == null) {
+                continue;
+            }
+            if (!Objects.equals(old.role(), now.role())) {
+                changes.add(role("chain " + old.id(), old.role(), now.role()));
+            }
+            Map<String, Step> steps = new LinkedHashMap<>();
+            now.allSteps().forEach(step -> steps.put(step.id(), step));
+            for (Step step : old.allSteps()) {
+                Step next = steps.get(step.id());
+                if (next == null || !Objects.equals(step.operation(), next.operation())
+                        || step.role() == null && next.role() == null
+                        || Objects.equals(old.roleOf(step), now.roleOf(next))) {
+                    continue;
+                }
+                String call = before.operation(step.operation()).map(Operation::call).orElse(step.operation());
+                changes.add(role("step " + step.id() + " " + call, old.roleOf(step), now.roleOf(next)));
+            }
+        }
+    }
+
+    private static ApiChange role(String at, String before, String after) {
+        return new ApiChange(at, Impact.RISKY, "role changed " + (before == null ? "(default)" : before) + " -> "
+                + (after == null ? "(default)" : after) + ": tests written before it still act as the old one");
     }
 
     public static List<ApiChange> breaking(List<ApiChange> changes) {

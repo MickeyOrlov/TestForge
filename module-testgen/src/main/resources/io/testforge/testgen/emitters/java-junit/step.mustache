@@ -1,11 +1,18 @@
 {{#inputReviews}}
 {{indent}}review({{.}});
 {{/inputReviews}}
+{{^actsAs}}
 {{indent}}Response {{var}} = api.request()
 {{#calls}}
 {{indent}}        {{.}}
 {{/calls}}
 {{indent}}        {{send}};
+{{/actsAs}}
+{{#actsAs}}
+{{indent}}RequestSpecification {{requestVar}} = api.request(){{#calls}}
+{{indent}}        {{.}}{{/calls}};
+{{indent}}Response {{var}} = AuthContext.callAs({{roleLiteral}}, () -> {{requestVar}}{{send}});
+{{/actsAs}}
 {{#captures}}
 {{indent}}{{target}} = capture({{response}}, {{path}});
 {{/captures}}

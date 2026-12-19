@@ -25,7 +25,7 @@ observed values and no credentials, and validates against
 | `provenance` | the generator and every source: `openapi` (a spec of `forge.api-discovery.specs`), `recipe` / `scenario` (from `./forge`), `manual` |
 | `api` | the operations: method, path template, parameters, request body, documented responses; schemas as types only |
 | `chains` | one generated test each: steps, a cleanup, captures (`/id` of the created object) and bindings (`taskId` ← that capture) |
-| `roles` | the role chains act as; the token is configured, never stored |
+| `roles` | the roles chains act as; a chain names one, and a step may name another for its own call; tokens are configured, never stored |
 | `inputs` | values no step produced: synthetic placeholders shaped by the schema, `${unique}` for a per-run suffix; `needsReview` when only a person can say which object |
 | `checks` | per step: `expectedStatuses` (empty until reviewed), `documentedStatuses` (for the reviewer), `invariants` (a response value equals a capture) |
 | `mocks` | one WireMock stub per operation, answering what the document promises |
@@ -40,6 +40,41 @@ chain that only reads (`GET` / `HEAD`), one share each: writing under load is a
 person's decision. The staircase (5, 10, 20, 40 iterations/s, 20 s a step, 5 s
 ramps) and the service level (p95 ≤ 500 ms, errors ≤ 1 %, delivered ≥ 95 %)
 are starting points to set for the system, never measured values.
+
+### Who may do what: yours to write
+
+A document lists calls, not rights, so the generator gives every step the chain's role and expects nothing. Two
+questions about access are a person's to add to the model before the tests are emitted:
+
+- **May somebody else do it?** Give the step a `role` of its own: the owner creates the order, the other role
+  reads it and must get 403. A step without one acts as its chain, the cleanup's steps included.
+- **Did a refused write change anything?** Remember the value before the write, and read it again after.
+
+```json
+"steps": [
+  { "id": "orders.create", "operation": "orders.createOrder", "body": "…", "bindings": [],
+    "captures": [{ "name": "id", "pointer": "/id" }, { "name": "before", "pointer": "/price" }] },
+  { "id": "orders.change", "operation": "orders.updateOrder", "body": "…",
+    "bindings": [{ "in": "path", "name": "id", "capture": "id" }], "captures": [] },
+  { "id": "orders.after", "operation": "orders.readOrder",
+    "bindings": [{ "in": "path", "name": "id", "capture": "id" }], "captures": [] },
+  { "id": "orders.foreign", "operation": "orders.readOrder", "role": "other",
+    "bindings": [{ "in": "path", "name": "id", "capture": "id" }], "captures": [] }
+],
+"checks": [
+  { "step": "orders.change", "expectedStatuses": [403], "documentedStatuses": ["403"], "invariants": [] },
+  { "step": "orders.after", "expectedStatuses": [200], "documentedStatuses": ["200"],
+    "invariants": [{ "pointer": "/price", "equalsCapture": "before" }] }
+]
+```
+
+**A 403 alone proves little.** It says what the server answered, not what it did. The drafted chain reads, then
+writes, and never looks again, so a server that answers 403 and changes the price anyway passes it. Only the read
+after the write catches it, and the draft does not say that it is missing.
+
+Each role's token comes from `TESTFORGE_ROLE_<ROLE>_TOKEN`. The scaffold that names them is written once: give a
+project you already have a new role and add its line there yourself (`testforge-generated.properties` for Java,
+`load-settings.yml` for k6; Python and TypeScript read the variable directly).
 
 ## What changed for tests
 
@@ -353,7 +388,10 @@ template engine is JMustache —
 - The TypeScript target writes API tests only: Playwright's HAR from browser tests is not collected yet.
 - The load target writes k6 only; Locust, Gatling and Goose come on demand (E5, X1). Its script is not
   type-checked: k6 strips the types, and `k6 inspect` checks that it loads.
-- `TestModelDiff` does not compare `load` sections yet.
+- `TestModelDiff` does not compare `load` sections yet. A changed role is `RISKY`: tests already written pass as
+  the old one.
+- Under load a wrong status counts against a step; a value that should not have changed is a k6 `check`, which is
+  reported and fails no step. Ask that question in a functional test.
 
 The examples:
 
@@ -361,6 +399,10 @@ The examples:
   `write-chain-demo.yaml`, compiles, runs the draft in its own JVM against the
   generated mock (it fails on its review markers and still cleans up), then
   runs the reviewed chain green.
+- `BusinessDraftReproductionExampleTest` reproduces the business-security example of module-security from a model:
+  an order read by another role, and a refused price change read back. The reviewed tests pass the API that keeps
+  its rules and fail on both counts against the one that does not. Java in the default build; Python, TypeScript
+  and k6 with `TESTFORGE_PYTHON`, `TESTFORGE_NODE_MODULES` and `TESTFORGE_K6`.
 - `PythonTestGenerationExampleTest` does the same with pytest in its own
   process, then runs the reviewed chain through `testforge run` and the quality
   gate: functional, contracts and api-coverage PASS. Its live part needs a

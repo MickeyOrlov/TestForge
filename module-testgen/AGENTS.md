@@ -4,7 +4,8 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
 `module-testgen`; how to *use* it lives in [README.md](README.md).
 
 **Scope:** the test model (`test-model.json`, its schema and diff), building it from OpenAPI, and emitters
-that render tests from it — today the Java target (`java-junit`). Spec: issue #187, part 2 (M1, E0, E1).
+that render tests from it: `java-junit`, `python-pytest`, `typescript-playwright` and `k6-load`. Spec: issue #187,
+part 2 (M1, E0–E4).
 
 **May depend on:** `module-api-discovery` (parsed documents, the spec registry, `ApiChange`). Nothing else:
 the Java target's tests use `module-http` and `module-auth` as generated text; this module only compiles
@@ -15,6 +16,9 @@ against them in its own tests.
 - **Generated is not verified.** `expectedStatuses` stay empty until a person fills them in, and every
   unreviewed check or identifier becomes a `review(...)` marker that fails with `TESTFORGE-REVIEW`.
   Never derive an expectation from the document alone.
+- **Rights are a person's.** The builder never sets a step's `role`, adds a read after a write or guesses that a
+  call should be refused. Emitters ask `Chain.roleOf(step)`, never `chain.role()`, for who a call acts as — the
+  cleanup too — and take every token from `TESTFORGE_ROLE_<ROLE>_TOKEN`. `TestModel.roles(…)` is who needs one.
 - **The model is language-neutral and value-free.** No observed values, no examples or descriptions from
   the document, no credentials; inputs are synthetic and carry `${unique}`. Anything an emitter needs is in
   the model and in `test-model.schema.json` — never in Java-only fields.
@@ -35,9 +39,14 @@ against them in its own tests.
 
 ## Tests
 
-Own: `OpenApiTestModelBuilderTest`, `TestModelDiffTest`, `JavaJunitEmitterTest`, `TestgenRunnerTest`.
-Example: `TestGenerationExampleTest` (generates, compiles, runs the draft and the reviewed test in their own
-JVM against the generated WireMock mock).
+Own: `OpenApiTestModelBuilderTest`, `TestModelDiffTest`, one `*EmitterTest` for each target, `StepRolesTest` (one
+call as another role, in the model, the diff and all four targets), `TestgenRunnerTest`, `TestgenCliTest`.
+Examples: `TestGenerationExampleTest` (generates, compiles, runs the draft and the reviewed test in their own
+JVM against the generated WireMock mock), its Python, TypeScript and k6 counterparts, and
+`BusinessDraftReproductionExampleTest` (E1's last criterion, against an API that keeps its rules and one that does
+not). Published JAR: `PublishedTestgenSmokeTest` in smoke-tests/library-consumer.
+`TESTFORGE_PYTHON`, `TESTFORGE_NODE_MODULES` and `TESTFORGE_K6` switch on what needs another toolchain; without
+them those tests are skipped, so run them after touching that target.
 
 ## Before you finish
 

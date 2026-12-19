@@ -87,7 +87,7 @@ public final class K6LoadEmitter {
     }
 
     public EmitReport emit(TestModel model, Path outputDir) {
-        for (String role : model.roles()) {
+        for (String role : TestModel.roles(model.roles(), model.chains())) {
             if (!ROLE.matcher(role).matches()) {
                 throw new IllegalArgumentException("Role " + TypeScriptText.literal(role)
                         + " cannot name an environment variable: use letters, digits, '-' and '_'");
@@ -125,7 +125,9 @@ public final class K6LoadEmitter {
             }
         }
 
-        Map<String, Object> settingsView = settingsView(assessed, load);
+        // only roles the mix acts as beyond the listed ones: setup() requires the token of each
+        List<String> roles = TestModel.roles(assessed.roles(), mixed);
+        Map<String, Object> settingsView = settingsView(roles, load);
         EmitterFiles.once(outputDir, outputDir.resolve(SETTINGS), () -> settings.execute(settingsView), written, kept);
         if (mixed.isEmpty()) {
             skipped.add("load: the mix has no chain to run; add chains to load.mix, writes on purpose");
@@ -147,7 +149,7 @@ public final class K6LoadEmitter {
 
     // ---------------------------------------------------------------- the settings
 
-    private static Map<String, Object> settingsView(TestModel model, Load load) {
+    private static Map<String, Object> settingsView(List<String> roles, Load load) {
         int seconds = load.plan().rates().size() * (load.plan().stepHoldSeconds() + load.plan().rampSeconds());
         Map<String, Object> view = new HashMap<>();
         view.put("rates", load.plan().rates().stream().map(K6TargetCheck::rate).collect(Collectors.joining(",")));
@@ -156,7 +158,7 @@ public final class K6LoadEmitter {
         view.put("maxP95", K6TargetCheck.rate(load.serviceLevel().maxP95Millis()));
         view.put("maxErrorRate", K6TargetCheck.rate(load.serviceLevel().maxErrorRate()));
         view.put("minDelivered", K6TargetCheck.rate(load.serviceLevel().minDelivered()));
-        List<String> environment = model.roles().stream().map(K6LoadEmitter::tokenVariable)
+        List<String> environment = roles.stream().map(K6LoadEmitter::tokenVariable)
                 .map(variable -> "\"[" + variable + "]\": ${" + variable + ":}").toList();
         view.put("hasEnvironment", !environment.isEmpty());
         view.put("environment", environment);
@@ -194,7 +196,7 @@ public final class K6LoadEmitter {
         view.put("marker", REVIEW_MARKER);
         view.put("reviews", reviews);
         view.put("rampSeconds", load.plan().rampSeconds());
-        view.put("roles", model.roles().stream().map(TypeScriptText::literal).collect(Collectors.joining(", ")));
+        view.put("roles", TestModel.roles(model.roles(), chains).stream().map(TypeScriptText::literal).collect(Collectors.joining(", ")));
         view.put("functions", functions);
         view.put("mix", mix);
         return view;
@@ -212,14 +214,13 @@ public final class K6LoadEmitter {
             }
         }
         boolean hasCleanup = !chain.cleanup().isEmpty();
-        String role = chain.role() == null ? "null" : TypeScriptText.literal(chain.role());
         List<Map<String, Object>> steps = new ArrayList<>();
         for (Step step : chain.steps()) {
-            steps.add(step(model, step, captureVars, used, hasCleanup ? 4 : 2, false, role, uses));
+            steps.add(step(model, step, captureVars, used, hasCleanup ? 4 : 2, false, role(chain, step), uses));
         }
         List<Map<String, Object>> cleanup = new ArrayList<>();
         for (Step step : chain.cleanup()) {
-            cleanup.add(step(model, step, captureVars, used, 4, true, role, uses));
+            cleanup.add(step(model, step, captureVars, used, 4, true, role(chain, step), uses));
         }
         Map<String, Object> view = new HashMap<>();
         view.put("function", function);
@@ -230,6 +231,11 @@ public final class K6LoadEmitter {
         view.put("steps", steps);
         view.put("cleanup", cleanup);
         return view;
+    }
+
+    private static String role(Chain chain, Step step) {
+        String role = chain.roleOf(step);
+        return role == null ? "null" : TypeScriptText.literal(role);
     }
 
     private Map<String, Object> step(TestModel model, Step step, Map<String, String> captureVars, Set<String> used,

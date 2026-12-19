@@ -85,7 +85,8 @@ public final class JavaJunitEmitter {
     }
 
     public EmitReport emit(TestModel model, Path outputDir) {
-        for (String role : model.roles()) {
+        List<String> roles = TestModel.roles(model.roles(), model.chains());
+        for (String role : roles) {
             if (!ROLE.matcher(role).matches()) {
                 throw new IllegalArgumentException("Role " + JavaText.literal(role)
                         + " cannot be configured under forge.auth.roles: use letters, digits, '-' and '_'");
@@ -102,8 +103,8 @@ public final class JavaJunitEmitter {
         scaffold.put("package", basePackage);
         scaffold.put("configurationClass", CONFIGURATION_CLASS);
         scaffold.put("propertiesFile", PROPERTIES_FILE);
-        scaffold.put("hasRoles", !model.roles().isEmpty());
-        scaffold.put("roles", model.roles().stream().map(role -> Map.of(
+        scaffold.put("hasRoles", !roles.isEmpty());
+        scaffold.put("roles", roles.stream().map(role -> Map.of(
                 "name", role, "env", role.toUpperCase(Locale.ROOT).replace('-', '_'))).toList());
         EmitterFiles.once(outputDir, packageDir.resolve(CONFIGURATION_CLASS + ".java"),
                 () -> configuration.execute(scaffold), written, kept);
@@ -155,11 +156,11 @@ public final class JavaJunitEmitter {
         boolean hasCleanup = !chain.cleanup().isEmpty();
         List<Map<String, Object>> steps = new ArrayList<>();
         for (Step step : chain.steps()) {
-            steps.add(step(model, step, captureVars, used, hasCleanup ? 12 : 8, false));
+            steps.add(step(model, chain, step, captureVars, used, hasCleanup ? 12 : 8, false));
         }
         List<Map<String, Object>> cleanup = new ArrayList<>();
         for (Step step : chain.cleanup()) {
-            cleanup.add(step(model, step, captureVars, used, 8, true));
+            cleanup.add(step(model, chain, step, captureVars, used, 8, true));
         }
         // the cleanup is a method of its own, called with the per-run suffix and everything captured
         List<String> parameters = new ArrayList<>(List.of("String unique"));
@@ -174,6 +175,7 @@ public final class JavaJunitEmitter {
         view.put("className", className);
         view.put("methodName", JavaText.member(local));
         view.put("chainJavadoc", JavaText.javadoc(chain.id()));
+        view.put("hasStepRoles", chain.allSteps().stream().anyMatch(step -> actsAsAnother(chain, step)));
         view.put("hasRole", chain.role() != null);
         view.put("roleLiteral", chain.role() == null ? "" : JavaText.literal(chain.role()));
         view.put("marker", REVIEW_MARKER);
@@ -186,8 +188,13 @@ public final class JavaJunitEmitter {
         return view;
     }
 
-    private Map<String, Object> step(TestModel model, Step step, Map<String, String> captureVars, Set<String> used,
-            int indent, boolean cleanup) {
+    /** The test as a whole acts as the chain's role ({@code @AsUser}); only another one is said on the call. */
+    private static boolean actsAsAnother(Chain chain, Step step) {
+        return step.role() != null && !step.role().equals(chain.role());
+    }
+
+    private Map<String, Object> step(TestModel model, Chain chain, Step step, Map<String, String> captureVars,
+            Set<String> used, int indent, boolean cleanup) {
         Operation operation = model.operation(step.operation()).orElseThrow(() ->
                 new IllegalArgumentException(step.id() + ": operation " + step.operation() + " is not in the model"));
         String var = EmitterFiles.unique(JavaText.member(operation.operationId()), used);
@@ -265,6 +272,11 @@ public final class JavaJunitEmitter {
         Map<String, Object> view = new HashMap<>();
         view.put("indent", " ".repeat(guarded ? indent + 4 : indent));
         view.put("var", var);
+        boolean another = actsAsAnother(chain, step);
+        view.put("actsAs", another);
+        // a lambda reads only what never changes, and captured values do: the request is built before it
+        view.put("requestVar", another ? EmitterFiles.unique(var + "Request", used) : "");
+        view.put("roleLiteral", another ? JavaText.literal(step.role()) : "");
         view.put("inputReviews", inputReviews);
         view.put("calls", calls);
         view.put("send", send);

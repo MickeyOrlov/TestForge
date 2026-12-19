@@ -1,7 +1,7 @@
 {{#inputReviews}}
 {{indent}}_review({{.}})
 {{/inputReviews}}
-{{indent}}{{#assigned}}{{var}} = {{/assigned}}api.request(
+{{indent}}{{#assigned}}{{var}} = {{/assigned}}{{client}}.request(
 {{#arguments}}
 {{indent}}    {{.}},
 {{/arguments}}
