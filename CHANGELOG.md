@@ -7,6 +7,13 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187, E1's last criterion): a step of the test model may name its own `role`; without one it acts
+  as its chain, and models written before it read and generate as they did. All four targets send that call with
+  that role's `TESTFORGE_ROLE_<ROLE>_TOKEN`, cleanup steps included; `TestModelDiff` reports a changed role of a step
+  or a chain as `RISKY`. The generator sets none: who may do what, the expected statuses and the read after a
+  refused write are the reviewer's, and the README says why a 403 alone proves little.
+  `BusinessDraftReproductionExampleTest` reproduces the business-security example from a reviewed model: green on
+  the API that keeps its rules, red on the one that lets anybody read an order and changes a price it refused.
 - smoke-tests/library-consumer: `PublishedTestgenSmokeTest` consumes module-testgen from its published JAR and POM
   (#187, E1): off by default, the Java target compiled by `javac` against the published module-http and
   module-auth, the Python, TypeScript and k6 targets rendered from the templates in the JAR, JMustache brought by

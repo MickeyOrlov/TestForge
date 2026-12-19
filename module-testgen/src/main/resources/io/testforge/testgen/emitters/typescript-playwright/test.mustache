@@ -8,7 +8,9 @@
 {{/imports}}
 
 test({{chainLiteral}}, async ({ client }) => {
-  const api = await client({{roleArgument}});
+{{#clients}}
+  const {{var}} = await client({{roleArgument}});
+{{/clients}}
 {{#usesUnique}}
   const unique = randomUUID();
 {{/usesUnique}}

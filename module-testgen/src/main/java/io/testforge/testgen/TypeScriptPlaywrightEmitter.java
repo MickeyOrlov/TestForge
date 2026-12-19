@@ -82,7 +82,7 @@ public final class TypeScriptPlaywrightEmitter {
     }
 
     public EmitReport emit(TestModel model, Path outputDir) {
-        for (String role : model.roles()) {
+        for (String role : TestModel.roles(model.roles(), model.chains())) {
             if (!ROLE.matcher(role).matches()) {
                 throw new IllegalArgumentException("Role " + TypeScriptText.literal(role)
                         + " cannot name an environment variable: use letters, digits, '-' and '_'");
@@ -143,20 +143,25 @@ public final class TypeScriptPlaywrightEmitter {
                         name -> EmitterFiles.unique(TypeScriptText.name(name), used));
             }
         }
+        Map<String, String> clients = EmitterFiles.clients(chain, TypeScriptText::name, used);
         boolean hasCleanup = !chain.cleanup().isEmpty();
         Uses main = new Uses();
         Uses cleanupUses = new Uses();
         List<Map<String, Object>> steps = new ArrayList<>();
         for (Step step : chain.steps()) {
-            steps.add(step(model, step, captureVars, used, hasCleanup ? 4 : 2, false, main));
+            steps.add(step(model, step, clients.get(chain.roleOf(step)), captureVars, used, hasCleanup ? 4 : 2,
+                    false, main));
         }
         List<Map<String, Object>> cleanup = new ArrayList<>();
         for (Step step : chain.cleanup()) {
-            cleanup.add(step(model, step, captureVars, used, 2, true, cleanupUses));
+            cleanup.add(step(model, step, clients.get(chain.roleOf(step)), captureVars, used, 2, true, cleanupUses));
         }
 
-        List<String> parameters = new ArrayList<>(List.of("api: APIRequestContext"));
-        List<String> arguments = new ArrayList<>(List.of("api"));
+        // the clients its own steps act through, and no other: tsc refuses an unused parameter
+        List<String> arguments = new ArrayList<>(chain.cleanup().stream().map(chain::roleOf).map(clients::get)
+                .distinct().toList());
+        List<String> parameters = new ArrayList<>(arguments.stream().map(name -> name + ": APIRequestContext")
+                .toList());
         if (cleanupUses.unique) {
             parameters.add("unique: string");
             arguments.add("unique");
@@ -191,7 +196,8 @@ public final class TypeScriptPlaywrightEmitter {
         Map<String, Object> view = new HashMap<>();
         view.put("chainLiteral", TypeScriptText.literal(chain.id()));
         view.put("imports", imports);
-        view.put("roleArgument", chain.role() == null ? "" : TypeScriptText.literal(chain.role()));
+        view.put("clients", clients.entrySet().stream().map(client -> Map.of("var", client.getValue(),
+                "roleArgument", client.getKey() == null ? "" : TypeScriptText.literal(client.getKey()))).toList());
         view.put("marker", REVIEW_MARKER);
         view.put("usesUnique", unique);
         view.put("captures", captureVars.values().stream().map(name -> Map.of("var", name)).toList());
@@ -207,8 +213,8 @@ public final class TypeScriptPlaywrightEmitter {
         return view;
     }
 
-    private Map<String, Object> step(TestModel model, Step step, Map<String, String> captureVars, Set<String> used,
-            int indent, boolean cleanup, Uses uses) {
+    private Map<String, Object> step(TestModel model, Step step, String client, Map<String, String> captureVars,
+            Set<String> used, int indent, boolean cleanup, Uses uses) {
         Operation operation = model.operation(step.operation()).orElseThrow(() ->
                 new IllegalArgumentException(step.id() + ": operation " + step.operation() + " is not in the model"));
         String var = EmitterFiles.unique(TypeScriptText.name(operation.operationId()), used);
@@ -325,6 +331,7 @@ public final class TypeScriptPlaywrightEmitter {
         Map<String, Object> view = new HashMap<>();
         view.put("indent", " ".repeat(guarded ? indent + 2 : indent));
         view.put("var", var);
+        view.put("client", client);
         // a response nothing reads is not bound to a name: tsc refuses the unused local
         view.put("assigned", reviewed || !captures.isEmpty() || !invariants.isEmpty());
         view.put("inputReviews", inputReviews);

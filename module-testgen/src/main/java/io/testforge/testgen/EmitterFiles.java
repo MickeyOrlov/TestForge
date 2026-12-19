@@ -5,8 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.samskivert.mustache.Mustache;
+import io.testforge.testgen.TestModel.Chain;
 import io.testforge.testgen.TestModel.Mock;
 import io.testforge.testgen.TestModel.Operation;
+import io.testforge.testgen.TestModel.Step;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -16,9 +18,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -149,6 +155,22 @@ final class EmitterFiles {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to clear " + directory, e);
         }
+    }
+
+    /**
+     * The variable each role of a chain sends its requests through: {@code api} for the chain's own role, one more
+     * for every other role a step names. Only roles some step acts as: an unused client fails the target's lint.
+     */
+    static Map<String, String> clients(Chain chain, UnaryOperator<String> name, Set<String> used) {
+        Map<String, String> clients = new LinkedHashMap<>();
+        for (Step step : chain.allSteps()) {
+            String role = chain.roleOf(step);
+            if (!clients.containsKey(role)) {
+                clients.put(role, Objects.equals(role, chain.role()) ? "api"
+                        : unique(name.apply("api-" + role), used));
+            }
+        }
+        return clients;
     }
 
     static String unique(String name, Set<String> used) {

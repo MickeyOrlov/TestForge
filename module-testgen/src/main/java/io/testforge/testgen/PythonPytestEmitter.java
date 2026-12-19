@@ -78,7 +78,7 @@ public final class PythonPytestEmitter {
     }
 
     public EmitReport emit(TestModel model, Path outputDir) {
-        for (String role : model.roles()) {
+        for (String role : TestModel.roles(model.roles(), model.chains())) {
             if (!ROLE.matcher(role).matches()) {
                 throw new IllegalArgumentException("Role " + PythonText.literal(role)
                         + " cannot name an environment variable: use letters, digits, '-' and '_'");
@@ -130,22 +130,28 @@ public final class PythonPytestEmitter {
                         name -> EmitterFiles.unique(PythonText.name(name), used));
             }
         }
+        Map<String, String> clients = EmitterFiles.clients(chain, PythonText::name, used);
         boolean hasCleanup = !chain.cleanup().isEmpty();
         boolean[] usesUnique = {hasCleanup};
         List<Map<String, Object>> steps = new ArrayList<>();
         for (Step step : chain.steps()) {
-            steps.add(step(model, step, captureVars, used, hasCleanup ? 8 : 4, false, usesUnique));
+            steps.add(step(model, step, clients.get(chain.roleOf(step)), captureVars, used, hasCleanup ? 8 : 4,
+                    false, usesUnique));
         }
         List<Map<String, Object>> cleanup = new ArrayList<>();
         for (Step step : chain.cleanup()) {
-            cleanup.add(step(model, step, captureVars, used, 4, true, usesUnique));
+            cleanup.add(step(model, step, clients.get(chain.roleOf(step)), captureVars, used, 4, true, usesUnique));
         }
-        List<String> arguments = new ArrayList<>(List.of("api", "unique"));
+        // the cleanup gets the clients its own steps act through, then the per-run suffix and everything captured
+        List<String> arguments = new ArrayList<>(chain.cleanup().stream().map(chain::roleOf).map(clients::get)
+                .distinct().toList());
+        arguments.add("unique");
         arguments.addAll(captureVars.values());
         Map<String, Object> view = new HashMap<>();
         view.put("chainLiteral", PythonText.literal(chain.id()));
         view.put("functionName", module);
-        view.put("roleArgument", chain.role() == null ? "" : PythonText.literal(chain.role()));
+        view.put("clients", clients.entrySet().stream().map(client -> Map.of("var", client.getValue(),
+                "roleArgument", client.getKey() == null ? "" : PythonText.literal(client.getKey()))).toList());
         view.put("marker", REVIEW_MARKER);
         view.put("usesUnique", usesUnique[0]);
         view.put("captures", captureVars.values().stream().map(name -> Map.of("var", name)).toList());
@@ -156,8 +162,8 @@ public final class PythonPytestEmitter {
         return view;
     }
 
-    private Map<String, Object> step(TestModel model, Step step, Map<String, String> captureVars, Set<String> used,
-            int indent, boolean cleanup, boolean[] usesUnique) {
+    private Map<String, Object> step(TestModel model, Step step, String client, Map<String, String> captureVars,
+            Set<String> used, int indent, boolean cleanup, boolean[] usesUnique) {
         Operation operation = model.operation(step.operation()).orElseThrow(() ->
                 new IllegalArgumentException(step.id() + ": operation " + step.operation() + " is not in the model"));
         String var = EmitterFiles.unique(PythonText.name(operation.operationId()), used);
@@ -248,6 +254,7 @@ public final class PythonPytestEmitter {
         Map<String, Object> view = new HashMap<>();
         view.put("indent", " ".repeat(guarded ? indent + 4 : indent));
         view.put("var", var);
+        view.put("client", client);
         // a response nothing reads is not bound to a name: the lint would refuse the unused local
         view.put("assigned", reviewed || !captures.isEmpty() || !invariants.isEmpty());
         view.put("inputReviews", inputReviews);

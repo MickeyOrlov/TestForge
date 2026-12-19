@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpServer;
 
 import io.testforge.api.discovery.ApiSpecSource;
 import io.testforge.api.discovery.OpenApiSpecParser;
@@ -26,16 +25,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** OpenAPI -> generated draft -> explicit project policy -> real role-specific execution. */
 class BusinessScenarioGenerationExampleTest {
@@ -58,60 +53,8 @@ class BusinessScenarioGenerationExampleTest {
                         .parse(
                                 new ApiSpecSource(
                                         "orders", "classpath:security/orders-linked.openapi.json"));
-        Map<String, Integer> orders = new HashMap<>();
-        List<String> ids = new ArrayList<>();
-        var count = new AtomicInteger();
         String token = "synthetic-owner-" + UUID.randomUUID();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext(
-                "/orders",
-                e -> {
-                    count.incrementAndGet();
-                    boolean owner =
-                            ("Bearer " + token)
-                                    .equals(e.getRequestHeaders().getFirst("Authorization"));
-                    String path = e.getRequestURI().getPath();
-                    String id = path.substring(path.lastIndexOf('/') + 1);
-                    int status = 200;
-                    String body = "{}";
-                    if (e.getRequestMethod().equals("POST") && path.equals("/orders")) {
-                        id = UUID.randomUUID().toString();
-                        ids.add(id);
-                        orders.put(id, 50);
-                        status = 201;
-                        body = "{\"id\":\"" + id + "\",\"price\":50}";
-                    } else if (!orders.containsKey(id)) status = 404;
-                    else
-                        switch (e.getRequestMethod()) {
-                            case "GET" -> {
-                                if (!owner && !broken) status = 403;
-                                else
-                                    body =
-                                            "{\"id\":\""
-                                                    + id
-                                                    + "\",\"price\":"
-                                                    + orders.get(id)
-                                                    + "}";
-                            }
-                            case "PATCH" -> {
-                                status = 403;
-                                if (broken) orders.put(id, 0);
-                            }
-                            case "DELETE" -> {
-                                orders.remove(id);
-                                status = 204;
-                            }
-                            default -> status = 405;
-                        }
-                    e.getRequestBody().readAllBytes();
-                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                    e.getResponseHeaders().add("Content-Type", "application/json");
-                    e.sendResponseHeaders(status, status == 204 ? -1 : bytes.length);
-                    if (status != 204) e.getResponseBody().write(bytes);
-                    e.close();
-                });
-        server.start();
-        try {
+        try (var server = new OwnedOrdersServer(token, broken)) {
             new ApplicationContextRunner()
                     .withConfiguration(
                             AutoConfigurations.of(
@@ -120,7 +63,7 @@ class BusinessScenarioGenerationExampleTest {
                                     TestForgeAuthAutoConfiguration.class,
                                     TestForgeSecurityAutoConfiguration.class))
                     .withPropertyValues(
-                            "forge.http.base-url=http://127.0.0.1:" + server.getAddress().getPort(),
+                            "forge.http.base-url=" + server.url(),
                             "forge.security.output-dir=" + dir,
                             "forge.security.business.enabled=true",
                             "forge.security.business.test-environment=true",
@@ -160,7 +103,7 @@ class BusinessScenarioGenerationExampleTest {
                                 var generated =
                                         context.getBean(BusinessScenarioGenerator.class)
                                                 .generate(document, seeds);
-                                assertThat(count).hasValue(0);
+                                assertThat(server.calls).isEmpty();
                                 for (var draft : generated.drafts()) {
                                     assertThat(draft.status()).isEqualTo("needs_review");
                                     assertThatThrownBy(
@@ -232,8 +175,8 @@ class BusinessScenarioGenerationExampleTest {
                                                             .complete())
                                             .isTrue();
                                 }
-                                assertThat(orders).isEmpty();
-                                assertThat(ids).hasSize(2);
+                                assertThat(server.orders).isEmpty();
+                                assertThat(server.ids).hasSize(2);
                                 var gate = context.getBean(SecurityRunner.class);
                                 if (broken) {
                                     assertThat(gate.run().findings()).hasSize(2);
@@ -244,13 +187,11 @@ class BusinessScenarioGenerationExampleTest {
                                     for (Path file : files.filter(Files::isRegularFile).toList()) {
                                         String artifact = Files.readString(file);
                                         assertThat(artifact).doesNotContain(token);
-                                        for (String observedId : ids)
+                                        for (String observedId : server.ids)
                                             assertThat(artifact).doesNotContain(observedId);
                                     }
                                 }
                             });
-        } finally {
-            server.stop(0);
         }
     }
 }
