@@ -179,6 +179,7 @@ public final class JavaJunitEmitter {
         view.put("hasRole", chain.role() != null);
         view.put("roleLiteral", chain.role() == null ? "" : JavaText.literal(chain.role()));
         view.put("marker", REVIEW_MARKER);
+        view.put("chainNeeds", chain.needs().stream().map(JavaText::literal).toList());
         view.put("captures", captureVars.values().stream().map(name -> Map.of("var", name)).toList());
         view.put("hasCleanup", hasCleanup);
         view.put("steps", steps);
@@ -289,6 +290,7 @@ public final class JavaJunitEmitter {
                 : " (documented: " + String.join(", ", check.documentedStatuses()) + ")")));
         view.put("captures", captures);
         view.put("invariants", invariants);
+        view.put("needs", step.needs().stream().map(JavaText::literal).toList());
         view.put("guarded", guarded);
         view.put("guard", String.join(" && ", guard));
         return view;

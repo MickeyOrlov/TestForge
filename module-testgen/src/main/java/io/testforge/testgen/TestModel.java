@@ -200,12 +200,21 @@ public record TestModel(
      * @param role the role of every step that names none, or absent for the default
      * @param steps in order
      * @param cleanup run after the steps however they ended, for what the steps created
+     * @param needs what a person has to settle before the first call, one line each, in addition to inputs and
+     *        statuses; a generated test fails on each until it is removed. Absent when there is nothing
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Chain(String id, String source, String role, List<Step> steps, List<Step> cleanup) {
+    public record Chain(String id, String source, String role, List<Step> steps, List<Step> cleanup,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> needs) {
         public Chain {
             steps = copy(steps);
             cleanup = copy(cleanup);
+            needs = copy(needs);
+        }
+
+        /** A chain that asks for nothing beyond its inputs and statuses. */
+        public Chain(String id, String source, String role, List<Step> steps, List<Step> cleanup) {
+            this(id, source, role, steps, cleanup, null);
         }
 
         @JsonIgnore
@@ -222,20 +231,29 @@ public record TestModel(
     /**
      * One call.
      *
-     * @param id {@code <chain>.<n>}, unique in the model; checks and inputs refer to it
+     * @param id {@code <chain>.<n>}, or {@code <chain>.<step>} from a scenario draft; unique in the model, checks and
+     *        inputs refer to it
      * @param operation an {@link Operation#id()}
      * @param bindings where each parameter's value comes from
      * @param body the {@link Input#name()} of the request body, or absent
      * @param captures values read from the response for later steps
      * @param role the role this call acts as, or absent for the chain's ({@link Chain#roleOf}). Only a person
      *        sets it: who may do what is never read from a document
+     * @param needs what a person has to settle about this call, as {@link Chain#needs()}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures,
-            String role) {
+            String role, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> needs) {
         public Step {
             bindings = copy(bindings);
             captures = copy(captures);
+            needs = copy(needs);
+        }
+
+        /** A step that asks for nothing beyond its inputs and statuses. */
+        public Step(String id, String operation, List<Binding> bindings, String body, List<Capture> captures,
+                String role) {
+            this(id, operation, bindings, body, captures, role, null);
         }
 
         /** A step acting as its chain does. */

@@ -168,7 +168,8 @@
         "source": { "type": "string" },
         "role": { "type": "string", "description": "The role of every step that names none. Absent: the default role." },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
-        "cleanup": { "type": "array", "items": { "$ref": "#/$defs/step" } }
+        "cleanup": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "needs": { "$ref": "#/$defs/needs" }
       }
     },
     "step": {
@@ -203,8 +204,14 @@
               "pointer": { "type": "string", "pattern": "^(/.*)?$" }
             }
           }
-        }
+        },
+        "needs": { "$ref": "#/$defs/needs" }
       }
+    },
+    "needs": {
+      "description": "What a person has to settle in addition to inputs and statuses: on a chain before its first call, on a step about that call. A generated test fails on each line until it is removed.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
     },
     "input": {
       "type": "object",

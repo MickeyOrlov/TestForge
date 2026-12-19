@@ -21,3 +21,6 @@
 {{#invariants}}
 {{indent}}expect(await capture({{response}}, {{pointer}}), {{message}}).toBe({{expected}});
 {{/invariants}}
+{{#needs}}
+{{indent}}review({{.}});
+{{/needs}}

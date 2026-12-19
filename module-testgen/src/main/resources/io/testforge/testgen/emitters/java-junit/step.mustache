@@ -28,3 +28,6 @@
 {{#invariants}}
 {{indent}}Assertions.assertEquals({{expected}}, {{response}}.jsonPath().getString({{path}}), {{message}});
 {{/invariants}}
+{{#needs}}
+{{indent}}review({{.}});
+{{/needs}}

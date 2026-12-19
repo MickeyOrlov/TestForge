@@ -22,9 +22,9 @@ observed values and no credentials, and validates against
 
 | Section | What it holds |
 |---|---|
-| `provenance` | the generator and every source: `openapi` (a spec of `forge.api-discovery.specs`), `recipe` / `scenario` (from `./forge`), `manual` |
+| `provenance` | the generator and every source: `openapi` (a spec of `forge.api-discovery.specs`), `recipe` (from `./forge`), `scenario` (from `./forge`, or a [draft of module-security](#drafts-from-module-security)), `manual` |
 | `api` | the operations: method, path template, parameters, request body, documented responses; schemas as types only |
-| `chains` | one generated test each: steps, a cleanup, captures (`/id` of the created object) and bindings (`taskId` ← that capture) |
+| `chains` | one generated test each: steps, a cleanup, captures (`/id` of the created object) and bindings (`taskId` ← that capture); optional `needs`, on a chain or a step: what else a person has to settle, each line a review marker until it is removed |
 | `roles` | the roles chains act as; a chain names one, and a step may name another for its own call; tokens are configured, never stored |
 | `inputs` | values no step produced: synthetic placeholders shaped by the schema, `${unique}` for a per-run suffix; `needsReview` when only a person can say which object |
 | `checks` | per step: `expectedStatuses` (empty until reviewed), `documentedStatuses` (for the reviewer), `invariants` (a response value equals a capture) |
@@ -68,13 +68,65 @@ questions about access are a person's to add to the model before the tests are e
 ]
 ```
 
-**A 403 alone proves little.** It says what the server answered, not what it did. The drafted chain reads, then
-writes, and never looks again, so a server that answers 403 and changes the price anyway passes it. Only the read
-after the write catches it, and the draft does not say that it is missing.
+**A 403 alone proves little.** It says what the server answered, not what it did. A chain built from the document
+reads, then writes, and never looks again, so a server that answers 403 and changes the price anyway passes it. Only
+the read after the write catches it, and that chain does not say it is missing: a document has no rights in it to ask
+about. A draft from module-security does: it has the read, and a review marker for what that read must still show.
 
 Each role's token comes from `TESTFORGE_ROLE_<ROLE>_TOKEN`. The scaffold that names them is written once: give a
 project you already have a new role and add its line there yourself (`testforge-generated.properties` for Java,
 `load-settings.yml` for k6; Python and TypeScript read the variable directly).
+
+### Drafts from module-security
+
+[`BusinessScenarioGenerator`](../docs/business-scenario-generation.md) turns a document and a few seeds — who owns
+the object, who else tries what — into drafts. Name the file it wrote and each draft becomes a test in every target:
+
+```yaml
+forge:
+  testgen:
+    scenario-drafts:
+      orders: build/security/scenario-drafts/business-scenario-drafts.json   # by spec id, from the same document
+```
+
+| In the draft | In the test model |
+|---|---|
+| draft `foreign-read` | chain `scenario.foreign-read`, a source of kind `scenario`; `ScenarioForeignReadTest`, `test_scenario_foreign_read.py`, `scenario-foreign-read.spec.ts` |
+| `CONTROL`, `PROBE`, `VERIFY` steps, cleanup | steps in the same order, `scenario.foreign-read.probe`; cleanup |
+| the role of each step | the step's `role`: here it comes from the seed a person wrote |
+| captures and `${…}` names | captures, bindings and inputs, every input `needsReview` |
+| empty statuses | empty `expectedStatuses`: neither the phase nor the kind of check says 403 |
+| `needs` | a review marker each: at its call, or before the first call when it is about the whole test or its cleanup |
+
+Nothing is sent until the markers before the first call and on its inputs are gone. The one to take most care with
+stands at the read after the write:
+
+```java
+review("what GET /orders/{id} must still show after PATCH /orders/{id} as owner, compared with the read before it: …");
+```
+
+Answer it in the generated test, or in the model before the test is first written: a capture at the `owner-control`
+step (`{"name": "before", "pointer": "/price"}`), an invariant in the check of `verify`, and the line removed from
+the step's `needs`.
+
+`report.md` (and `scenarios` in `--json`) lists every draft: the calls it makes, or why it is `blocked` and gives no
+test, and what the model has no field for:
+
+- the whole body the draft keeps as `before`: the model captures single fields;
+- tenant aliases, fields that must be absent, isolation of a collection, typed business invariants: each is a review
+  marker too, and is written in the generated test by hand;
+- a request that sends a whole earlier response body, or any captured value as its body: such a draft is `blocked`.
+
+The file is read strictly, as untrusted input: another format version, an id twice, an unknown field, a value where
+`${…}` belongs, statuses or assertions somebody filled in, or an operation the document does not have refuse the
+whole file, and nothing is generated for that spec. A suite a person reviewed is for `BusinessSecurityRunner`.
+
+That runner also has a host allowlist and write switches; generated tests do not. They write to whatever
+`TESTFORGE_BASE_URL` names, so point it at a test environment. They earn no security coverage either: that stays with
+module-security.
+
+No load mix gets these chains by itself, since they write. Added by a person, they run under k6 with its limit: a
+foreign read breaks the step, a value that should not have changed is only reported.
 
 ## What changed for tests
 
@@ -341,6 +393,7 @@ forge:
     base-package: com.example.tests.generated
     role: owner                          # optional; unset, chains act as the default role
     specs: []                            # empty = every spec above
+    scenario-drafts: {}                  # <spec>: a business-scenario-drafts.json of module-security; none by default
     check: true                          # the target's own check after writing (javac; Python syntax, import, lint; tsc, playwright --list; k6 inspect)
     model-baseline-dir:                  # <spec>/test-model.json of the last accepted generation; unset = previous run
     fail-on-breaking-changes: false
@@ -354,7 +407,8 @@ testforge-testgen --config testgen.yml [--set key=value]... [--json]
 ```
 
 The YAML holds the same `forge.api-discovery.specs` and `forge.testgen.*`; a `--set` key without `forge.` is a
-`forge.testgen.` key (`--set targets=python-pytest,k6-load`). It prints `report.md`, or the report as one JSON
+`forge.testgen.` key (`--set targets=python-pytest,k6-load`,
+`--set scenario-drafts.orders=drafts/business-scenario-drafts.json`). It prints `report.md`, or the report as one JSON
 line with `--json`, and exits 0 when every spec was generated and every check passed or could not run, 1 when a
 spec or a check failed, 2 when there was nothing to generate or the configuration could not be read, 64 on a wrong
 command line.
@@ -374,7 +428,7 @@ changed for tests. Promoting a
 baseline is copying the new `test-model.json` into `model-baseline-dir` in a
 reviewed change, never a side effect of generation.
 
-The runner reads documents only; it sends no request to any system. The
+The runner reads documents and draft files only; it sends no request to any system. The
 template engine is JMustache —
 [docs/toolbox-decisions.md §4](../docs/toolbox-decisions.md#4-the-template-engine-of-the-test-emitters-187-e0).
 
@@ -403,7 +457,10 @@ The examples:
   an order read by another role, and a refused price change read back. The reviewed tests pass the API that keeps
   its rules and fail on both counts against the one that does not. Java in the default build; Python, TypeScript
   and k6 with `TESTFORGE_PYTHON`, `TESTFORGE_NODE_MODULES` and `TESTFORGE_K6`.
-- `PythonTestGenerationExampleTest` does the same with pytest in its own
+- `ScenarioDraftTestsExampleTest` gets there from module-security's drafts: the two seeds of its example, the file
+  the generator writes, the model, the tests. Unreviewed they fail on their markers and send nothing; reviewed they
+  tell the same two APIs apart, in the same targets. Every kind of draft the generator writes is read.
+- `PythonTestGenerationExampleTest` does with pytest what the first one does, in its own
   process, then runs the reviewed chain through `testforge run` and the quality
   gate: functional, contracts and api-coverage PASS. Its live part needs a
   Python with pytest and httpx (`TESTFORGE_PYTHON`, else `python3`); without

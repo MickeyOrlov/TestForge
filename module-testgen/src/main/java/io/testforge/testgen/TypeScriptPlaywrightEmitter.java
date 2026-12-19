@@ -199,6 +199,9 @@ public final class TypeScriptPlaywrightEmitter {
         view.put("clients", clients.entrySet().stream().map(client -> Map.of("var", client.getValue(),
                 "roleArgument", client.getKey() == null ? "" : TypeScriptText.literal(client.getKey()))).toList());
         view.put("marker", REVIEW_MARKER);
+        // a list to loop over: after a bare review(...), which returns never, tsc holds the rest to be unreachable
+        view.put("hasChainNeeds", !chain.needs().isEmpty());
+        view.put("chainNeeds", chain.needs().stream().map(TypeScriptText::literal).toList());
         view.put("usesUnique", unique);
         view.put("captures", captureVars.values().stream().map(name -> Map.of("var", name)).toList());
         view.put("hasCleanup", hasCleanup);
@@ -208,7 +211,7 @@ public final class TypeScriptPlaywrightEmitter {
         view.put("cleanupArguments", String.join(", ", arguments));
         view.put("usesCapture", capture);
         view.put("usesExpectStatus", expectStatus);
-        view.put("usesReview", main.review || cleanupUses.review);
+        view.put("usesReview", main.review || cleanupUses.review || !chain.needs().isEmpty());
         view.put("usesRequired", main.required || cleanupUses.required);
         return view;
     }
@@ -322,11 +325,8 @@ public final class TypeScriptPlaywrightEmitter {
             uses.capture = true;
             uses.expect = true;
         }
-        if (reviewed) {
-            uses.expectStatus = true;
-        } else {
-            uses.review = true;
-        }
+        uses.expectStatus |= reviewed;
+        uses.review |= !reviewed || !step.needs().isEmpty();
         boolean guarded = cleanup && !guard.isEmpty();
         Map<String, Object> view = new HashMap<>();
         view.put("indent", " ".repeat(guarded ? indent + 2 : indent));
@@ -346,6 +346,7 @@ public final class TypeScriptPlaywrightEmitter {
                 : " (documented: " + String.join(", ", check.documentedStatuses()) + ")")));
         view.put("captures", captures);
         view.put("invariants", invariants);
+        view.put("needs", step.needs().stream().map(TypeScriptText::literal).toList());
         view.put("guarded", guarded);
         view.put("guard", String.join(" && ", guard));
         return view;

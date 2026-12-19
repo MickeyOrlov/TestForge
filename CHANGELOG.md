@@ -7,6 +7,16 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-testgen (#187): the drafts module-security's `BusinessScenarioGenerator` writes become tests in Java,
+  Python, TypeScript and k6. `forge.testgen.scenario-drafts.<spec>` names the `business-scenario-drafts.json` of a
+  spec, in the runner and in `testforge-testgen`; without it the output is what it was. Each draft is one more chain
+  of the test model, with the seed's roles, the captures and the cleanup. Nothing is answered for the reviewer:
+  statuses stay empty, and all the draft `needs` is a review marker — new optional `needs` of a chain and a step —
+  the question what the read after a write must still show included. A blocked draft gives no test and `report.md`
+  says why, as it says what the model cannot hold; a file that is not what the generator writes, or calls an
+  operation the document does not have, is refused whole. No dependency between the two modules: the file is the
+  interface. `ScenarioDraftTestsExampleTest` takes the two seeds of the business-security example to tests: they
+  fail unreviewed and send nothing, reviewed they pass the API that keeps its rules and catch the one that does not.
 - module-testgen (#187, E1's last criterion): a step of the test model may name its own `role`; without one it acts
   as its chain, and models written before it read and generate as they did. All four targets send that call with
   that role's `TESTFORGE_ROLE_<ROLE>_TOKEN`, cleanup steps included; `TestModelDiff` reports a changed role of a step

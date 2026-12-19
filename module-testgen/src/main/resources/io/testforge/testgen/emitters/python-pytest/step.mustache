@@ -21,3 +21,6 @@
 {{#invariants}}
 {{indent}}assert _capture({{response}}, {{pointer}}) == {{expected}}, {{message}}
 {{/invariants}}
+{{#needs}}
+{{indent}}_review({{.}})
+{{/needs}}
