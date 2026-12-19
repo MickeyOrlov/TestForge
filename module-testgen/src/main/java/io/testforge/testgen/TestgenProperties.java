@@ -1,6 +1,7 @@
 package io.testforge.testgen;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
@@ -19,6 +20,8 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param python the interpreter of the Python target's check, a name on the PATH or a path (default {@code python3})
  * @param node the Node.js of the TypeScript target's check, a name on the PATH or a path (default {@code node})
  * @param k6 the k6 of the load target's check, a name on the PATH or a path (default {@code k6})
+ * @param scenarioDrafts by spec id, the {@code business-scenario-drafts.json} module-security wrote from that
+ *        document, whose drafts become tests too ({@link ScenarioDrafts}); none by default
  */
 @ConfigurationProperties(prefix = "forge.testgen")
 public record TestgenProperties(
@@ -33,7 +36,8 @@ public record TestgenProperties(
         List<String> targets,
         String python,
         String node,
-        String k6) {
+        String k6,
+        Map<String, String> scenarioDrafts) {
 
     /** The emitters this version has. */
     public static final List<String> TARGETS = List.of(JavaJunitEmitter.TARGET, PythonPytestEmitter.TARGET,
@@ -84,9 +88,10 @@ public record TestgenProperties(
         if (k6 == null || k6.isBlank()) {
             k6 = K6LoadEmitter.DEFAULT_K6;
         }
+        scenarioDrafts = scenarioDrafts == null ? Map.of() : Map.copyOf(scenarioDrafts);
     }
 
     public TestgenProperties(Boolean enabled, String outputDir, String basePackage) {
-        this(enabled, outputDir, basePackage, null, null, null, null, null, null, null, null, null);
+        this(enabled, outputDir, basePackage, null, null, null, null, null, null, null, null, null, null);
     }
 }

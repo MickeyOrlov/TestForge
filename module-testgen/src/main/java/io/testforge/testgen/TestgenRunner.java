@@ -22,7 +22,8 @@ import java.util.TreeMap;
  * {@code <output-dir>/<spec>/java-junit/}, {@code <output-dir>/<spec>/python-pytest/} and
  * {@code <output-dir>/<spec>/typescript-playwright/}; the {@code k6-load} target writes a load script for
  * module-load to {@code <output-dir>/<spec>/k6-load/}.
- * Reads only the documents; sends no request to any system.
+ * Reads only the documents, and the scenario drafts {@code forge.testgen.scenario-drafts} names; sends no request
+ * to any system.
  */
 public class TestgenRunner {
 
@@ -44,6 +45,12 @@ public class TestgenRunner {
         for (String wanted : properties.specs()) {
             if (!discovery.specs().containsKey(wanted)) {
                 throw new IllegalStateException("forge.testgen.specs names " + wanted
+                        + ", which is not under forge.api-discovery.specs");
+            }
+        }
+        for (String wanted : properties.scenarioDrafts().keySet()) {
+            if (!discovery.specs().containsKey(wanted)) {
+                throw new IllegalStateException("forge.testgen.scenario-drafts names " + wanted
                         + ", which is not under forge.api-discovery.specs");
             }
         }
@@ -91,6 +98,19 @@ public class TestgenRunner {
             return new TestgenReport.Spec(id, null, null, 0, null, List.of(), List.of(),
                     "the document could not be read: " + e.getMessage());
         }
+        List<ScenarioDrafts.Outcome> scenarios = List.of();
+        String drafts = properties.scenarioDrafts().get(id);
+        if (drafts != null) {
+            try {
+                ScenarioDrafts.Merged merged = ScenarioDrafts.read(Path.of(drafts)).addTo(model, id);
+                model = merged.model();
+                scenarios = merged.outcomes();
+            } catch (IllegalArgumentException e) {
+                // nothing is written for the spec: half of a draft file would look like all of it
+                return new TestgenReport.Spec(id, null, null, 0, null, List.of(), List.of(),
+                        "the scenario drafts could not be used: " + e.getMessage());
+            }
+        }
         Path modelFile = dir.resolve(MODEL_FILE);
         Path baseline = properties.modelBaselineDir() == null ? modelFile
                 : Path.of(properties.modelBaselineDir()).resolve(id).resolve(MODEL_FILE);
@@ -123,7 +143,7 @@ public class TestgenRunner {
         String failure = properties.failOnBreakingChanges() && !breaking.isEmpty()
                 ? breaking.size() + " change(s) break tests built on " + comparedWith : null;
         return new TestgenReport.Spec(id, modelFile.toString(), model.review().status(), needs(model), comparedWith,
-                changes, emits, failure);
+                changes, emits, failure, scenarios);
     }
 
     private static int needs(TestModel model) {
@@ -142,6 +162,16 @@ public class TestgenRunner {
             if (spec.review() != null) {
                 out.append("- review: ").append(spec.review()).append(", ").append(spec.needs())
                         .append(" item(s) to fill in\n");
+            }
+            for (ScenarioDrafts.Outcome scenario : spec.scenarios()) {
+                boolean blocked = scenario.chain() == null;
+                out.append("- scenario draft ").append(scenario.id()).append(": ")
+                        .append(blocked ? "**blocked**, no test" : scenario.status());
+                if (!scenario.calls().isEmpty()) {
+                    out.append(" — ").append(String.join(" → ", scenario.calls()));
+                }
+                out.append('\n');
+                scenario.notes().forEach(note -> out.append("  - ").append(note).append('\n'));
             }
             for (EmitReport emit : spec.emits()) {
                 out.append("- ").append(emit.target()).append(": ").append(emit.written().size()).append(" written, ")

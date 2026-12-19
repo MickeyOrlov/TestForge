@@ -188,6 +188,7 @@ public final class K6LoadEmitter {
                     ? chain.id().substring(chain.source().length() + 1) : chain.id();
             String function = EmitterFiles.unique(TypeScriptText.name(local), top);
             Uses uses = new Uses();
+            chain.needs().stream().map(TypeScriptText::literal).forEach(uses.reviews::add);
             functions.add(chain(model, chain, function, uses));
             reviews.addAll(uses.reviews);
             mix.add(Map.of("weight", weights.get(i), "function", function));
@@ -299,6 +300,7 @@ public final class K6LoadEmitter {
                     + (check == null || check.documentedStatuses().isEmpty() ? ""
                     : " (documented: " + String.join(", ", check.documentedStatuses()) + ")")));
         }
+        step.needs().stream().map(TypeScriptText::literal).forEach(uses.reviews::add);
         List<Map<String, Object>> captures = new ArrayList<>();
         for (Capture capture : step.captures()) {
             captures.add(Map.of(

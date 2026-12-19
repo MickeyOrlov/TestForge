@@ -30,7 +30,7 @@ public final class TestModelReview {
 
     static ReviewItem assess(TestModel model, Chain chain) {
         List<String> blocked = new ArrayList<>();
-        List<String> needs = new ArrayList<>();
+        List<String> needs = new ArrayList<>(chain.needs());
         for (Step step : chain.allSteps()) {
             Optional<Operation> found = model.operation(step.operation());
             if (found.isEmpty()) {
@@ -58,6 +58,7 @@ public final class TestModelReview {
                 needs.add("expected status of " + operation.call() + (check == null || check.documentedStatuses()
                         .isEmpty() ? "" : " (documented: " + String.join(", ", check.documentedStatuses()) + ")"));
             }
+            needs.addAll(step.needs());
         }
         if (!blocked.isEmpty()) {
             return new ReviewItem(chain.id(), Review.BLOCKED, blocked);

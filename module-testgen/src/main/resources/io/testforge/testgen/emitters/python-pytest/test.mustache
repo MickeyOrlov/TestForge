@@ -22,6 +22,9 @@ def {{functionName}}(client):
 {{#captures}}
     {{var}} = None
 {{/captures}}
+{{#chainNeeds}}
+    _review({{.}})
+{{/chainNeeds}}
 {{#hasCleanup}}
     try:
 {{/hasCleanup}}

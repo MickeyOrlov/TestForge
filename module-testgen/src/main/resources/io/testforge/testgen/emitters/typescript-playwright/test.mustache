@@ -17,6 +17,15 @@ test({{chainLiteral}}, async ({ client }) => {
 {{#captures}}
   let {{var}}: string | undefined = undefined;
 {{/captures}}
+{{#hasChainNeeds}}
+  for (const owed of [
+{{#chainNeeds}}
+    {{.}},
+{{/chainNeeds}}
+  ]) {
+    review(owed);
+  }
+{{/hasChainNeeds}}
 {{#hasCleanup}}
   try {
 {{/hasCleanup}}

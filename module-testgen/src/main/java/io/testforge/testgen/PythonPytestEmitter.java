@@ -153,6 +153,7 @@ public final class PythonPytestEmitter {
         view.put("clients", clients.entrySet().stream().map(client -> Map.of("var", client.getValue(),
                 "roleArgument", client.getKey() == null ? "" : PythonText.literal(client.getKey()))).toList());
         view.put("marker", REVIEW_MARKER);
+        view.put("chainNeeds", chain.needs().stream().map(PythonText::literal).toList());
         view.put("usesUnique", usesUnique[0]);
         view.put("captures", captureVars.values().stream().map(name -> Map.of("var", name)).toList());
         view.put("hasCleanup", hasCleanup);
@@ -268,6 +269,7 @@ public final class PythonPytestEmitter {
                 : " (documented: " + String.join(", ", check.documentedStatuses()) + ")")));
         view.put("captures", captures);
         view.put("invariants", invariants);
+        view.put("needs", step.needs().stream().map(PythonText::literal).toList());
         view.put("guarded", guarded);
         view.put("guard", String.join(" and ", guard));
         return view;

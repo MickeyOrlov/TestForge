@@ -1,5 +1,6 @@
 package io.testforge.testgen;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.testforge.api.discovery.ApiChange;
 import java.util.List;
 
@@ -28,6 +29,7 @@ public record TestgenReport(List<Spec> specs, String reportMarkdown) {
      * @param changes what changed for tests since the baseline, worst first
      * @param emits one report per target: what it wrote and whether its own check passed
      * @param failure why the spec failed, or {@code null}
+     * @param scenarios what became of each draft of {@code forge.testgen.scenario-drafts}; absent without any
      */
     public record Spec(
             String spec,
@@ -37,11 +39,19 @@ public record TestgenReport(List<Spec> specs, String reportMarkdown) {
             String comparedWith,
             List<ApiChange> changes,
             List<EmitReport> emits,
-            String failure) {
+            String failure,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ScenarioDrafts.Outcome> scenarios) {
 
         public Spec {
             changes = List.copyOf(changes);
             emits = emits == null ? List.of() : List.copyOf(emits);
+            scenarios = scenarios == null ? List.of() : List.copyOf(scenarios);
+        }
+
+        /** A spec generated from its document alone. */
+        public Spec(String spec, String model, String review, int needs, String comparedWith,
+                List<ApiChange> changes, List<EmitReport> emits, String failure) {
+            this(spec, model, review, needs, comparedWith, changes, emits, failure, null);
         }
 
         public boolean healthy() {

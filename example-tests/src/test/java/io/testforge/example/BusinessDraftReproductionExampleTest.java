@@ -8,10 +8,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.testforge.api.discovery.ApiSpecSource;
 import io.testforge.api.discovery.OpenApiSpecParser;
-import io.testforge.artifact.ArtifactSink;
 import io.testforge.load.LoadReport;
-import io.testforge.load.LoadRunner;
-import io.testforge.load.TestForgeLoadAutoConfiguration;
 import io.testforge.testgen.EmitReport;
 import io.testforge.testgen.JavaJunitEmitter;
 import io.testforge.testgen.K6LoadEmitter;
@@ -20,22 +17,10 @@ import io.testforge.testgen.PythonPytestEmitter;
 import io.testforge.testgen.TestModel;
 import io.testforge.testgen.TestModelJson;
 import io.testforge.testgen.TypeScriptPlaywrightEmitter;
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 
 /**
  * E1 of #187, its last criterion: a generated test, reviewed, reproduces the business-security example
@@ -53,18 +38,26 @@ class BusinessDraftReproductionExampleTest {
     private static final String DRAFT = "orders.orders-lifecycle";
     private static final String FOREIGN = "orders.foreign-read";
 
-    private final String owner = "synthetic-owner-" + UUID.randomUUID();
-    private final String other = "synthetic-other-" + UUID.randomUUID();
+    /** Both cases as the example runs them: the owner creates, checks and removes; the other role only reads. */
+    private static final String[] CALLS = {
+            "owner POST", "owner GET", "owner PATCH", "owner GET", "owner DELETE",
+            "owner POST", "owner GET", "other GET", "owner DELETE"};
 
     @TempDir
     Path dir;
+    private GeneratedOrdersProject project;
+
+    @BeforeEach
+    void project() {
+        project = new GeneratedOrdersProject(dir);
+    }
 
     @Test
     void theReviewedJavaTestsPassTheSecureApiAndCatchTheBrokenOne() throws Exception {
         EmitReport emitted = new JavaJunitEmitter(PACKAGE).emit(reviewed(true), dir);
         assertThat(emitted.compiled()).as(String.join("\n", emitted.errors())).isTrue();
 
-        reproduces(java(emitted));
+        project.reproduces(project.java(emitted, PACKAGE), CALLS);
     }
 
     /** Why the read after the write is the reviewer's to add: 403 says what was answered, not what was done. */
@@ -72,10 +65,8 @@ class BusinessDraftReproductionExampleTest {
     void withoutAReadAfterItARefusedWriteThatHappenedAnywayLooksFine() throws Exception {
         EmitReport emitted = new JavaJunitEmitter(PACKAGE).emit(reviewed(false), dir);
 
-        try (var broken = new OwnedOrdersServer(owner, true)) {
-            Run run = run(java(emitted), broken);
-
-            assertThat(run.log()).contains("answered 200, expected").doesNotContain("/price equals before");
+        try (var broken = project.server(true)) {
+            assertThat(project.run(project.java(emitted, PACKAGE), broken).log()).contains("answered 200, expected").doesNotContain("/price equals before");
         }
     }
 
@@ -86,7 +77,7 @@ class BusinessDraftReproductionExampleTest {
         EmitReport emitted = new PythonPytestEmitter(true, python).emit(reviewed(true), dir);
         assertThat(emitted.compiled()).as(String.join("\n", emitted.errors())).isTrue();
 
-        reproduces(List.of(python, "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider"));
+        project.reproduces(GeneratedOrdersProject.pytest(python), CALLS);
     }
 
     @Test
@@ -97,7 +88,7 @@ class BusinessDraftReproductionExampleTest {
         EmitReport emitted = new TypeScriptPlaywrightEmitter(true, null).emit(reviewed(true), dir);
         assertThat(emitted.compiled()).as(String.join("\n", emitted.errors())).isTrue();
 
-        reproduces(List.of("node", "node_modules/@playwright/test/cli.js", "test"));
+        project.reproduces(GeneratedOrdersProject.PLAYWRIGHT, CALLS);
     }
 
     /** Under load only statuses count against a step; the price read back is a k6 check, which fails no step. */
@@ -114,8 +105,8 @@ class BusinessDraftReproductionExampleTest {
                 .emit(TestModelJson.read(tree).reassessed(), dir);
         assertThat(emitted.compiled()).as(String.join("\n", emitted.errors())).isTrue();
 
-        try (var secure = new OwnedOrdersServer(owner, false); var broken = new OwnedOrdersServer(owner, true)) {
-            LoadReport kept = load(secure);
+        try (var secure = project.server(false); var broken = project.server(true)) {
+            LoadReport kept = project.load(secure);
             assertThat(kept.outcome()).as(kept.detail()).isEqualTo(LoadReport.Outcome.PASSED);
             assertThat(kept.capacity().steps()).singleElement()
                     .satisfies(step -> assertThat(step.held()).as(step.toString()).isTrue());
@@ -123,7 +114,7 @@ class BusinessDraftReproductionExampleTest {
                     .doesNotContain("other POST", "other DELETE");
             assertThat(secure.orders).isEmpty();
 
-            assertThat(load(broken).capacity().steps()).singleElement()
+            assertThat(project.load(broken).capacity().steps()).singleElement()
                     .satisfies(step -> assertThat(step.held()).as(step.toString()).isFalse());
         }
     }
@@ -191,93 +182,5 @@ class BusinessDraftReproductionExampleTest {
 
     private static void unchanged(ObjectNode check) {
         check.withArray("invariants").addObject().put("pointer", "/price").put("equalsCapture", "before");
-    }
-
-    // ---------------------------------------------------------------- the runs
-
-    private void reproduces(List<String> command) throws Exception {
-        try (var secure = new OwnedOrdersServer(owner, false); var broken = new OwnedOrdersServer(owner, true)) {
-            Run kept = run(command, secure);
-
-            assertThat(kept.exitCode()).as(kept.log()).isZero();
-            // both cases as the example runs them: the owner creates, checks and removes; the other role only reads
-            assertThat(secure.calls).containsExactlyInAnyOrder(
-                    "owner POST", "owner GET", "owner PATCH", "owner GET", "owner DELETE",
-                    "owner POST", "owner GET", "other GET", "owner DELETE");
-            assertThat(secure.ids).hasSize(2);
-            assertThat(secure.orders).isEmpty();
-
-            Run caught = run(command, broken);
-
-            assertThat(caught.exitCode()).as(caught.log()).isNotZero();
-            assertThat(caught.log())
-                    .as("the write that was refused and happened").contains("GET /orders/{id} /price equals before")
-                    .as("the order read by somebody else").contains("GET /orders/{id} answered 200, expected");
-            // a failed check still removes what the test created
-            assertThat(broken.ids).hasSize(2);
-            assertThat(broken.orders).isEmpty();
-        }
-        try (Stream<Path> files = Files.walk(dir)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
-                assertThat(Files.readAllBytes(file)).as(file.toString()).asString()
-                        .doesNotContain(owner).doesNotContain(other);
-            }
-        }
-    }
-
-    private record Run(int exitCode, String log) {
-    }
-
-    private List<String> java(EmitReport emitted) {
-        return new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", String.join(File.pathSeparator, emitted.classesDir(),
-                        dir.resolve("src/test/resources").toString(), System.getProperty("java.class.path")),
-                "org.junit.platform.console.ConsoleLauncher", "execute", "--select-package", PACKAGE,
-                "--disable-banner", "--details=none"));
-    }
-
-    /** The generated project in its own process, as a team starts it: target and both tokens from the environment. */
-    private Run run(List<String> command, OwnedOrdersServer server) throws Exception {
-        Path log = Files.createTempFile("testforge-business-draft", ".log");
-        try {
-            ProcessBuilder process = new ProcessBuilder(command).directory(dir.toFile())
-                    .redirectErrorStream(true).redirectOutput(log.toFile());
-            process.environment().put("TESTFORGE_BASE_URL", server.url());
-            process.environment().put("TESTFORGE_ROLE_OWNER_TOKEN", owner);
-            process.environment().put("TESTFORGE_ROLE_OTHER_TOKEN", other);
-            process.environment().put("NO_COLOR", "1");
-            Process started = process.start();
-            if (!started.waitFor(180, TimeUnit.SECONDS)) {
-                started.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
-                throw new AssertionError("the generated tests did not finish: " + Files.readString(log));
-            }
-            return new Run(started.exitValue(), Files.readString(log));
-        } finally {
-            Files.deleteIfExists(log);
-        }
-    }
-
-    private LoadReport load(OwnedOrdersServer server) {
-        LoadReport[] report = new LoadReport[1];
-        new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(TestForgeLoadAutoConfiguration.class))
-                .withBean(ArtifactSink.class, () -> ArtifactSink.NO_OP)
-                .withInitializer(context -> {
-                    try {
-                        new YamlPropertySourceLoader()
-                                .load("load-settings", new FileSystemResource(dir.resolve(K6LoadEmitter.SETTINGS)))
-                                .forEach(source -> context.getEnvironment().getPropertySources().addLast(source));
-                    } catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                })
-                .withPropertyValues(
-                        "TESTFORGE_ROLE_OWNER_TOKEN=" + owner, "TESTFORGE_ROLE_OTHER_TOKEN=" + other,
-                        "forge.load.command=" + K6LoadGenerationExampleTest.k6(),
-                        "forge.load.script=" + dir.resolve(K6LoadEmitter.SCRIPT),
-                        "forge.load.base-url=" + server.url(),
-                        "forge.load.output-dir=" + dir.resolve("runs"))
-                .run(context -> report[0] = context.getBean(LoadRunner.class).run());
-        return report[0];
     }
 }

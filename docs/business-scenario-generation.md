@@ -130,6 +130,33 @@ switches and bounds. `SecurityRunner.assertAcceptable()` remains the gate;
 generation alone cannot satisfy an enabled business block. Existing fixtures,
 policies and sources of ownership/tenant truth remain project responsibilities.
 
+## The drafts as tests in Java, Python, TypeScript or k6
+
+[module-testgen](../module-testgen/README.md#drafts-from-module-security) reads
+`business-scenario-drafts.json` and writes each draft as a test of the project's
+own, with no copying of the scenario by hand:
+
+```yaml
+forge:
+  testgen:
+    targets: [java-junit, python-pytest]
+    scenario-drafts:
+      orders: build/security/scenario-drafts/business-scenario-drafts.json
+```
+
+The key is the spec id of the document the drafts were generated from. Roles
+come from the seed; everything under `needs` becomes a review marker, the
+persisted-state invariant of the final read included, and no status is
+expected because of a phase or a kind. A blocked draft gives no test, and the
+report says why. Tenant aliases, absent fields, collection isolation and the
+whole-object `before` capture have no field in the test model: the report names
+them, and the first three stay markers to be written by hand.
+
+The two ways answer different questions. `BusinessSecurityRunner` holds a
+reviewed suite to its coverage matrix behind a host allowlist and write
+switches. The generated tests are ordinary functional tests: they run where
+`TESTFORGE_BASE_URL` points and earn no security coverage.
+
 ## Verification
 
 `BusinessScenarioGeneratorTest` covers references, cycles, ambiguous paths,
@@ -138,6 +165,8 @@ waypoints, body/query transfers, replay structure, bounded work and privacy.
 reviews drafts, creates fresh orders, captures IDs, checks field/object access,
 verifies persisted state and deletes its fixtures. The same reviewed policies
 pass the secure local API and detect the intentionally vulnerable one.
+`ScenarioDraftTestsExampleTest` takes the same two seeds through module-testgen
+to generated tests that tell the same two APIs apart.
 The independent published-library consumer also resolves the generator bean
 and proves generation cannot turn an unmeasured gate into a pass.
 

@@ -40,6 +40,9 @@ class {{className}} {
 {{#captures}}
         String {{var}} = null;
 {{/captures}}
+{{#chainNeeds}}
+        review({{.}});
+{{/chainNeeds}}
 {{#hasCleanup}}
         try {
 {{/hasCleanup}}
