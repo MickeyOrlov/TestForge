@@ -53,6 +53,7 @@ dependencies {
     testImplementation "${testforgeGroup}:module-security-audit:${testforgeVersion}"
     testImplementation "${testforgeGroup}:module-api-discovery:${testforgeVersion}"
     testImplementation "${testforgeGroup}:module-api-codegen:${testforgeVersion}"
+    testImplementation "${testforgeGroup}:module-testgen:${testforgeVersion}"
     testImplementation "${testforgeGroup}:module-api-explorer:${testforgeVersion}"
     testImplementation "${testforgeGroup}:module-api-fuzz:${testforgeVersion}"
     testImplementation "${testforgeGroup}:module-reporting:${testforgeVersion}"

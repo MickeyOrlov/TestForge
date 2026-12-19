@@ -35,7 +35,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *     timeout: 30m                 # default 30m, at most 6h
  *     workdir: .                   # inside the project
  *     env: { CI: "true" }          # added to the console's own environment
- *     run:                         # read by `testforge run <job>` (module-run); the console only checks it
+ *     run:                         # read by `testforge run &lt;job&gt;` (module-run); the console only checks it
  *       upstream: http://localhost:8080   # one of targets: the recording proxy forwards there and nowhere else
  *       junit: [build/test-results]       # JUnit XML the command writes, relative to workdir
  *       settings: testforge-run.yml       # forge.api-discovery, forge.contract-guard, forge.security.passive

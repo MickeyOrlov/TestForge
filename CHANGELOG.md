@@ -7,6 +7,10 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- smoke-tests/library-consumer: `PublishedTestgenSmokeTest` consumes module-testgen from its published JAR and POM
+  (#187, E1): off by default, the Java target compiled by `javac` against the published module-http and
+  module-auth, the Python, TypeScript and k6 targets rendered from the templates in the JAR, JMustache brought by
+  the POM alone, the model's schema on the classpath.
 - module-console (#187, step B5): the Generate view. Choose an API document of the project's `testgen.yml`
   (`forge.console.testgen-config`) and a target per kind — Java, Python or TypeScript API tests, the k6 load
   staircase — and preview: the project's `testforge-testgen` (`forge.console.testgen-command`) runs into a
@@ -175,6 +179,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- `./gradlew publishTestForgeLibraries` failed on two Javadoc errors that `./gradlew build` does not see: a bare
+  `<job>` in module-console's `ConsoleJobs` and a `@param` in module-testgen's `TestgenReport` left from before
+  it had one report per target. Nothing was released with them; no behaviour change.
 - module-console Load view: looking for the newest run with a load report opened every run's manifest, one
   request per run (1014 requests and 0.77 s at 1000 runs). It now opens only runs whose listing names
   module-load: 13 requests, 0.1 s.

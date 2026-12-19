@@ -42,3 +42,7 @@ auto-configuration and impact binding without launching a browser.
 auto-configuration and named upstream binding without starting Docker or a proxy.
 
 `PublishedMailSmokeTest` consumes the published module-mail JAR/POM and verifies opt-in binding without connecting to Mailpit.
+
+`PublishedTestgenSmokeTest` consumes the published module-testgen JAR/POM: opt-in auto-configuration, the Java
+target compiled against the published module-http and module-auth, and the other targets rendered from the templates
+in the JAR. It needs no Python, Node.js or k6: their own checks are switched off here.
