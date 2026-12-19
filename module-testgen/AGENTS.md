@@ -43,6 +43,9 @@ against them in its own tests.
   `Chain.needs` / `Step.needs`, which every target renders as a review marker; what the model cannot hold is in
   `Outcome.notes`. Markers about the whole test come before the first call, so a draft creates nothing it may not
   remove.
+- **A changed `load` is `RISKY`, never `BREAKING`, and never silent.** The load script and its settings are written
+  once, so they go on with the old mix, plan and level. `TestModelDiff` says so for a looser level and a lighter plan
+  too: either can turn a red run green. A field added to `TestModel.Load` is compared there in the same change.
 - The runner reads documents and draft files only and never sends a request.
 
 ## Tests

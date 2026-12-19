@@ -140,7 +140,23 @@ BREAKING tasks GET /tasks/{taskId} response 200 .id: property removed: captures 
 RISKY tasks POST /tasks response 202: status added: checks written before it do not expect it
 RISKY tasks GET /tasks query parameter owner: parameter removed: tests still send it, and the server may now ignore it
 SAFE tasks POST /tasks/{taskId}/archive: operation added: no test calls it yet
+RISKY load serviceLevel maxP95Millis: looser 500 -> 800: settings already written keep the old one, and a red run can turn green under the new one
 ```
+
+A changed role is `RISKY`: tests already written pass as the old one. So is most of what changes in `load`. The load
+script and its settings are written once, so a new plan never reaches them; they go on running, which is why nothing
+there is `BREAKING` and `fail-on-breaking-changes` does not stop on it.
+
+| In `load` | Impact | What happens to the script already written |
+|---|---|---|
+| a lower peak rate or a shorter hold, a looser level | `RISKY` | it keeps the old plan and level; take the new ones, and a run that was red can turn green with the system unchanged |
+| a higher peak rate or a longer hold, a stricter level | `RISKY` | it passes what is no longer enough |
+| other steps to the same peak, another ramp | `RISKY` | it runs the old ones, and the two results do not compare |
+| a chain removed from the mix, its share, or the calls it makes | `RISKY` | it sends the old mix, so its sustained rate is of another load |
+| a chain added to the mix | `SAFE` | it does not send it |
+| the section added / removed | `SAFE` / `RISKY` | none was written / it runs with no plan to hold it to |
+
+Weights are relative: 3 and 1 is the same mix as 6 and 2. A share is compared among the chains both mixes have.
 
 ## The Java target
 
@@ -442,8 +458,6 @@ template engine is JMustache —
 - The TypeScript target writes API tests only: Playwright's HAR from browser tests is not collected yet.
 - The load target writes k6 only; Locust, Gatling and Goose come on demand (E5, X1). Its script is not
   type-checked: k6 strips the types, and `k6 inspect` checks that it loads.
-- `TestModelDiff` does not compare `load` sections yet. A changed role is `RISKY`: tests already written pass as
-  the old one.
 - Under load a wrong status counts against a step; a value that should not have changed is a k6 `check`, which is
   reported and fails no step. Ask that question in a functional test.
 

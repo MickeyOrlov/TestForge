@@ -75,6 +75,24 @@ test {
     }
 }
 
+// The published testforge command with what its own POM brings and nothing else: on the tests' classpath the other
+// modules would stand in for a missing dependency, and module-run's web starter would stand in for theirs.
+configurations {
+    moduleRunStandalone {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+dependencies {
+    moduleRunStandalone "${testforgeGroup}:module-run:${testforgeVersion}"
+}
+tasks.named("test") {
+    inputs.files(configurations.moduleRunStandalone).withPropertyName("moduleRun").withNormalizer(ClasspathNormalizer)
+    doFirst {
+        systemProperty "module-run.classpath", configurations.moduleRunStandalone.asPath
+    }
+}
+
 // Prove the audit file-contract bridge does not require the original security/http/auth modules.
 configurations {
     securityAuditStandalone {

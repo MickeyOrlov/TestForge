@@ -94,7 +94,7 @@ class ScenarioDraftsTest {
                     "expected status of GET /api/v1/tasks/{taskId} (documented: 200)",
                     "relationship of GET /api/v1/tasks/{taskId}: review matching entity read and shared bindings",
                     "expected status of GET /api/v1/tasks/{taskId} (documented: 200)",
-                    // the generator asks this about step1, the name its probe had before
+                    // asked about step1, as files written before the generator named the probe here have it
                     "relationship of GET /api/v1/tasks/{taskId}: same entity path is only a relationship hint",
                     "expected status of GET /api/v1/tasks/{taskId} (documented: 200)",
                     "what GET /api/v1/tasks/{taskId} must still show after GET /api/v1/tasks/{taskId} as other,"

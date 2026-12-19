@@ -28,8 +28,10 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 class BusinessScenarioGeneratorTest {
     @TempDir Path dir;
@@ -140,6 +142,25 @@ class BusinessScenarioGeneratorTest {
                 assertThat(Files.readString(file))
                         .doesNotContain(planted, "ignored.example.invalid");
         }
+    }
+
+    /** The last call of the chain becomes the probe, and what its link left to review goes with it. */
+    @Test
+    void everyNeedNamesAStepOfTheSuite() {
+        var draft = generator(defaults()).generate(document(), List.of(seed())).drafts().getFirst();
+        var steps = new HashSet<>(Set.of("suite"));
+        for (String part : List.of("steps", "cleanup"))
+            for (var step : draft.suite().at("/cases/0/" + part))
+                steps.add(step.path("id").asText());
+
+        assertThat(draft.needs()).extracting(BusinessScenarioReport.Need::step).isSubsetOf(steps);
+        assertThat(draft.needs())
+                .contains(
+                        new BusinessScenarioReport.Need(
+                                "probe",
+                                "relationship",
+                                null,
+                                "same-entity-path-is-only-a-relationship-hint"));
     }
 
     @Test

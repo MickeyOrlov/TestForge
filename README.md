@@ -129,7 +129,7 @@ flowchart LR
 | [module-contract-monitor](module-contract-monitor) | CI-style Kafka drift monitor: find messages, validate contracts, snapshot payload shape, report diffs |
 | [module-api-discovery](module-api-discovery) | OpenAPI catalog and schema shape snapshots for endpoint/schema drift checks |
 | [module-api-codegen](module-api-codegen) | OpenAPI-first Java records and typed `ApiClient` skeletons written to a generated source directory |
-| [module-testgen](module-testgen) | Draft tests from OpenAPI: a language-neutral test model and what changed in it for tests, JUnit tests over the modules with review markers, and a WireMock mock to run them offline |
+| [module-testgen](module-testgen) | Draft tests from OpenAPI and from module-security's scenario drafts: a language-neutral test model, what changed in it for tests, and four targets — JUnit over the modules, pytest, Playwright Test, a k6 load staircase — with review markers, a role per step and a WireMock mock to run them offline |
 | [module-run](module-run) | `testforge run <job>`: tests in any language (pytest, Playwright, Jest) through a recording proxy to one allowlisted target, judged with the same reports and numbers as a Java run |
 | [module-api-explorer](module-api-explorer) | Runs an OpenAPI document against a live environment: safe-by-default calls, runtime contract report, per-operation observations |
 | [module-data](module-data) | Per-run unique value registry and `%{variable}%` template rendering for data-heavy tests |

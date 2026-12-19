@@ -112,6 +112,13 @@ public class BusinessScenarioGenerator {
             prepared.add(step);
         }
         ObjectNode primary = prepared.remove(prepared.size() - 1);
+        // what a link asked about this step under its number follows it to its new name
+        String numbered = primary.path("id").asText();
+        needs.replaceAll(
+                need ->
+                        need.step().equals(numbered)
+                                ? new Need("probe", need.kind(), need.binding(), need.reason())
+                                : need);
         primary.put("id", "probe").put("phase", "PROBE").put("role", seed.actorRole());
         if (seed.kind() == Kind.PROPERTY_WRITE && primary.path("request").path("body").isNull())
             ((ObjectNode) primary.get("request"))
