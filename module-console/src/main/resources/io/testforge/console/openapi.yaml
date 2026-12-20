@@ -706,13 +706,13 @@ components:
         load: { type: boolean, nullable: true }
     GeneratePreview:
       type: object
-      required: [id, spec, targets, dir, writable, files, diff, results, counts]
+      required: [id, spec, targets, dir, writable, files, diff, scenarios, results, counts]
       properties:
         id: { type: string }
         spec: { type: string }
         targets: { type: array, items: { type: string } }
         dir: { type: string, description: where the files go, relative to the project }
-        writable: { type: boolean, description: false when a target's own check failed }
+        writable: { type: boolean, description: false when a target's own check failed or nothing was generated }
         files:
           type: array
           items:
@@ -733,6 +733,21 @@ components:
               location: { type: string }
               impact: { type: string }
               detail: { type: string, nullable: true }
+        scenarios:
+          description: what became of each draft of forge.testgen.scenario-drafts; empty without any
+          type: array
+          items:
+            type: object
+            required: [id, status, test, calls, notes]
+            properties:
+              id: { type: string }
+              status: { type: string, enum: [needs_review, blocked] }
+              test: { type: boolean, description: false when the draft gave no test }
+              calls: { type: array, items: { type: string } }
+              notes:
+                description: why it is blocked, or what of it a person writes by hand
+                type: array
+                items: { type: string }
         results:
           description: each target's own check, as testforge-testgen reported it
           type: array

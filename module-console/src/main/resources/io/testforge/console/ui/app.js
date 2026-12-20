@@ -214,7 +214,7 @@ async function project() {
   const summary = await api("/summary");
   const box = document.getElementById("project");
   if (!present(summary)) { box.replaceChildren(summary.missing); return; }
-  box.replaceChildren(h("strong", { text: "Project" }), summary.root,
+  replace(box, h("strong", { text: "Project" }), summary.root,
     h("div", { class: "muted", text: summary.runs + " runs · " + summary.history + " history entries" }),
     EXPORT ? h("div", { class: "export-note", text: "Read-only export of " + when(EXPORT.exportedAt)
       + (EXPORT.left ? " · " + EXPORT.left + " files left out" : "") }) : null);
@@ -1482,6 +1482,16 @@ async function generateView() {
           { label: "File", cell: f => h("span", { class: "mono", text: f.path }) },
           { label: "Write", nowrap: true, cell: f => actionPill(f.action) },
         ], p.files)),
+      (p.scenarios || []).length ? card("Business scenarios",
+        h("p", { class: "muted", text: p.scenarios.filter(s => s.test).length + " of " + p.scenarios.length
+          + " drafts became a test. Who may do what, and every expected status, is still yours to review." }),
+        table([
+          { label: "Draft", cell: s => h("strong", { text: s.id }) },
+          { label: "Test", nowrap: true, cell: s => s.test ? pill("INFO", "to review") : pill("WARN", "no test") },
+          { label: "Calls", cell: s => h("span", { class: "mono", text: (s.calls || []).join(" → ") || "—" }) },
+          { label: "Why, or what to write by hand", cell: s => (s.notes || []).length
+            ? h("ul", { class: "plain" }, s.notes.map(n => h("li", { text: n }))) : "—" },
+        ], p.scenarios)) : null,
       card("Each target's own check", table([
         { label: "Target", cell: t => h("strong", { text: t.target }) },
         { label: "Check", nowrap: true, cell: t => CHECKED(t.checked) },
@@ -1496,7 +1506,8 @@ async function generateView() {
           " ", h("span", { class: "mono", text: c.location }), c.detail ? " — " + c.detail : "")))) : null,
       card("Diff", diffView(p.diff)),
       h("div", { class: "modal-actions" },
-        p.writable ? null : h("span", { class: "muted", text: "A target's check failed: this generation is not written." }),
+        p.writable ? null : h("span", { class: "muted", text: (p.files || []).length
+          ? "A target's check failed: this generation is not written." : "Nothing was generated, so there is nothing to write." }),
         write));
   };
 

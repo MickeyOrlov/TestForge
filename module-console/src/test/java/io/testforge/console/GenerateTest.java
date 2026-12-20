@@ -192,6 +192,43 @@ class GenerateTest {
     }
 
     @Test
+    void everyScenarioDraftIsShownAndABlockedOneSaysWhy() throws IOException {
+        assertThat(generate.preview(request("tasks", "python-pytest", false)).details().get("scenarios"))
+                .as("no drafts configured").isEqualTo(List.of());
+        Path script = project.resolve("bin/testgen.sh");
+        Files.writeString(script, Files.readString(script).replace("\"changes\":[]", "\"changes\":[],\"scenarios\":["
+                + "{\"id\":\"foreign-read\",\"status\":\"needs_review\",\"chain\":\"scenario.foreign-read\","
+                + "\"calls\":[\"POST /tasks\",\"GET /tasks/{id}\"],\"notes\":[]},"
+                + "{\"id\":\"no-cleanup\",\"status\":\"blocked\",\"chain\":null,\"calls\":[],"
+                + "\"notes\":[\"needs a cleanup\"]}]"));
+
+        Object shown = generate.preview(request("tasks", "python-pytest", false)).details().get("scenarios");
+
+        assertThat(new ObjectMapper().valueToTree(shown).toString()).isEqualTo("["
+                + "{\"id\":\"foreign-read\",\"status\":\"needs_review\",\"test\":true,"
+                + "\"calls\":[\"POST /tasks\",\"GET /tasks/{id}\"],\"notes\":[]},"
+                + "{\"id\":\"no-cleanup\",\"status\":\"blocked\",\"test\":false,\"calls\":[],"
+                + "\"notes\":[\"needs a cleanup\"]}]");
+    }
+
+    @Test
+    void aGenerationThatMadeNothingDeletesNothingAndSaysWhy() throws IOException {
+        Path script = project.resolve("bin/testgen.sh");
+        Files.writeString(script, "#!/bin/sh\necho '{\"specs\":[{\"spec\":\"tasks\",\"review\":null,\"needs\":0,"
+                + "\"failure\":\"the scenario drafts could not be used\",\"changes\":[],\"emits\":[]}]}'\nexit 1\n");
+        Map<String, String> before = tree();
+
+        ConsoleGenerate.Pending preview = generate.preview(request("tasks", "python-pytest", false));
+
+        assertThat(preview.changes()).as("the project's generated files stay").isEmpty();
+        assertThat(preview.details()).containsEntry("failure", "the scenario drafts could not be used");
+        assertThat(preview.writable()).isFalse();
+        assertThatThrownBy(() -> generate.apply(preview.id()))
+                .isInstanceOf(ConsoleGenerate.Refused.class).hasMessageContaining("nothing was generated");
+        assertThat(tree()).isEqualTo(before);
+    }
+
+    @Test
     void theRequestNamesOnlyASpecOfTheFileAndATargetPerKindFromTheList() throws IOException {
         assertRefused(request("other", "python-pytest", false), 422, "spec is one of tasks");
         assertRefused(request("tasks", "ruby-rspec", false), 422, "api is one of");

@@ -57,6 +57,7 @@ class ConsoleBrowserIT {
     @BeforeAll
     static void startTheConsoleOverRealReports() throws Exception {
         ConsoleFixture.project(project, evidence);
+        ConsoleFixture.scenarioDrafts(project);
         console = ConsoleFixture.start(project);
         base = ConsoleFixture.base(console);
     }
@@ -170,9 +171,11 @@ class ConsoleBrowserIT {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Preview")).click();
         page.waitForFunction("() => document.getElementById('view').textContent.includes('What would be written')");
         assertThat(page.locator("#view").textContent()).contains("python-pytest/tests/test_tasks_lifecycle.py",
-                "Each target's own check");
+                "Each target's own check", "1 of 2 drafts became a test", "foreign-read", "no-cleanup",
+                "generated write chain requires explicit cleanup operation");
         assertThat(page.getByLabel("Proposed change").textContent()).contains("+++ b/generated-tests/tasks/");
         assertThat(serious(axe("generate-preview").check(page, "/console/generate/preview"), "generate")).isEmpty();
+        assertThat(page.locator("#project").textContent()).contains("history entries").doesNotContain("null");
         assertThat(written).as("a preview writes nothing").doesNotExist();
 
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Write to generated-tests/tasks")).click();

@@ -7,6 +7,8 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-console (#187): Generate's preview lists every business scenario draft of `forge.testgen.scenario-drafts`:
+  its calls, whether it became a test, why a blocked one did not, and what a person still writes by hand.
 - module-run (#187, decision 4): browser tests are judged too. `run.har` names where a job leaves HAR files (Playwright's
   `recordHar`); the calls a page makes to `run.upstream` by its own address reach the same producers as the proxy's
   journal — http-summary, the contract guard, api-coverage, the passive security checks. Navigations, assets, other
@@ -215,6 +217,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- module-console: the preview of a generation that made nothing, such as one with a drafts file that cannot be used,
+  listed the project's generated files as deleted and blamed a target's check. It now lists none and says why.
+- module-console: the project box of the live page ended with the word "null".
 - module-api-explorer: a response declared as JSON that does not parse was reported with the parser's message, which
   quotes the body — a token in it reached `contract-guard.json` and the explorer's reports. The finding now says only
   that the body could not be parsed; the quality gate's key for it is the same.

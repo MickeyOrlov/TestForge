@@ -48,6 +48,7 @@ class ConsoleContractTest {
     @BeforeAll
     static void startTheConsole() throws Exception {
         ConsoleFixture.project(project, scratch);
+        ConsoleFixture.scenarioDrafts(project);
         console = ConsoleFixture.start(project);
         base = ConsoleFixture.base(console);
     }
@@ -153,6 +154,10 @@ class ConsoleContractTest {
         assertThat(generation.jsonPath().getString("dir")).isEqualTo("generated-tests/tasks");
         assertThat(generation.jsonPath().getList("files.path"))
                 .contains("test-model.json", "python-pytest/tests/test_tasks_lifecycle.py", "k6-load/load-settings.yml");
+        assertThat(generation.jsonPath().getList("scenarios.id")).containsExactly("foreign-read", "no-cleanup");
+        assertThat(generation.jsonPath().getList("scenarios.test")).containsExactly(true, false);
+        assertThat(generation.jsonPath().getList("scenarios[1].notes"))
+                .containsExactly("generated write chain requires explicit cleanup operation");
         assertThat(Files.exists(project.resolve("generated-tests"))).as("a preview writes nothing").isFalse();
         assertThat(action(token).post("/api/generate/" + unknown + "/apply").statusCode()).isEqualTo(404);
         Response written = action(token).post("/api/generate/" + generation.jsonPath().getString("id") + "/apply");
