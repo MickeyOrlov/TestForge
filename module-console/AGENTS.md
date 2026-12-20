@@ -33,7 +33,9 @@ read as plain JSON from files, never through their classes: a module that is not
   under `forge.testgen.output-dir` resolved inside the project, only while every touched file hashes as
   previewed and only when every target's check passed; never a commit, never `testforge.yml`. Only
   `test-model.json` and each target's `generated/` are replaced or pruned: a file the team owns is never
-  overwritten. Every preview, write and refusal is in the audit log. The export has no Generate.
+  overwritten. Every preview, write and refusal is in the audit log. The export has no Generate. A generation
+  that made nothing deletes nothing. The preview shows every scenario draft as the report has it, a blocked one
+  with its reason: the console reads that report, never the drafts file.
 - A job with traffic starts only with `confirmTraffic`; one job at a time; cancel, timeout and shutdown end
   every process the job started (`JobRunner.kill`). Never a job's output or an environment value into the audit
   log.

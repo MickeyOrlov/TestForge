@@ -19,6 +19,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Task'
+          links:
+            createdTask:
+              operationId: getTask
+              parameters:
+                taskId: $response.body#/id
   /api/v1/tasks/{taskId}:
     get:
       operationId: getTask

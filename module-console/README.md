@@ -182,6 +182,12 @@ The console runs the project's `testforge-testgen` into a temporary directory, w
 | kept | a test or scaffold the team already has: never overwritten, whatever the generator would write |
 | unchanged | the same bytes: left as it is |
 
+When `forge.testgen.scenario-drafts` names the drafts of
+[module-security](../docs/business-scenario-generation.md) for that document, the preview lists each of them: the
+calls it makes and whether it became a test. A blocked draft says why it gave none, and one that did says what a
+person still writes by hand. A drafts file that cannot be used stops the generation: the page shows the reason,
+there is nothing to write, and the project's generated files stay.
+
 With it come each target's own check (`javac`, a Python import and lint, `tsc --noEmit`, `k6 inspect`), what
 changed for tests (`BREAKING` / `RISKY`) and the diff. Nothing is written until you confirm; then exactly that
 preview is written, only while every file it touches is as it was previewed, and never when a target's check

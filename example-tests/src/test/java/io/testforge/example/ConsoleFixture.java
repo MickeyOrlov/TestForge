@@ -1,7 +1,12 @@
 package io.testforge.example;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.testforge.api.discovery.ApiSpecSource;
+import io.testforge.api.discovery.OpenApiSpecParser;
+import io.testforge.auth.TestForgeAuthAutoConfiguration;
 import io.testforge.console.ConsoleApplication;
+import io.testforge.core.TestForgeCoreAutoConfiguration;
+import io.testforge.http.TestForgeHttpAutoConfiguration;
 import io.testforge.load.CapacityProperties;
 import io.testforge.load.LoadPolicyProperties;
 import io.testforge.load.LoadProcess;
@@ -10,6 +15,10 @@ import io.testforge.load.LoadReport;
 import io.testforge.load.LoadRunner;
 import io.testforge.quality.QualityStatus;
 import io.testforge.quality.ReleaseReport;
+import io.testforge.security.BusinessScenarioGenerator;
+import io.testforge.security.BusinessScenarioSeed;
+import io.testforge.security.BusinessSecuritySuite;
+import io.testforge.security.TestForgeSecurityAutoConfiguration;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -18,7 +27,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
@@ -52,6 +63,34 @@ final class ConsoleFixture {
         Files.writeString(launcher, "#!/bin/sh\nexec '" + jvm + "' -cp '" + System.getProperty("java.class.path")
                 + "' io.testforge.testgen.TestgenCli \"$@\"\n");
         Files.setPosixFilePermissions(launcher, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+
+    /**
+     * Two business scenario drafts for the project's document, written by module-security's generator and named in
+     * its testgen.yml: {@code foreign-read} gives a test, {@code no-cleanup} is blocked.
+     */
+    static void scenarioDrafts(Path project) throws IOException {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(TestForgeCoreAutoConfiguration.class,
+                        TestForgeHttpAutoConfiguration.class, TestForgeAuthAutoConfiguration.class,
+                        TestForgeSecurityAutoConfiguration.class))
+                .withPropertyValues("forge.security.output-dir=" + project.resolve("reports/security"))
+                .run(context -> context.getBean(BusinessScenarioGenerator.class).generate(
+                        new OpenApiSpecParser().parse(new ApiSpecSource("tasks",
+                                project.resolve("openapi/tasks.yaml").toUri().toString())),
+                        List.of(foreignRead("foreign-read", "DELETE /api/v1/tasks/{taskId}"),
+                                foreignRead("no-cleanup", null))));
+        Path config = project.resolve("testgen.yml");
+        Files.writeString(config, Files.readString(config).stripTrailing() + """
+
+                    scenario-drafts:
+                      tasks: reports/security/scenario-drafts/business-scenario-drafts.json
+                """);
+    }
+
+    private static BusinessScenarioSeed foreignRead(String id, String cleanup) {
+        return new BusinessScenarioSeed(id, "v1", BusinessSecuritySuite.Kind.OBJECT_ACCESS, "POST /api/v1/tasks",
+                "GET /api/v1/tasks/{taskId}", "owner", "other", List.of(), cleanup);
     }
 
     /**

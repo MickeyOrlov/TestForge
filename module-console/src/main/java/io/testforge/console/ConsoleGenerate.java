@@ -360,7 +360,8 @@ public class ConsoleGenerate implements org.springframework.beans.factory.Dispos
         // what a target's generated/ no longer holds goes: it is replaced as a whole on every generation
         for (String target : targets) {
             Path old = dir.resolve(target).resolve("generated");
-            if (!Files.isDirectory(old)) {
+            // a generation that made nothing (its failure says why) replaces nothing
+            if (files.isEmpty() || !Files.isDirectory(old)) {
                 continue;
             }
             try (Stream<Path> walk = Files.walk(old)) {
@@ -381,6 +382,7 @@ public class ConsoleGenerate implements org.springframework.beans.factory.Dispos
         details.put("needs", report.path("needs").asInt());
         details.put("failure", report.path("failure").asText(null));
         details.put("changes", report.path("changes"));
+        details.put("scenarios", scenarios(report));
         List<Map<String, Object>> emits = new ArrayList<>();
         for (JsonNode emit : report.path("emits")) {
             Map<String, Object> e = new LinkedHashMap<>();
@@ -399,6 +401,21 @@ public class ConsoleGenerate implements org.springframework.beans.factory.Dispos
         return new Pending(UUID.randomUUID().toString(), spec, List.copyOf(targets), dir,
                 config.shownDir() + "/" + spec, List.copyOf(changes), diff.toString(), details, healthy,
                 clock.instant());
+    }
+
+    /** What became of each business scenario draft (forge.testgen.scenario-drafts), as testforge-testgen reported it. */
+    private static List<Map<String, Object>> scenarios(JsonNode report) {
+        List<Map<String, Object>> scenarios = new ArrayList<>();
+        for (JsonNode scenario : report.path("scenarios")) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("id", scenario.path("id").asText());
+            s.put("status", scenario.path("status").asText());
+            s.put("test", scenario.hasNonNull("chain"));
+            s.put("calls", scenario.path("calls"));
+            s.put("notes", scenario.path("notes"));
+            scenarios.add(s);
+        }
+        return scenarios;
     }
 
     /** {@code test-model.json} and every target's {@code generated/} are TestForge's; all else is the team's. */
@@ -441,8 +458,11 @@ public class ConsoleGenerate implements org.springframework.beans.factory.Dispos
             throw refused(404, "no preview " + id + ": preview the generation again", Map.of());
         }
         if (!preview.writable()) {
-            audit.record("generate-refused", fields(preview, Map.of("reason", "a target's check failed")));
-            throw new Refused(409, "a target's own check failed on this generation: it is not written");
+            boolean nothing = preview.changes().isEmpty();
+            audit.record("generate-refused", fields(preview, Map.of("reason",
+                    nothing ? "nothing was generated" : "a target's check failed")));
+            throw new Refused(409, nothing ? "nothing was generated: there is nothing to write"
+                    : "a target's own check failed on this generation: it is not written");
         }
         Path dir = realInside(preview.dir(), preview.shownDir());
         for (Change change : preview.changes()) {
