@@ -668,8 +668,9 @@ For GitHub Actions the whole job is in
 [docs/examples/quality-gate.github-actions.yml](../docs/examples/quality-gate.github-actions.yml):
 it restores the history from the cache, runs the tests with the run index
 on, runs the gate with the start instant as `-PqualityResultsNotBefore`,
-saves the history, uploads the report and puts `quality-summary.md` on the
-pull request.
+saves the history, uploads the report, exports the console as one file
+([for a team](../module-console/README.md#for-a-team)) and puts
+`quality-summary.md` on the pull request.
 
 It sets `forge.quality.enabled=true`, the test tasks' JUnit XML directories,
 `build/quality` as the output and a run id of the gate's own, is never up to
