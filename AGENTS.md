@@ -208,6 +208,8 @@ must not replace each other. `example-tests` is never published.
    `forge.api-discovery`, `forge.contract-guard` and `forge.security.passive` keys a Java suite sets), make
    the tests read `TESTFORGE_BASE_URL`, and run `testforge run <job>`. Judge the run with the
    `testforge-quality check` line it prints. Never add a TestForge library to the target language.
+   When a browser page calls the API by its own address, record a HAR per test (Playwright `recordHar`, bodies
+   embedded) and name its directory in `run.har`. A HAR holds cookies, tokens and bodies: never upload it.
 11. **module-api-explorer**: reuse the same `forge.api-discovery.specs`
    registry and set `forge.http.base-url` for the environment. Leave
    `forge.api-explorer.methods` at its default — GET/HEAD/OPTIONS need no
