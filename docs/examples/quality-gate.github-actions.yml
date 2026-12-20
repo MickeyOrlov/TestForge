@@ -9,7 +9,12 @@
 #   3. judges the run: `qualityGate` fails on new FAILs in `fail-on`, the gate policy,
 #      or nothing measured — the step that decides whether the job is green;
 #   4. saves the history with this run's entry, uploads the report and the run index,
-#      and puts quality-summary.md on the pull request.
+#      and puts quality-summary.md on the pull request;
+#   5. exports the console's read-only views of this run and its history as one HTML
+#      file, for the team to open without a server (module-console/README.md, "For a team").
+#
+# The uploads hold finding targets, file contents and settings: anyone who can download
+# the run's artifacts can read them, and in a public repository that is every signed-in user.
 #
 # The commit comes from GITHUB_SHA, the branch from GITHUB_REF_NAME and the job
 # from GITHUB_RUN_ID: module-quality reads those itself.
@@ -68,12 +73,14 @@ jobs:
       # A failing test does not stop the job here: the gate judges it — against the baseline
       # and the accepted list — and fails the job when it is new. A build that compiles no
       # test leaves no results, and the gate fails closed on "nothing measured".
+      # --rerun: with Gradle's build cache on, unchanged tests would come back from an earlier
+      # run: old results, which the gate drops, and no run index.
       - name: Run the tests
         continue-on-error: true
         env:
           FORGE_REPORTING_ARTIFACTS_ENABLED: "true"
           FORGE_DB_QUERIES_ENABLED: "true"
-        run: ./gradlew ":${TEST_MODULE}:test" --continue
+        run: ./gradlew ":${TEST_MODULE}:test" --rerun --continue
 
       - name: Quality gate
         run: >-
@@ -98,6 +105,28 @@ jobs:
             ${{ env.TEST_MODULE }}/build/quality/
             ${{ env.TEST_MODULE }}/build/testforge-artifacts/
             ${{ env.TEST_MODULE }}/build/test-results/
+          if-no-files-found: ignore
+
+      # The console as one file: it needs no server and asks for nothing when opened. It shows what
+      # the gate judged and decides nothing, so a failure here does not change the job's result.
+      # Delete both steps in a project without module-console.
+      - name: Export the console
+        if: always()
+        continue-on-error: true
+        run: |
+          ./gradlew :module-console:installDist
+          module-console/build/install/testforge-console/bin/testforge-console export . \
+            --to build/testforge-console/console.html \
+            --forge.console.quality-dir="${TEST_MODULE}/build/quality" \
+            --forge.console.runs-dir="${TEST_MODULE}/build/testforge-artifacts" \
+            --forge.console.history-dir="${HISTORY_DIR}"
+
+      - name: Upload the console
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testforge-console
+          path: build/testforge-console/console.html
           if-no-files-found: ignore
 
       # One comment per pull request, edited on every run. A pull request from a fork gets a

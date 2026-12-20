@@ -251,14 +251,25 @@ artifacts, Modules, and the declared jobs.
   finding targets, file contents the manifest lists, the project's `forge.*` settings with secret-looking values
   hidden — so share it only as widely as those reports.
 
-In a GitHub Actions job after the quality gate:
+## For a team
 
-```yaml
-- run: module-console/build/install/testforge-console/bin/testforge-console export . --to build/console.html
-- uses: actions/upload-artifact@v4
-  with: { name: testforge-console, path: build/console.html }
-```
+A team shares the console without a server. The CI runs the tests and the gate, then exports the console;
+everyone opens that run's file. The whole job, with the history kept between runs, is
+[docs/examples/quality-gate.github-actions.yml](../docs/examples/quality-gate.github-actions.yml).
+
+| Question | Answer |
+|---|---|
+| Who sees a run | whoever may download the CI run's artifacts. In a public GitHub repository that is every signed-in user: do not upload the export there unless the reports themselves may be public |
+| What they see | the run, the trends and comparisons over the history the CI kept, and the evidence of up to 200 runs whose files are in that job — in a fresh CI job, its own run |
+| Who starts a job | the CI, on a push or a pull request. A local console starts the same declared jobs on its owner's machine |
+| How a decision is made | one person previews and writes it in a local console, or edits the file by hand, then opens a pull request. The change is one readable diff (one line for an acceptance), the review is the approval, and the next CI run is judged by it |
+| Who decided what | the pull request and the commit. The audit log stays on one machine and names the owner of an acceptance, not who wrote it |
+
+**Do not put a running console on the network**, behind a login proxy included. It has no accounts or roles: whoever
+opens the page gets the session token, and with it can start the declared jobs and write to the project's files as the
+user who runs it. The loopback bind and `allowed-hosts` are there for that reason.
 
 ## Not yet
 
-Team mode (jobs through the CI, decisions and generations as pull requests). See the delivery steps in the spec.
+A shared server, read-only or with jobs through the CI and decisions as pull requests written by the console. It waits
+for a team that finds the exported runs are not enough; see step B6 of the spec.

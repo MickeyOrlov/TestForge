@@ -7,6 +7,10 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-console for a team, without a server (#187, B6): `docs/examples/quality-gate.github-actions.yml` exports the
+  console after the gate, over the run and the history the job keeps, and uploads it as one file. The module README
+  says who sees it, how a decision becomes a pull request, and why a running console stays off the network. No shared
+  server: that waits for a team the exported runs are not enough for.
 - module-testgen (#187): `TestModelDiff` compares the `load` section: the mix (chains, their shares, the calls they
   make), the staircase and the service level. A load script and its settings are written once and go on as before, so
   a change is `RISKY`, never `BREAKING`; a looser level or a lighter plan is said as plainly as a stricter one, since
@@ -203,6 +207,9 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- `docs/examples/quality-gate.github-actions.yml` failed on "Nothing to assess" when no code had changed (a job run
+  again, a pull request with documentation only): Gradle's build cache gave back the results of an earlier run, which
+  the gate rightly drops, and no run index. The tests now run with `--rerun`.
 - module-security: `BusinessScenarioGenerator` asked to review the last link of a chain under a step the suite does
   not have (`step2`): the call had been renamed to `probe`. Every `need` now names a step of its draft.
   module-testgen still reads the files written before.
