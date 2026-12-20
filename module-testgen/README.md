@@ -455,7 +455,8 @@ template engine is JMustache —
   Playwright's request context; generated typed clients (`module-api-codegen`, a Python or
   TypeScript client generator) are not used yet.
 - Bindings come from captures or inputs; values inside a body are not bound from earlier responses.
-- The TypeScript target writes API tests only: Playwright's HAR from browser tests is not collected yet.
+- The TypeScript target writes API tests only. A project's own browser tests are judged by `testforge run` through
+  the HAR they record ([module-run](../module-run/README.md#browser-tests-runhar)).
 - The load target writes k6 only; Locust, Gatling and Goose come on demand (E5, X1). Its script is not
   type-checked: k6 strips the types, and `k6 inspect` checks that it loads.
 - Under load a wrong status counts against a step; a value that should not have changed is a k6 `check`, which is

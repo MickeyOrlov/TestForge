@@ -77,7 +77,8 @@ public final class RunCli {
         try {
             TestforgeRun.Result result = new TestforgeRun(project, artifacts, out).run(job, runId);
             out.println("testforge run " + result.job() + ": exit " + result.exitCode()
-                    + (result.timedOut() ? " (timed out)" : "") + ", " + result.exchanges() + " exchanges, "
+                    + (result.timedOut() ? " (timed out)" : "") + ", " + result.exchanges() + " exchanges"
+                    + (result.har() == null ? "" : " (" + result.har().judged() + " from HAR)") + ", "
                     + result.junitFiles() + " JUnit files" + (result.staleJunitFiles() > 0
                     ? " (" + result.staleJunitFiles() + " older than the run left out)" : ""));
             out.println("  run " + result.runId() + ": " + result.runDirectory());

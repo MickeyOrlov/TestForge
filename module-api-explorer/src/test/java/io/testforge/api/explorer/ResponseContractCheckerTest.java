@@ -85,10 +85,12 @@ class ResponseContractCheckerTest {
 
     @Test
     void bodyThatIsNotTheJsonItClaimsToBeIsReported() {
-        List<ContractMismatch> mismatches = check("getTask", 200, "application/json", "not json at all");
+        List<ContractMismatch> mismatches = check("getTask", 200, "application/json", "sk0123456789 at all");
 
-        assertThat(mismatches).singleElement()
-                .satisfies(mismatch -> assertThat(mismatch.kind()).isEqualTo(MismatchKind.MALFORMED_BODY));
+        assertThat(mismatches).singleElement().satisfies(mismatch -> {
+            assertThat(mismatch.kind()).isEqualTo(MismatchKind.MALFORMED_BODY);
+            assertThat(mismatch.detail()).as("the body stays out of the report").doesNotContain("sk0123456789");
+        });
     }
 
     @Test
