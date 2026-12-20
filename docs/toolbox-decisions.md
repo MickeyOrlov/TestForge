@@ -12,6 +12,7 @@ and the probes live outside the repository (`~/Documents/quality-dogfood`).
 | `module-security` artifact secret scan | gitleaks 8.30.1 | **combine**: keep the own scan, add gitleaks' report as an input |
 | `module-api-explorer` walker | EvoMaster 6.2.0 | **keep, frozen**: defect hunting belongs to fuzzers |
 | `module-testgen` emitters (#187 E0) | JMustache, FreeMarker, Handlebars.java, Pebble, jte, StringTemplate | **adopt JMustache**; no own template code |
+| HTTP calls in generated Python and TypeScript tests (#187 E0) | openapi-python-client 0.30.0, openapi-typescript 7.13.0, @hey-api/openapi-ts 0.99.0 | **keep** httpx and Playwright's request context; openapi-typescript alongside for types |
 
 ## 1. `module-api-codegen` vs OpenAPI Generator
 
@@ -128,8 +129,42 @@ view the emitter builds.
 | Target | Generator | Compiles on the reference documents |
 |---|---|---|
 | Java | `module-api-codegen` | yes — `ApiCodegenExampleTest` (`demo-api.yaml`) and the petclinic field test (§1) |
-| Python | openapi-python-client (candidate) | NOT MEASURED — measured with E2, needs a Python toolchain outside `./gradlew build` |
-| TypeScript | openapi-typescript (candidate) | NOT MEASURED — measured with E3, needs Node outside `./gradlew build` |
+| Python | openapi-python-client 0.30.0 | runs, but does not pass mypy 2.5.0: 12 errors in `client.py` of every client, 7 more in two of them |
+| TypeScript | openapi-typescript 7.13.0 (with openapi-fetch 0.17.0) | yes — `tsc --strict` 5.9.3, no errors |
+| TypeScript | @hey-api/openapi-ts 0.99.0 | yes — `tsc --strict` 5.9.3, no errors |
+
+Python and TypeScript were measured in December 2026 on 17 OpenAPI 3.0
+documents of this repository (67 operations, the console's 20 among them);
+3.1 and a large foreign document were not. Every generator produced every
+operation. The clients of `lab-shop.yaml` then called a loopback server:
+
+| The API answers | openapi-python-client | openapi-fetch and @hey-api |
+|---|---|---|
+| as documented, 200 or an error | status and typed body | status and typed body |
+| an undocumented status | status, no body parsed | status and body |
+| a documented error with an HTML body | `JSONDecodeError`, the status is lost | status and body |
+| 200 or 201 without a required field | `KeyError`, the status and the created id are lost | status and body, nothing noticed |
+| 200 with wrong types | accepted silently | accepted silently |
+
+**Decision: the generated tests keep the plain HTTP client of their language.**
+A draft captures what the chain created before any check can stop it, so the
+cleanup still runs, and then checks the status. A client that throws on a
+broken answer takes both away exactly when the API is broken, which rules out
+openapi-python-client. It also runs on httpx2, Pydantic's continuation of
+httpx, so a project would carry two HTTP libraries. The TypeScript clients
+keep the answer but replace Playwright's request context, and with it the
+trace and the fixture that gives each role its token. No typed client
+notices wrong types while the test runs: that stays with the contract guard
+over `testforge run`.
+
+**openapi-typescript alongside, by choice of the team.** Its output is types
+only, with no runtime code, and fits the request context as it is:
+`data: {…} satisfies components["schemas"]["PlaceOrder"]`, and the same type on
+the parsed answer. With one request and one response field renamed in the
+generated types, `tsc` failed on both lines of the test. It is not added to
+the generated project: `TestModelDiff` already reports such a change, and the
+types would cost every project one more tool and 1,199 generated lines for a
+20-operation document.
 
 The Java target of E1 calls `ApiClient` directly; using the typed clients of
 `module-api-codegen` in generated tests is a later step.

@@ -452,8 +452,9 @@ template engine is JMustache —
 
 - Bodies are JSON; a chain with another request content type is `blocked`.
 - The Java target calls `ApiClient` directly, the Python target httpx and the TypeScript target
-  Playwright's request context; generated typed clients (`module-api-codegen`, a Python or
-  TypeScript client generator) are not used yet.
+  Playwright's request context. Generated typed clients are not used: `module-api-codegen` is a later
+  step, and the Python and TypeScript generators were measured and left out. A TypeScript team may add
+  openapi-typescript for types — [why](../docs/toolbox-decisions.md#4-the-template-engine-of-the-test-emitters-187-e0).
 - Bindings come from captures or inputs; values inside a body are not bound from earlier responses.
 - The TypeScript target writes API tests only. A project's own browser tests are judged by `testforge run` through
   the HAR they record ([module-run](../module-run/README.md#browser-tests-runhar)).

@@ -54,6 +54,7 @@ Use `python3 tools/recipes/forge.py list` for current project inputs and fixture
 | Tell whether a schema change breaks a database consumer | SchemaCrawler | `module-db-contract` | adapter |
 | Verified provider / consumer contract between teams | Pact, Spring Cloud Contract | — (README "TestForge + Testcontainers + Pact") | alongside |
 | Typed Java clients and records from OpenAPI, over `ApiClient` | — (OpenAPI Generator alongside for rich `oneOf` / enum typing) | `module-api-codegen` | glue — [decided](toolbox-decisions.md#1-module-api-codegen-vs-openapi-generator) |
+| Typed request and response bodies in generated TypeScript tests | openapi-typescript | — (types only, over Playwright's request context) | alongside — [decided](toolbox-decisions.md#4-the-template-engine-of-the-test-emitters-187-e0) |
 | Draft tests from OpenAPI and reviewed scenario seeds: a language-neutral test model, its diff, tests in Java, Python and TypeScript, a k6 load script, a WireMock mock | JMustache (templates), WireMock (mock); the drafts run on JUnit, pytest with httpx, Playwright Test and k6 | `module-testgen` | adapter — [decided](toolbox-decisions.md#4-the-template-engine-of-the-test-emitters-187-e0) |
 | Evidence from tests in any language: a recording reverse proxy and the HAR of browser tests, then the Java producers over both | WireMock (proxy), Playwright (`recordHar`) | `module-run` | adapter |
 
