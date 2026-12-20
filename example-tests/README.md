@@ -25,6 +25,7 @@ plays the service database.
 | `RepositoryPollingAspectTest` | using an opt-in repository waitBy... method backed by findBy... polling |
 | `SchemaValidatorTest` | detecting drift between entity mappings and the real schema |
 | `PostgresSchemaValidationIT` | same checks on real Postgres via Testcontainers — `../gradlew :example-tests:containersTest` (needs Docker) |
+| `BrowserHarRunIT` | `testforge run` judging a Playwright Test job by its HAR as it judges the same calls through the proxy — `TESTFORGE_NODE_MODULES=… ../gradlew :example-tests:browsersTest --tests '*BrowserHarRunIT'` |
 | `PlaywrightSmokeIT` | `Page` fixture injection + locator conventions on a real browser — `../gradlew :example-tests:browsersTest` |
 | `AppiumWiringTest` | appium factory wiring and fail-fast configuration check, no device farm needed |
 | `AppiumExtensionWiringTest` | mobile fixture injection for `AppiumSession`/`AppiumDriver` with a fake factory, no device needed |

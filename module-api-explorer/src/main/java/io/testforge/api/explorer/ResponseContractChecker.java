@@ -73,8 +73,9 @@ public class ResponseContractChecker {
         try {
             body = objectMapper.readTree(exchange.responseBody() == null ? "" : exchange.responseBody());
         } catch (Exception e) {
+            // never the parser's message: it quotes the body, and this detail goes into the reports
             mismatches.add(ContractMismatch.response(MismatchKind.MALFORMED_BODY,
-                    "declared as JSON but could not be parsed: " + e.getMessage()));
+                    "declared as JSON but could not be parsed"));
             return List.copyOf(mismatches);
         }
         if (body == null || body.isMissingNode()) {

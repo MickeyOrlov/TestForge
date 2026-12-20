@@ -39,7 +39,8 @@ import java.util.concurrent.TimeUnit;
  *       this process's, within the job's timeout.</li>
  *   <li>Each exchange the proxy completed fed {@code http-summary}, the contract guard and {@code api-coverage},
  *       and the passive security checks — the existing Java producers, configured by {@code run.settings}.
- *       Bodies stay in memory; every report is value-free, as in a Java run.</li>
+ *       Bodies stay in memory; every report is value-free, as in a Java run. With {@code run.har}, the calls the
+ *       browser tests' HAR files show and the proxy did not see go the same way ({@link HarTraffic}).</li>
  *   <li>The JUnit XML the command wrote is copied to {@code <run>/junit}; {@code run.json} says what was and
  *       was not measured; module-reporting writes the manifest.</li>
  * </ol>
@@ -52,21 +53,43 @@ public class TestforgeRun {
     static final String SOURCE = "module-run";
     static final String BASE_URL = "TESTFORGE_BASE_URL";
     static final String RUN_ID = "TESTFORGE_RUN_ID";
+    private static final String NO_BODY = "the HAR does not hold the response body (recorded without content:"
+            + " \"embed\", or the page closed before it read it)";
 
     /**
      * What a run left.
      *
      * @param exitCode   the command's exit code; {@code -1} when it timed out
-     * @param exchanges  requests the proxy forwarded
+     * @param exchanges  requests judged: those the proxy forwarded and, with {@code run.har}, the HAR's calls
+     * @param har        what the HAR files gave, or {@code null} when the job declares none
      * @param notMeasured report → why it is not in the run
      */
     public record Result(String job, String runId, Path runDirectory, Path junitDirectory, int exitCode,
                          boolean timedOut, Duration duration, long exchanges, int junitFiles, int staleJunitFiles,
-                         List<String> measured, Map<String, String> notMeasured) {
+                         List<String> measured, Map<String, String> notMeasured, Har har) {
 
         public boolean passed() {
             return exitCode == 0 && !timedOut;
         }
+    }
+
+    /**
+     * What the HAR files of {@code run.har} held, in numbers only: no URL, no name, no value.
+     *
+     * @param files           HAR files read
+     * @param staleFiles      older than the command: a previous run's, left alone
+     * @param leftOut         reason → files written by this run that gave nothing
+     * @param judged          entries handed to the producers
+     * @param throughProxy    entries the recording proxy had already counted
+     * @param elsewhere       entries for any other origin, or outside the base path of {@code run.upstream}
+     * @param pageTraffic     navigations, static assets and preflights of {@code run.upstream}
+     * @param answeredLocally answered by the test ({@code route.fulfill}) or the browser's cache
+     * @param noResponse      aborted or blocked by the browser: nothing to judge
+     * @param withoutBody     judged entries whose response body the HAR does not hold
+     */
+    public record Har(int files, int staleFiles, Map<String, Integer> leftOut, long judged,
+                      long throughProxy, long elsewhere, long pageTraffic, long answeredLocally, long noResponse,
+                      long withoutBody) {
     }
 
     /** The job cannot run as declared; nothing was started. */
@@ -100,7 +123,7 @@ public class TestforgeRun {
                 + catalog.file() + catalog.problems().stream().filter(p -> p.startsWith(jobId + ": "))
                 .map(p -> " (" + p + ")").findFirst().orElse("")));
         ConsoleJobs.Run spec = job.run() != null ? job.run()
-                : new ConsoleJobs.Run(null, List.of("build/test-results"), null);
+                : new ConsoleJobs.Run(null, List.of("build/test-results"), List.of(), null);
         Path workdir = project.resolve(job.workdir()).normalize();
 
         ArtifactRunLayout layout = new ArtifactRunLayout(artifactsRoot, runId);
@@ -159,6 +182,8 @@ public class TestforgeRun {
             }
         }
         Duration duration = Duration.between(started, Instant.now());
+        Har har = proxy == null || spec.har().isEmpty() ? null
+                : HarTraffic.collect(workdir, spec.har(), started, spec.upstream(), proxy, analysis);
 
         List<String> measured = new ArrayList<>();
         Map<String, String> notMeasured = new LinkedHashMap<>();
@@ -168,7 +193,8 @@ public class TestforgeRun {
         } else {
             summary.stop();
             if (analysis.exchanges() == 0) {
-                notMeasured.put("http-summary", "no request reached the proxy");
+                notMeasured.put("http-summary", "no request reached the proxy"
+                        + (har == null ? "" : " and no HAR entry was a call to run.upstream"));
             } else {
                 measured.add("http-summary");
             }
@@ -177,8 +203,10 @@ public class TestforgeRun {
                 notMeasured.put("contract-guard", why);
                 notMeasured.put("api-coverage", why);
             } else if (guard.checkedResponses() == 0) {
-                notMeasured.put("contract-guard", "no response was checked");
-                notMeasured.put("api-coverage", "no response was checked");
+                String why = analysis.withoutBody() == 0 ? "no response was checked"
+                        : "no response was checked: " + NO_BODY;
+                notMeasured.put("contract-guard", why);
+                notMeasured.put("api-coverage", why);
             } else {
                 new ContractGuardReporter(guard, sink).stop();
                 measured.add("contract-guard");
@@ -188,8 +216,11 @@ public class TestforgeRun {
                 notMeasured.put("security", "forge.security.passive.enabled is off");
             } else {
                 try {
-                    new SecurityRunner(settings.security(), collector, sink).run();
-                    measured.add("security");
+                    if (new SecurityRunner(settings.security(), collector, sink).run().measured()) {
+                        measured.add("security");
+                    } else {
+                        notMeasured.put("security", "no response was inspected");
+                    }
                 } catch (RuntimeException e) {
                     notMeasured.put("security", "the security reports could not be written: " + e.getMessage());
                 }
@@ -197,6 +228,9 @@ public class TestforgeRun {
             if (analysis.unanalysed() > 0) {
                 notMeasured.put("exchanges", analysis.unanalysed() + " of " + analysis.exchanges()
                         + " exchanges could not be analysed; the reports undercount them");
+            }
+            if (har != null) {
+                judgeHar(har, spec, measured, notMeasured);
             }
         }
 
@@ -210,10 +244,33 @@ public class TestforgeRun {
 
         Result result = new Result(job.id(), layout.runId(), layout.runRoot(), junit, exitCode, timedOut, duration,
                 analysis == null ? 0 : analysis.exchanges(), collected.files(), collected.stale(),
-                List.copyOf(measured), Map.copyOf(notMeasured));
+                List.copyOf(measured), Map.copyOf(notMeasured), har);
         writeRunReport(sink, job, spec, result);
         reporting.stop();
         return result;
+    }
+
+    /** The HAR is measured only when every file the run wrote was read and held a call to the service. */
+    private static void judgeHar(Har har, ConsoleJobs.Run spec, List<String> measured,
+                                 Map<String, String> notMeasured) {
+        if (!har.leftOut().isEmpty()) {
+            int leftOut = har.leftOut().values().stream().mapToInt(Integer::intValue).sum();
+            String reasons = new java.util.TreeMap<>(har.leftOut()).entrySet().stream()
+                    .map(e -> e.getValue() + " " + e.getKey()).collect(java.util.stream.Collectors.joining(", "));
+            notMeasured.put("har", leftOut + " of " + (har.files() + leftOut) + " HAR files left out (" + reasons
+                    + "); the reports undercount their calls");
+        } else if (har.files() == 0) {
+            notMeasured.put("har", "no HAR file written during the run under " + spec.har()
+                    + (har.staleFiles() == 0 ? "" : "; " + har.staleFiles() + " older than the run left out"));
+        } else if (har.judged() == 0) {
+            notMeasured.put("har", "no HAR entry was a call to run.upstream that the proxy had not counted");
+        } else {
+            measured.add("har");
+        }
+        if (har.withoutBody() > 0) {
+            notMeasured.put("har-bodies", har.withoutBody() + " of " + har.judged() + " HAR calls are in http-summary"
+                    + " only: " + NO_BODY);
+        }
     }
 
     /** {@code run.json}: what ran and what the run measured — counts and names, never a value or an env entry. */
@@ -229,6 +286,9 @@ public class TestforgeRun {
             report.put("timedOut", result.timedOut());
             report.put("durationMillis", result.duration().toMillis());
             report.put("exchanges", result.exchanges());
+            if (result.har() != null) {
+                report.put("har", result.har());
+            }
             report.put("junitFiles", result.junitFiles());
             report.put("staleJunitFiles", result.staleJunitFiles());
             report.put("measured", result.measured());

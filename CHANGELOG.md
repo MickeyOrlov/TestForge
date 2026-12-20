@@ -7,6 +7,14 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- module-run (#187, decision 4): browser tests are judged too. `run.har` names where a job leaves HAR files (Playwright's
+  `recordHar`); the calls a page makes to `run.upstream` by its own address reach the same producers as the proxy's
+  journal — http-summary, the contract guard, api-coverage, the passive security checks. Navigations, assets, other
+  hosts, and answers of the test or the browser's cache are numbers in `run.json`, never a finding. A request the proxy
+  forwarded is never counted again: every response of the proxy carries `TestForge-Proxy`, random for each run. A HAR
+  that is missing, old, broken, above 64 MiB or without bodies is NOT MEASURED with a reason, and nothing of it is
+  copied into the run. `BrowserHarRunIT` (opt-in `browsersTest`) compares a page in Chromium with the same calls
+  through the proxy.
 - module-console for a team, without a server (#187, B6): `docs/examples/quality-gate.github-actions.yml` exports the
   console after the gate, over the run and the history the job keeps, and uploads it as one file. The module README
   says who sees it, how a decision becomes a pull request, and why a running console stays off the network. No shared
@@ -207,6 +215,10 @@ semantic versioning for its git tags.
   counted, not compared; the peak is listed, never judged.
 
 ### Fixed
+- module-api-explorer: a response declared as JSON that does not parse was reported with the parser's message, which
+  quotes the body — a token in it reached `contract-guard.json` and the explorer's reports. The finding now says only
+  that the body could not be parsed; the quality gate's key for it is the same.
+- module-run: `run.json` listed `security` as measured when no response had been inspected.
 - `docs/examples/quality-gate.github-actions.yml` failed on "Nothing to assess" when no code had changed (a job run
   again, a pull request with documentation only): Gradle's build cache gave back the results of an earlier run, which
   the gate rightly drops, and no run index. The tests now run with `--rerun`.

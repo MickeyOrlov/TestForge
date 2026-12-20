@@ -4,7 +4,8 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing* `mo
 lives in [README.md](README.md).
 
 **Scope:** the `testforge` command and `testforge run <job>`: the recording reverse proxy, feeding its
-exchanges to the existing producers, collecting JUnit XML, and the run directory. Spec: issue #187, R1.
+exchanges and the HAR of browser tests to the existing producers, collecting JUnit XML, and the run directory.
+Spec: issue #187, R1 and decision 4.
 
 **May depend on:** `module-console` (the jobs of `testforge.yml`, `ConsoleJobs`), `module-http`
 (`HttpTrafficSummary`), `module-api-discovery` and `module-api-explorer` (`ContractGuard`,
@@ -25,6 +26,15 @@ exchanges to the existing producers, collecting JUnit XML, and the run directory
 - **Value-free.** No request journal, no recorded mappings, bodies only for the duration of one analysis.
   `run.json` holds counts, names and the upstream from `testforge.yml` — never env values or the command's
   output. `TestforgeRunTest` greps every written file for a secret the service returned.
+- **A HAR is untrusted and secret** (`HarTraffic`). Read one file at a time, at most 64 MiB, whole or not at all;
+  never write, copy, register or log anything of it but the numbers of `TestforgeRun.Har` — no URL, no file name, no
+  parser message (it quotes the file). Its calls go through `TrafficAnalysis.take`, as the proxy's do: no second
+  producer. `HarRunTest` greps the run directory and the output for every kind of value a HAR holds.
+- **One request counts once.** The proxy puts `RecordingProxy.MARK`, random for each run, on every response it
+  returns, its own 500 included; a HAR entry that carries it, or has the proxy's address, is the proxy's. WireMock's
+  `Matched-Stub-Id` will not do: it is not on proxied responses, or is the upstream's. The analysis never sees the mark.
+- **No body, no verdict.** An exchange whose body the HAR does not hold reaches `http-summary` only, and `run.json`
+  says so.
 - **A refused job starts nothing** and writes no run directory; a timed-out job leaves no process behind.
 - **Settings are the file's, not the shell's:** `RunSettings` binds only `run.settings` and its own default,
   so no variable of the environment changes a verdict.
@@ -34,7 +44,9 @@ exchanges to the existing producers, collecting JUnit XML, and the run directory
 ## Tests
 
 Own: `TestforgeRunTest` (proxy and allowlist, reports and their value-freedom, JUnit freshness, timeout, the
-command's refusals). Example: `RecordedRunExampleTest` (the same tests as a Java suite and with no TestForge
+command's refusals); `HarRunTest` (synthetic HAR files: the same verdict as the proxy's, what is judged and what is
+only counted, one request once, unreadable files, missing bodies, secrecy). Example: `BrowserHarRunIT` (a real
+Chromium, opt-in) and `RecordedRunExampleTest` (the same tests as a Java suite and with no TestForge
 code, judged with the same numbers). Published JAR: `PublishedRunSmokeTest` in smoke-tests/library-consumer starts
 the command with only what the POM brings. The job format's checks live in `module-console`'s `JobsTest`; failure
 kinds of pytest and Playwright in `module-quality`'s `FailureTraceTest`.

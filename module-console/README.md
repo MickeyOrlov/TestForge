@@ -102,6 +102,7 @@ jobs:
     run:                         # for `testforge run api-pytest` (module-run); checked here, used there
       upstream: http://127.0.0.1:8080   # the origin of one of targets: the recording proxy forwards there only
       junit: [build/test-results]
+      har: [test-results]               # optional: HAR files of browser tests; needs upstream
       settings: testforge-run.yml
 ```
 

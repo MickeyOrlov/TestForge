@@ -1,0 +1,20 @@
+<!doctype html>
+<title>Tasks</title>
+<img id="logo" alt="logo">
+<ul id="tasks"></ul>
+<script>
+  // a page that calls its API by the API's own address, as a built front end does
+  const { api, token } = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const call = (method, path, body) => fetch(api + path, {
+    method, body, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  });
+  document.getElementById("logo").src = `${api}/logo.png`;
+  (async () => {
+    const created = await (await call("POST", "/api/v1/tasks", JSON.stringify({ title: "write" }))).json();
+    const task = await (await call("GET", `/api/v1/tasks/${created.id}`)).json();
+    const missing = await call("GET", "/api/v1/tasks/missing");
+    // a body nobody reads may never reach the HAR
+    await missing.text();
+    document.getElementById("tasks").innerHTML = `<li>${task.id} ${missing.status}</li>`;
+  })();
+</script>

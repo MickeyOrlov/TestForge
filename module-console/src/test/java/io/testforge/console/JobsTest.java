@@ -114,6 +114,7 @@ class JobsTest {
                     run:
                       upstream: http://LOCALHOST:8080/api/v1
                       junit: [reports]
+                      har: [test-results, e2e/run.har]
                       settings: testforge-run.yml
                   defaults:
                     kind: command
@@ -136,6 +137,16 @@ class JobsTest {
                     kind: command
                     command: ["pytest"]
                     run: { junit: ["../reports"] }
+                  har-escape:
+                    kind: command
+                    traffic: active
+                    targets: ["http://localhost:8080"]
+                    command: ["npx", "playwright", "test"]
+                    run: { upstream: "http://localhost:8080", har: ["../other/run.har"] }
+                  har-alone:
+                    kind: command
+                    command: ["npx", "playwright", "test"]
+                    run: { har: [test-results] }
                   typo:
                     kind: command
                     command: ["pytest"]
@@ -146,9 +157,13 @@ class JobsTest {
 
         assertThat(catalog.jobs()).extracting(ConsoleJobs.Job::id).containsExactly("api", "defaults");
         assertThat(catalog.job("api").orElseThrow().run())
-                .isEqualTo(new ConsoleJobs.Run("http://LOCALHOST:8080/api/v1", List.of("reports"), "testforge-run.yml"));
+                .isEqualTo(new ConsoleJobs.Run("http://LOCALHOST:8080/api/v1", List.of("reports"),
+                        List.of("test-results", "e2e/run.har"), "testforge-run.yml"));
         assertThat(catalog.job("defaults").orElseThrow().run().junit()).containsExactly("build/test-results");
-        assertThat(catalog.problems()).hasSize(4)
+        assertThat(catalog.job("defaults").orElseThrow().run().har()).isEmpty();
+        assertThat(catalog.problems()).hasSize(6)
+                .anySatisfy(p -> assertThat(p).startsWith("har-escape: run.har lists paths inside"))
+                .anySatisfy(p -> assertThat(p).startsWith("har-alone: run.har needs run.upstream"))
                 .anySatisfy(p -> assertThat(p).startsWith("elsewhere: run.upstream is an http(s) URL with the origin"))
                 .anySatisfy(p -> assertThat(p).startsWith("silent: a job with run.upstream sends traffic"))
                 .anySatisfy(p -> assertThat(p).startsWith("escape: run.junit lists paths inside"))

@@ -38,6 +38,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *     run:                         # read by `testforge run &lt;job&gt;` (module-run); the console only checks it
  *       upstream: http://localhost:8080   # one of targets: the recording proxy forwards there and nowhere else
  *       junit: [build/test-results]       # JUnit XML the command writes, relative to workdir
+ *       har: [test-results]               # HAR files of browser tests, relative to workdir; needs upstream
  *       settings: testforge-run.yml       # forge.api-discovery, forge.contract-guard, forge.security.passive
  * </pre>
  */
@@ -58,9 +59,11 @@ public final class ConsoleJobs {
      *
      * @param upstream the one target the recording proxy forwards to, or {@code null} for no proxy
      * @param junit    where the command writes JUnit XML, relative to the job's workdir
+     * @param har      where the command leaves the HAR files of its browser tests, relative to the job's workdir;
+     *                 empty for none
      * @param settings a {@code forge.*} YAML file, relative to the project, or {@code null}
      */
-    public record Run(String upstream, List<String> junit, String settings) {
+    public record Run(String upstream, List<String> junit, List<String> har, String settings) {
     }
 
     /** What the file declared; a job with a problem is left out and the problem listed. */
@@ -74,7 +77,7 @@ public final class ConsoleJobs {
     static final Set<String> KINDS = Set.of("gradle", "quality", "security-audit", "load", "command");
     static final Set<String> KEYS = Set.of("title", "kind", "command", "environment", "traffic", "targets",
             "timeout", "workdir", "env", "description", "run");
-    static final Set<String> RUN_KEYS = Set.of("upstream", "junit", "settings");
+    static final Set<String> RUN_KEYS = Set.of("upstream", "junit", "har", "settings");
     static final List<String> DEFAULT_JUNIT = List.of("build/test-results");
     static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}");
     static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(30);
@@ -212,26 +215,35 @@ public final class ConsoleJobs {
                 throw new IllegalArgumentException("run.upstream is an http(s) URL with the origin of one of targets");
             }
         }
-        List<String> junit = new ArrayList<>();
-        if (map.get("junit") instanceof List<?> list) {
-            list.forEach(entry -> junit.add(String.valueOf(entry)));
-        } else if (map.get("junit") != null) {
-            throw new IllegalArgumentException("run.junit is a list");
-        }
-        for (String dir : junit) {
-            if (dir.isBlank() || Path.of(dir).isAbsolute() || Path.of(dir).normalize().startsWith("..")) {
-                throw new IllegalArgumentException("run.junit lists paths inside the job's workdir");
-            }
+        List<String> junit = workdirPaths(map, "junit");
+        List<String> har = workdirPaths(map, "har");
+        if (!har.isEmpty() && upstream == null) {
+            throw new IllegalArgumentException("run.har needs run.upstream: only its calls are judged");
         }
         String settings = text(map, "settings", null);
         if (settings != null && !properties.resolve(settings).startsWith(properties.rootPath())) {
             throw new IllegalArgumentException("run.settings is a file inside the project");
         }
-        return new Run(upstream, junit.isEmpty() ? DEFAULT_JUNIT : List.copyOf(junit), settings);
+        return new Run(upstream, junit.isEmpty() ? DEFAULT_JUNIT : junit, har, settings);
+    }
+
+    private static List<String> workdirPaths(Map<?, ?> map, String key) {
+        List<String> paths = new ArrayList<>();
+        if (map.get(key) instanceof List<?> list) {
+            list.forEach(entry -> paths.add(String.valueOf(entry)));
+        } else if (map.get(key) != null) {
+            throw new IllegalArgumentException("run." + key + " is a list");
+        }
+        for (String path : paths) {
+            if (path.isBlank() || Path.of(path).isAbsolute() || Path.of(path).normalize().startsWith("..")) {
+                throw new IllegalArgumentException("run." + key + " lists paths inside the job's workdir");
+            }
+        }
+        return List.copyOf(paths);
     }
 
     /** Scheme, host and port of an http(s) URL, the port made explicit; {@code null} for anything else. */
-    static java.net.URI origin(String url) {
+    public static java.net.URI origin(String url) {
         try {
             java.net.URI uri = java.net.URI.create(url.strip());
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
