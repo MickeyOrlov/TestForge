@@ -20,12 +20,12 @@ rg -n --hidden --glob '!.git/**' --glob '!**/build/**' 'secret|password|token' .
 
 ## Library release
 
-The latest release is `v1.3.1`; the next one is `v1.4.0`. Keep the
+The latest release is `v1.4.0`; the next one is `v1.5.0`. Keep the
 default development version at a `-SNAPSHOT`, then override it for the release:
 
 ```bash
-./gradlew publishTestForgeLibraries -PtestforgeVersion=1.3.1
-./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.3.1
+./gradlew publishTestForgeLibraries -PtestforgeVersion=1.4.0
+./gradlew -p smoke-tests/library-consumer test -PtestforgeVersion=1.4.0
 ```
 
 Release highlights:
@@ -48,6 +48,11 @@ Release highlights:
   testssl.sh, Nmap, Nuclei, Schemathesis, finding history and gate),
   `module-security`, `module-a11y`, `module-faults`, `module-mail`,
   `module-rabbitmq`, SBOM OSV and license scans.
+- 1.4.0: `module-console` (History, Compare, Jobs, Decisions, Coverage,
+  Generate, static export for a team), `module-testgen` (test model and diff;
+  Java, Python, TypeScript and k6 drafts; roles per step; module-security's
+  scenario drafts), `module-run` (`testforge run` for tests in any language,
+  Playwright HAR), the project-local `forge` installer and recipe search.
 
 Suggested GitHub topics:
 

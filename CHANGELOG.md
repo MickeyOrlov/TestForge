@@ -6,6 +6,8 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
 ### Added
 - module-console (#187): Generate's preview lists every business scenario draft of `forge.testgen.scenario-drafts`:
   its calls, whether it became a test, why a blocked one did not, and what a person still writes by hand.
@@ -1463,7 +1465,8 @@ semantic versioning for its git tags.
   `application-staging.example.yml`, adaptation checklist, Docker runner image,
   GitLab + GitHub CI.
 
-[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/MickeyOrlov/TestForge/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.4.0
 [1.3.1]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.1
 [1.3.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MickeyOrlov/TestForge/releases/tag/v1.2.0
