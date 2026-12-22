@@ -82,7 +82,7 @@ As a published library:
 
 ```groovy
 dependencies {
-    testImplementation "io.testforge:module-http:1.4.0-SNAPSHOT"
+    testImplementation "io.testforge:module-http:1.5.0-SNAPSHOT"
 }
 ```
 
