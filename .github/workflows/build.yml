@@ -48,7 +48,8 @@ jobs:
 
   recipes:
     name: Standalone recipe consumers
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.59 cannot install Chromium on Ubuntu 26.04, now ubuntu-latest.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.console=plain
@@ -66,7 +67,8 @@ jobs:
 
   heavy-suites:
     name: Container- and browser-backed examples
-    runs-on: ubuntu-latest # Docker and browser deps available out of the box
+    # Pinned: Playwright 1.59 cannot install Chromium on Ubuntu 26.04, now ubuntu-latest.
+    runs-on: ubuntu-24.04 # Docker and browser deps available out of the box
     timeout-minutes: 30
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     steps:
