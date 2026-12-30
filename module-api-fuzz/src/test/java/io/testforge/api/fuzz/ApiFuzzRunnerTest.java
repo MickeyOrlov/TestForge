@@ -570,6 +570,34 @@ class ApiFuzzRunnerTest {
     }
 
     @Test
+    void headerValuesNeverStayInTheReport() throws IOException {
+        // The shape 4.24.3 writes with --output-sanitize true: the exchange is masked, the case is not.
+        String event = """
+                {"ScenarioFinished":{"status":"success","phase":"Fuzzing","recorder":{"label":"GET /items","cases":{"a":\
+                {"value":{"method":"GET","path":"/items","headers":{"Authorization":"Bearer secret-one"},\
+                "cookies":{"sid":"secret-two"}}}},"checks":{},"interactions":{"a":{"request":\
+                {"headers":{"Authorization":["[Filtered]"],"X-Team-Key":["secret-three"]}}}}}}}
+                {"ScenarioFinished":{"recorder":{"cases":{"b":{"value":{"headers":{"Authorization":"Bearer secret-fo""";
+        for (boolean timedOut : new boolean[] {false, true}) {
+            Path out = tempDir.resolve("masked-" + timedOut);
+            Path report = out.resolve("demo/ndjson-20261230T000000Z.ndjson");
+            ApiFuzzProperties props = new ApiFuzzProperties(
+                    true, out.toString(), List.of("demo"), "http://localhost:8080",
+                    null, false, null, null, null, null, null, null, "st", null, null);
+            ApiDiscoveryProperties discoveryProps = new ApiDiscoveryProperties(null, null, null, null, null, Map.of(
+                    "demo", new ApiDiscoveryProperties.Spec("classpath:/openapi/demo.yaml")));
+            FakeProcessRunner fakeRunner = new FakeProcessRunner().withReportFile(report, event)
+                    .withRunResult(new ProcessResult(timedOut ? -1 : 0, "", "", timedOut));
+
+            ApiFuzzReport result = new ApiFuzzRunner(new FuzzSpecMaterializer(discoveryProps, resourceLoader, tempDir),
+                    new SchemathesisExecutor(fakeRunner), reportParser, evidenceWriter, discoveryProps, props).run();
+
+            assertThat(result.outcome()).isEqualTo(ApiFuzzOutcome.EXECUTION_ERROR);
+            assertThat(Files.readString(report)).doesNotContain("secret-").contains("/items", "X-Team-Key");
+        }
+    }
+
+    @Test
     void aDisabledRunRegistersNothing() {
         RecordingArtifactSink sink = new RecordingArtifactSink();
         ApiFuzzProperties props = new ApiFuzzProperties(
