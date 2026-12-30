@@ -7,6 +7,10 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- recipes: `forge fuzz --port <port>` runs the real Schemathesis against a local API and groups its failures by probable
+  cause, with a curl line for each operation. It installs the tested release once, sends only GET, HEAD and OPTIONS
+  unless `--write` is given, never calls logout, follows no redirects, and lists the operations that never answered 2xx.
+  `forge find` leads there from "fuzz", "bugs in my API" and their Russian forms. No JDK needed.
 - recipes: `scenario api-explorer access` requests the first user's objects as a second user and fails on a nonempty
   2xx. A refusal counts only when the first user read the object and the second user's credentials worked elsewhere.
   Only GETs are sent. `forge find` leads there from "another user's data", IDOR, isolation and their Russian forms.
@@ -14,7 +18,14 @@ semantic versioning for its git tags.
   default as before, but the result now names the `unsentHeaders`.
 - module-api-explorer: `ContractGuard.checkedBodies()` and `checkedBodies` in `contract-guard.json`.
 
+### Security
+- module-api-fuzz: request header and cookie values are masked in the NDJSON report. Schemathesis 4.24.3 writes the real
+  `Authorization` value of every generated case there, even with `--output-sanitize true`, and the report is a run
+  artifact. Rotate credentials used in earlier runs whose artifacts others can read.
+
 ### Fixed
+- module-api-fuzz: the documented way to pass a token, `[auth] bearer`, is rejected by Schemathesis 4.24.3. The guide now
+  uses `[headers]`.
 - module-api-explorer: a response field declared with `anyOf`, `oneOf`, `allOf` or several types is checked by its parts.
   In OpenAPI 3.1 every nullable field of a FastAPI service was reported as `declared object, got string` or
   `null is not permitted here`.

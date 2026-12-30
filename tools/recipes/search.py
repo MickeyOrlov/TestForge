@@ -23,11 +23,14 @@ TASKS = {
         "get openapi", "get swagger", "get операц*", "all get", "все get", "всех get",
         "ответ* json openapi", "json response openapi", "response openapi", "response swagger",
         "ответ* openapi", "ответ* swagger", "ответ* api", "response api",
-        "bug* api", "баг* api",
         "another user*", "other user*", "another account*", "other account*", "isolation", "idor", "bola",
         "чуж* данн*", "чуж* аккаунт*", "чуж* объект*", "изоляц*",
     ),
-    "api-fuzz": ("redact* url*", "mask* url*", "скры* url*", "замаскир* url*", "очист* url*", "маскир* url*"),
+    "api-fuzz": (
+        "fuzz*", "schemathesis", "bug* api", "defect* api", "break api", "crash* api", "500 api", "errors api",
+        "фазз*", "баг* api", "дефект* api", "слома* api", "ошибк* 500", "500 апи", "баг* апи",
+        "redact* url*", "mask* url*", "скры* url*", "замаскир* url*", "очист* url*", "маскир* url*",
+    ),
     "auth": (
         "авторизац* api", "api auth*", "http auth*", "авторизац* http", "auth", "authorization",
         "authentication", "login", "bearer", "jwt", "token*", "role*", "авторизац*", "аутентификац*",
@@ -139,8 +142,13 @@ def find(cards, query, limit):
               or matches("чуж*") or matches("изоляц*")):
             variant = "access"
         elif (tokens.intersection({"live", "get", "running", "fastapi"})
-              or any(map(matches, ("жив*", "bug*", "баг*")))):
+              or matches("жив*")):
             variant = "get"
+    elif first == "api-fuzz" and exact != first and not matches("url*"):
+        # The card itself only cleans saved URLs. The task needs the tool.
+        results[0].update(goal="Find defects in a running local API with Schemathesis", inputs=["port"],
+                          next="fuzz --port <port>")
+        answer["suggested"] = ["fuzz", "--port", "<port>"]
     elif first == "http" and (tokens.intersection({"json", "4xx", "404", "negative"}) or matches("негатив*")):
         variant = "json"
         results[0].update(goal=cards[first]["json"]["goal"], inputs=["config"])

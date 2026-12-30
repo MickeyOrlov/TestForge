@@ -25,7 +25,12 @@ GETs and distinguish the gate verdict from overall status. Undeclared headers
 are sent only with sendUndeclaredHeaders=true. Report `warning` and
 `unsentHeaders`. To check that one user cannot read another user's objects use
 `scenario api-explorer access`; only `denied` counts as proven. For a single check
-use the starter. Adapt `templates` in a
+use the starter. To find defects in a running local API use
+`fuzz --port <port>` (real Schemathesis, GET only). Pass credentials with
+`--header Authorization=TESTFORGE_HEADER_AUTH`, a real id for every path
+parameter with `--param name=value`, and `--write` only when the user agrees
+that the stand's data may change. Repeat each defect's `example` before
+reporting it, and report `unreached`. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
 then pass `argv` directly to forge in that directory. Use `show <id>` for details.
 If matches is empty, rephrase with a tool name or use `list`. Stack inspection

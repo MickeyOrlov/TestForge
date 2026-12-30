@@ -23,6 +23,7 @@ integer `version` and string `status`. Help is human-readable.
 | `scenario http json --out qa-orders` | Draft [status and full JSON checks](scenarios.md#check-status-and-full-json) for local API cases including expected errors. |
 | `scenario http probes --set port=8080 --out qa --run` | Run readiness and liveness steps against a reviewed test service. |
 | `init http db --gate --out qa` | DRAFT in a new directory. Edit the samples and supply inputs before validation. |
+| `fuzz --port 8080` | Find defects in a local API with Schemathesis. See [the guide](fuzz.md). Needs no JDK. |
 | `inspect .` | Optional project scan for stack hints and input candidates. |
 | `install ../app` | INSTALLED with destination and changed paths. Add `--dry-run` for a PLAN. |
 | `list` | Recipe IDs, goals and project input names. The live flag indicates an additional service mode. |
