@@ -36,7 +36,47 @@ HINTS = {
 }
 
 
+def live_facts(live):
+    """What a live run did not prove, so a green one is not read as more than it is."""
+    facts = dict(bodiesChecked=live["bodiesChecked"])
+    if live["unsentHeaders"]:
+        facts["unsentHeaders"] = live["unsentHeaders"]
+    if live["access"]:
+        verdicts = list(live["access"].values())
+        facts["access"] = {v: verdicts.count(v) for v in sorted(set(verdicts))}
+    elif live["checked"] and not live["bodiesChecked"]:
+        facts["warning"] = "The spec describes none of the received bodies. Only status codes and media types were compared."
+    return facts
+
+
+def explain_live(live):
+    """A more specific code when the statuses already tell the cause."""
+    if live["access"] or live["accessProblem"]:
+        if live["failed"]:
+            return dict(code="ACCESS_OPEN", action="The second user got a nonempty 2xx body for these objects. "
+                        "Compare both responses by hand. Leave out parameters of objects that are shared on purpose.")
+        return dict(code="ACCESS_NOT_PROVEN", action=live["accessProblem"] or HINTS["api-explorer"])
+    statuses = [live["checked"][key]["status"] for key in live["failed"]]
+    if statuses and statuses.count(401) * 2 > len(statuses):
+        action = "Most failures are 401, so the service did not accept the credentials. Check the headerEnv values."
+        if live["unsentHeaders"]:
+            action = ("Most failures are 401 and the spec does not declare " + ", ".join(live["unsentHeaders"])
+                      + ". Undeclared headers are not sent. Set sendUndeclaredHeaders=true or declare them in the spec.")
+        return dict(code="AUTH_REJECTED", action=action)
+    return {}
+
+
+def download_limited(out):
+    try:
+        return "status code 429" in (Path(out) / "gradle.log").read_text(errors="replace")
+    except OSError:
+        return False
+
+
 def failure(name, stage, out, suites):
+    if (stage != "test" or not suites) and download_limited(out):
+        return dict(code="DEPENDENCY_DOWNLOAD_LIMITED", action="A dependency repository answered 429 Too Many Requests. "
+                    "Wait a minute and repeat with --update. Downloaded files are kept.")
     if stage != "test" or not suites:
         return dict(code="BUILD_FAILED", action="Check the Gradle log, JDK 21 and dependency cache before retrying.")
     errors, failed = [], []
@@ -65,6 +105,8 @@ def failure(name, stage, out, suites):
                 if filename == "live.json":
                     diagnostic["failed"] = report["failed"][:10]
                     diagnostic["skipped"] = len(report["skipped"])
+                    diagnostic.update(live_facts(report))
+                    diagnostic.update(explain_live(report))
                 else:
                     diagnostic["issues"] = [dict(kind=m["kind"], location=m["location"]) for m in report[:10]]
     return diagnostic

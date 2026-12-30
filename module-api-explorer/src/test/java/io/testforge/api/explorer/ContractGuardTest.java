@@ -122,6 +122,7 @@ class ContractGuardTest {
 
             ContractGuard guard = context.getBean(ContractGuard.class);
             assertThat(guard.checkedResponses()).isEqualTo(2);
+            assertThat(guard.checkedBodies()).isEqualTo(2);
             assertThat(guard.findings()).isEmpty();
         });
     }

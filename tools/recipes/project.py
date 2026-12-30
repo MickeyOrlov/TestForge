@@ -116,8 +116,10 @@ def load(card, inputs, bundled):
     fields = card["fields"]
     if fields.get("cases") == "httpCases" and isinstance(config, dict):
         config.setdefault("allowPut", False)
-    if "headerEnv" in fields and isinstance(config, dict):
-        config.setdefault("headerEnv", {})
+    if isinstance(config, dict):
+        for key, default in (("headerEnv", {}), ("otherHeaderEnv", {}), ("sendUndeclaredHeaders", False)):
+            if key in fields:
+                config.setdefault(key, default)
     if not isinstance(config, dict) or set(config) != set(fields):
         raise ValueError("Expected exactly " + ", ".join(fields))
     files = {}

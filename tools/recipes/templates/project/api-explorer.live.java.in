@@ -16,14 +16,30 @@ var client = new ApiClient(http, List.of(), List.of());
 String base = text("basePath").replaceFirst("/$", "");
 String scope = text("scope").replaceFirst("/$", "");
 var params = input.required("parameters");
-var supplied = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
-input.required("headerEnv").fields().forEachRemaining(entry -> {
-    String variable = entry.getValue().asText();
-    String value = System.getenv(variable);
-    assertTrue(value != null && !value.isBlank() && value.chars().allMatch(c -> c >= 32 && c <= 126),
-            "Set a nonempty printable HTTP header in " + variable);
-    supplied.put(entry.getKey(), value);
-});
+java.util.function.Function<String, TreeMap<String, String>> identity = field -> {
+    var values = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+    input.required(field).fields().forEachRemaining(entry -> {
+        String variable = entry.getValue().asText();
+        String value = System.getenv(variable);
+        assertTrue(value != null && !value.isBlank() && value.chars().allMatch(c -> c >= 32 && c <= 126),
+                "Set a nonempty printable HTTP header in " + variable);
+        values.put(entry.getKey(), value);
+    });
+    return values;
+};
+var supplied = identity.apply("headerEnv");
+// The second user starts from the first one's headers, so a shared install key is named once.
+var other = new TreeMap<String, String>(supplied);
+var otherOnly = identity.apply("otherHeaderEnv");
+other.putAll(otherOnly);
+boolean comparing = !otherOnly.isEmpty();
+assertTrue(!comparing || !other.equals(supplied), "otherHeaderEnv must hold different credentials");
+boolean undeclared = input.required("sendUndeclaredHeaders").booleanValue();
+int budget = input.required("maxRequests").intValue();
+int requests = 0;
+boolean otherAccepted = false;
+var sent = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+var access = new TreeMap<String, String>();
 var rows = new TreeMap<String, Object>();
 var skipped = new TreeMap<String, String>();
 var failures = new ArrayList<String>();
@@ -34,7 +50,8 @@ for (var op : selector.select("project", api)) {
         skipped.put(op.key(), "request body");
         continue;
     }
-    var headers = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+    var names = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+    if (undeclared) names.addAll(other.keySet());
     var query = new TreeMap<String, String>();
     for (var param : op.parameters()) {
         String key = param.getName();
@@ -42,8 +59,8 @@ for (var op : selector.select("project", api)) {
             path = path.replace("{" + key + "}", params.get(key).asText());
         } else if ("query".equals(param.getIn()) && params.has(key)) {
             query.put(key, params.get(key).asText());
-        } else if ("header".equals(param.getIn()) && supplied.containsKey(key)) {
-            headers.put(key, supplied.get(key));
+        } else if ("header".equals(param.getIn()) && other.containsKey(key)) {
+            names.add(key);
         } else if (Boolean.TRUE.equals(param.getRequired())) {
             skipped.put(op.key(), "required " + param.getIn() + " parameter " + key);
         }
@@ -54,21 +71,76 @@ for (var op : selector.select("project", api)) {
         skipped.put(op.key(), "unresolved or unsupported path");
         continue;
     }
-    if (rows.size() >= input.required("maxRequests").intValue()) {
+    boolean object = !path.equals(op.pathTemplate());
+    if (comparing && !object && otherAccepted) {
+        skipped.put(op.key(), "no supplied path parameter");
+        continue;
+    }
+    if (requests + (comparing ? 3 : 1) > budget) {
         skipped.put(op.key(), "request budget");
         continue;
     }
+    sent.addAll(names);
+    var headers = new TreeMap<String, String>(supplied);
+    headers.keySet().retainAll(names);
+    requests++;
     var response = client.request().redirects().follow(false).headers(headers).queryParams(query).get(base + path);
     var exchange = new RuntimeExchange(Map.of(), null, response.statusCode(), response.contentType(),
             Map.of(), response.asString(), 0L, null);
     var issues = guard.check("GET", path, exchange);
     rows.put(op.key(), Map.of("status", response.statusCode(), "issues", issues.size()));
-    if (response.statusCode() / 100 != 2 || !issues.isEmpty()) failures.add(op.key());
+    if (!comparing) {
+        if (response.statusCode() / 100 != 2 || !issues.isEmpty()) failures.add(op.key());
+        continue;
+    }
+    if (response.statusCode() / 100 != 2) {
+        if (object) access.put(op.key(), "not compared, the first user got no 2xx");
+        continue;
+    }
+    var otherHeaders = new TreeMap<String, String>(other);
+    otherHeaders.keySet().retainAll(names);
+    if (otherHeaders.equals(headers)) {
+        if (object) access.put(op.key(), "not compared, the credentials are not sent here");
+        continue;
+    }
+    requests++;
+    var reply = client.request().redirects().follow(false).headers(otherHeaders).queryParams(query).get(base + path);
+    int status = reply.statusCode();
+    String body = reply.asString().strip();
+    if (!object) {
+        // A public route answers anyone, so it must refuse the same request without the credentials.
+        if (status / 100 == 2) {
+            otherHeaders.keySet().removeAll(otherOnly.keySet());
+            requests++;
+            otherAccepted = client.request().redirects().follow(false).headers(otherHeaders).queryParams(query)
+                    .get(base + path).statusCode() / 100 != 2;
+        }
+    } else if (status == 403 || status == 404) {
+        access.put(op.key(), "denied");
+    } else if (status / 100 == 2 && !Set.of("", "[]", "{}", "null").contains(body)) {
+        access.put(op.key(), "open");
+        failures.add(op.key());
+    } else {
+        access.put(op.key(), status / 100 == 2 ? "not proven, empty body" : "not proven, status " + status);
+    }
+}
+var unsent = new ArrayList<String>(other.keySet());
+unsent.removeIf(sent::contains);
+String problem = "";
+if (comparing && !access.containsValue("denied") && !access.containsValue("open")) {
+    problem = "No object was compared. Supply path parameters of objects the first user can read."
+            + " A 401 means the second user's credentials were not accepted.";
+} else if (comparing && !otherAccepted && !access.containsValue("open")) {
+    problem = "No protected route accepted the second user, so a refusal may only mean bad credentials."
+            + " Check otherHeaderEnv and keep a protected route without path parameters in scope.";
 }
 mapper.writeValue(output.resolve("live.json").toFile(),
-        Map.of("checked", rows, "skipped", skipped, "failed", failures));
+        Map.of("checked", rows, "skipped", skipped, "failed", failures, "unsentHeaders", unsent,
+                "bodiesChecked", guard.checkedBodies(), "access", access, "accessProblem", problem));
 mapper.writeValue(output.resolve("contract-guard.json").toFile(),
-        Map.of("checkedResponses", guard.checkedResponses(), "findings", guard.findings()));
+        Map.of("checkedResponses", guard.checkedResponses(),
+                "checkedBodies", guard.checkedBodies(), "findings", guard.findings()));
 mapper.writeValue(output.resolve("api-coverage.json").toFile(), guard.coverage());
 assertFalse(rows.isEmpty(), "No eligible GET operation. Check scope and supplied parameters");
 assertTrue(failures.isEmpty(), failures.toString());
+assertTrue(problem.isEmpty(), problem);

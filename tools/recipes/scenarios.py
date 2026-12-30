@@ -15,8 +15,8 @@ def series(goal, **cases):
     return {"goal": goal, "cases": cases}
 
 
-def live(name):
-    return dict(case(engine.CARDS[name]["live"]["goal"]), live=True)
+def live(name, goal=None, **values):
+    return dict(case(goal or engine.CARDS[name]["live"]["goal"], **values), live=True)
 
 
 SCENARIOS = {
@@ -38,6 +38,9 @@ SCENARIOS = {
     "api-explorer": {
         "response": case("Validate one captured JSON response"),
         "get": live("api-explorer"),
+        "access": live("api-explorer", "Check that a second user cannot GET the first user's objects by ID",
+                       headerEnv={"Authorization": "TESTFORGE_HEADER_OWNER"},
+                       otherHeaderEnv={"Authorization": "TESTFORGE_HEADER_OTHER"}, sendUndeclaredHeaders=True),
         "outcomes": series("Check success and not-found bodies for one documented operation",
                            found=dict(operation="GET /orders/{id}", response="found.json"),
                            missing=dict(operation="GET /orders/{id}", status=404, response="missing.json")),

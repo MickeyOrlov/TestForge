@@ -96,6 +96,10 @@ class Scenarios(unittest.TestCase):
                     self.assertEqual(detail["failed"], ["missing"])
                 self.assertNotIn("private-value-742", json.dumps(detail))
                 self.assertEqual(feedback.failure(name, "test", tmp, [])["code"], "BUILD_FAILED")
+            (Path(tmp) / "gradle.log").write_text("Received status code 429 from server: private-value-742")
+            limited = feedback.failure("http", "publish-local", tmp, [])
+            self.assertEqual(limited["code"], "DEPENDENCY_DOWNLOAD_LIMITED")
+            self.assertNotIn("private-value-742", json.dumps(limited))
 
 
 if __name__ == "__main__":

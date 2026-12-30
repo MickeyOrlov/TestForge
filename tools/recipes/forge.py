@@ -95,8 +95,15 @@ def main(argv):
         if args.starter:
             for hit in result["matches"]:
                 name = hit["id"]
-                live = result.get("suggested") == ["scenario", name, "get"] and name == "api-explorer"
-                starters.enrich(hit, live, "json" if result.get("suggested") == ["scenario", name, "json"] else None)
+                variant = result["suggested"][2] if result.get("suggested", [])[:2] == ["scenario", name] else None
+                live = name == "api-explorer" and variant in ("get", "access")
+                starters.enrich(hit, live, "json" if variant == "json" else None)
+                if variant == "access":
+                    item = scenarios.SCENARIOS[name][variant]
+                    hit["goal"] = item["goal"]
+                    hit.pop("livePlan")
+                    for template in hit["templates"].values():
+                        template.update(item["cases"]["check"])
                 hit["variants"] = list(scenarios.SCENARIOS[name])
         return result
     if args.action == "scenario":
