@@ -55,6 +55,10 @@ class RecipeTest(unittest.TestCase):
             config.write_text(json.dumps(sample))
             data = engine.inputs_for("api-explorer", {"live_config":config})
             self.assertEqual(json.loads(data["config.json"])["headerEnv"], {})
+            older = {k: v for k, v in sample.items() if k not in ("otherHeaderEnv", "sendUndeclaredHeaders")}
+            config.write_text(json.dumps(older))
+            loaded = json.loads(engine.inputs_for("api-explorer", {"live_config":config})["config.json"])
+            self.assertEqual((loaded["otherHeaderEnv"], loaded["sendUndeclaredHeaders"]), ({}, False))
             for hdr in [{"X-ID":"literal"}, {"Host":"TESTFORGE_HEADER_ID"}, {"X-ID":"HOME"},
                         {"X-ID":"TESTFORGE_HEADER_ID","x-id":"TESTFORGE_HEADER_ALT"}]:
                 config.write_text(json.dumps(dict(sample, headerEnv=hdr)))

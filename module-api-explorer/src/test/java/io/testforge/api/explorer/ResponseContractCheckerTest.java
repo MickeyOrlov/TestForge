@@ -30,6 +30,17 @@ class ResponseContractCheckerTest {
     }
 
     @Test
+    void onlyABodyTheDocumentDescribesCountsAsChecked() {
+        RuntimeExchange json = exchange(200, "application/json", "{}");
+
+        assertThat(checker.describesBody(ExplorerFixtures.operation("getTask"), json)).isTrue();
+        assertThat(checker.describesBody(ExplorerFixtures.operation("getTask"),
+                exchange(500, "application/json", "{}"))).isFalse();
+        assertThat(checker.describesBody(withSchema(new io.swagger.v3.oas.models.media.Schema<>()), json)).isFalse();
+        assertThat(checker.describesBody(withSchema(new io.swagger.v3.oas.models.media.ObjectSchema()), json)).isTrue();
+    }
+
+    @Test
     void undocumentedStatusIsReported() {
         List<ContractMismatch> mismatches = check("getTask", 500, "application/json", "{}");
 
@@ -210,8 +221,19 @@ class ResponseContractCheckerTest {
     }
 
     private List<ContractMismatch> check(String operationId, int status, String contentType, String body) {
-        RuntimeExchange exchange = new RuntimeExchange(
-                Map.of(), null, status, contentType, Map.of(), body, 5L, null);
-        return checker.check(ExplorerFixtures.operation(operationId), exchange);
+        return checker.check(ExplorerFixtures.operation(operationId), exchange(status, contentType, body));
+    }
+
+    private static RuntimeExchange exchange(int status, String contentType, String body) {
+        return new RuntimeExchange(Map.of(), null, status, contentType, Map.of(), body, 5L, null);
+    }
+
+    private static ExplorableOperation withSchema(io.swagger.v3.oas.models.media.Schema<?> schema) {
+        var json = new io.swagger.v3.oas.models.media.Content().addMediaType("application/json",
+                new io.swagger.v3.oas.models.media.MediaType().schema(schema));
+        var operation = new io.swagger.v3.oas.models.Operation().responses(
+                new io.swagger.v3.oas.models.responses.ApiResponses().addApiResponse("200",
+                        new io.swagger.v3.oas.models.responses.ApiResponse().content(json)));
+        return new ExplorableOperation("demo", "untyped", "GET", "/untyped", false, List.of(), operation);
     }
 }

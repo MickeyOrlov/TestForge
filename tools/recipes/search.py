@@ -23,6 +23,9 @@ TASKS = {
         "get openapi", "get swagger", "get операц*", "all get", "все get", "всех get",
         "ответ* json openapi", "json response openapi", "response openapi", "response swagger",
         "ответ* openapi", "ответ* swagger", "ответ* api", "response api",
+        "bug* api", "баг* api",
+        "another user*", "other user*", "another account*", "other account*", "isolation", "idor", "bola",
+        "чуж* данн*", "чуж* аккаунт*", "чуж* объект*", "изоляц*",
     ),
     "api-fuzz": ("redact* url*", "mask* url*", "скры* url*", "замаскир* url*", "очист* url*", "маскир* url*"),
     "auth": (
@@ -132,7 +135,11 @@ def find(cards, query, limit):
     if first == "api-explorer":
         if tokens.intersection({"captured", "saved", "snapshot"}) or matches("сохран*"):
             variant = "response"
-        elif tokens.intersection({"live", "get", "running", "fastapi"}) or matches("жив*"):
+        elif (tokens.intersection({"another", "other", "isolation", "idor", "bola"})
+              or matches("чуж*") or matches("изоляц*")):
+            variant = "access"
+        elif (tokens.intersection({"live", "get", "running", "fastapi"})
+              or any(map(matches, ("жив*", "bug*", "баг*")))):
             variant = "get"
     elif first == "http" and (tokens.intersection({"json", "4xx", "404", "negative"}) or matches("негатив*")):
         variant = "json"

@@ -121,7 +121,7 @@ Set `port`, the application context `basePath` (e.g. /petclinic), the
 documented path prefix `scope` (e.g. /api), `parameters` (a map such as
 `{"ownerId":"1","petId":"1"}`) and `maxRequests` (1–200). Only approved
 loopback GETs are sent. The client ignores spec servers and rejects redirects.
-Use simple non-secret path and query values. For declared headers, set
+Use simple non-secret path and query values. For headers, set
 `headerEnv` as described in [named scenarios](scenarios.md#check-a-running-local-api). Required unsupported inputs, missing
 values, requests with bodies and the request limit produce explicit skips in
 build/project/live.json. Check the skipped count even on success. A zero-call

@@ -65,7 +65,7 @@
     },
     "usage": "Supply a captured JSON body and exact METHOD /path-template key from the spec.",
     "live": {
-      "usage": "Use a trusted local API and bundled OpenAPI JSON or YAML. Set scope=/ for root paths. Supply path/query examples via parameters and declared header variable names via headerEnv. Review skipped operations.",
+      "usage": "Use a trusted local API and bundled OpenAPI JSON or YAML. Set scope=/ for root paths. Supply path/query examples via parameters and header variable names via headerEnv. Headers the spec does not declare are listed in unsentHeaders and sent only with sendUndeclaredHeaders=true. otherHeaderEnv names a second user for the access scenario. Review skipped operations.",
       "goal": "Check documented GET operations on an approved local test service using supplied parameters",
       "fields": {
         "spec": "openapi",
@@ -74,6 +74,8 @@
         "scope": "route",
         "parameters": "params",
         "headerEnv": "headerEnv",
+        "otherHeaderEnv": "headerEnv",
+        "sendUndeclaredHeaders": "boolean",
         "maxRequests": "budget"
       },
       "sample": {
@@ -85,6 +87,8 @@
           "id": "1"
         },
         "headerEnv": {},
+        "otherHeaderEnv": {},
+        "sendUndeclaredHeaders": false,
         "maxRequests": 50
       }
     }

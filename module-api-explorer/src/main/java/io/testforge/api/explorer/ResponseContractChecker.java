@@ -86,6 +86,28 @@ public class ResponseContractChecker {
         return List.copyOf(mismatches);
     }
 
+    /**
+     * Whether the document says anything about this response's JSON body. An absent
+     * or empty schema ({@code {}}, what FastAPI emits for a handler without a return
+     * type) accepts every body, so {@link #check} finding nothing proves nothing.
+     */
+    public boolean describesBody(ExplorableOperation operation, RuntimeExchange exchange) {
+        ApiResponse declared = declaredResponse(operation.operation().getResponses(), exchange.status());
+        if (declared == null || declared.getContent() == null || !isJson(exchange.contentType())) {
+            return false;
+        }
+        MediaType mediaType = matchingMediaType(declared.getContent(), exchange.contentType());
+        Schema<?> schema = mediaType == null ? null : mediaType.getSchema();
+        return schema != null && (schema.get$ref() != null || schema.getType() != null
+                || notEmpty(schema.getTypes()) || notEmpty(schema.getAllOf()) || notEmpty(schema.getAnyOf())
+                || notEmpty(schema.getOneOf()) || notEmpty(schema.getRequired()) || notEmpty(schema.getEnum())
+                || (schema.getProperties() != null && !schema.getProperties().isEmpty()));
+    }
+
+    private static boolean notEmpty(java.util.Collection<?> values) {
+        return values != null && !values.isEmpty();
+    }
+
     /** Exact status first, then the document's {@code default} response. */
     private ApiResponse declaredResponse(ApiResponses responses, int status) {
         if (responses == null) {

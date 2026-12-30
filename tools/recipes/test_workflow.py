@@ -55,6 +55,17 @@ class TaskSearch(unittest.TestCase):
             self.assertEqual(result["suggested"][-1], variant)
             self.assertEqual(forge.main(result["suggested"])["status"], "PLAN")
 
+    def test_access_intent(self):
+        for query in ("check that one user cannot read another user's data", "IDOR", "проверить изоляцию аккаунтов",
+                      "пользователь не видит чужие данные"):
+            result = forge.main(["find", query, "--starter"])
+            self.assertEqual(result["suggested"], ["scenario", "api-explorer", "access"])
+            self.assertEqual(result["matches"][0]["templates"]["api-explorer.live.json"],
+                             forge.main(result["suggested"])["templates"]["api-explorer.live.json"])
+        for query in ("find bugs in a REST API", "найти баги в API"):
+            self.assertEqual(forge.main(["find", query])["suggested"], ["scenario", "api-explorer", "get"])
+        self.assertEqual(forge.main(["find", "role permissions"])["matches"][0]["id"], "auth")
+
     def test_boundaries(self):
         self.assertEqual(forge.main(["find", "check", "API", "authorization"])["matches"][0]["id"], "auth")
         self.assertEqual(forge.main(["find", "check Kafka message payload"])["matches"][0]["id"], "kafka")

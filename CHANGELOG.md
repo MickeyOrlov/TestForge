@@ -6,6 +6,18 @@ semantic versioning for its git tags.
 
 ## [Unreleased]
 
+### Added
+- recipes: `scenario api-explorer access` requests the first user's objects as a second user and fails on a nonempty
+  2xx. A refusal counts only when the first user read the object and the second user's credentials worked elsewhere.
+  Only GETs are sent. `forge find` leads there from "another user's data", IDOR, isolation and their Russian forms.
+- recipes: `sendUndeclaredHeaders` sends the headers of `headerEnv` to operations that do not declare them. Off by
+  default as before, but the result now names the `unsentHeaders`.
+- module-api-explorer: `ContractGuard.checkedBodies()` and `checkedBodies` in `contract-guard.json`.
+
+### Changed
+- recipes: failures say more. `AUTH_REJECTED` when most live GETs got 401, `DEPENDENCY_DOWNLOAD_LIMITED` when a
+  repository answered 429, and a `warning` when the document describes none of the received bodies.
+
 ## [1.4.0] - 2026-12-22
 
 ### Added

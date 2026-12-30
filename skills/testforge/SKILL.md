@@ -21,7 +21,10 @@ supply bundled JSON or YAML, port, basePath, scope (/ for all paths) and
 non-secret path/query parameters. Map declared headers via
 `--set 'headerEnv={"X-Token":"TESTFORGE_HEADER_DEMO"}'` using test environment
 variable names only. Check doctor advice for JDK 21 and Chromium. Report skipped
-GETs and distinguish the gate verdict from overall status. For a single check
+GETs and distinguish the gate verdict from overall status. Undeclared headers
+are sent only with sendUndeclaredHeaders=true. Report `warning` and
+`unsentHeaders`. To check that one user cannot read another user's objects use
+`scenario api-explorer access`; only `denied` counts as proven. For a single check
 use the starter. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
 then pass `argv` directly to forge in that directory. Use `show <id>` for details.

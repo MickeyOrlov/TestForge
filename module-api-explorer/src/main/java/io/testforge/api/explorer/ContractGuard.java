@@ -34,6 +34,7 @@ public class ContractGuard {
     private final ContractGuardProperties properties;
     private final Map<String, Finding> findings = new ConcurrentHashMap<>();
     private final AtomicLong checked = new AtomicLong();
+    private final AtomicLong checkedBodies = new AtomicLong();
     private final Map<String, AtomicLong> calls = new ConcurrentHashMap<>();
     private volatile List<Route> routes;
 
@@ -84,6 +85,9 @@ public class ContractGuard {
             return problems;
         }
         calls.computeIfAbsent(coverageKey(operation.get()), ignored -> new AtomicLong()).incrementAndGet();
+        if (checker.describesBody(operation.get(), exchange)) {
+            checkedBodies.incrementAndGet();
+        }
         for (ContractMismatch mismatch : checker.check(operation.get(), exchange)) {
             problems.add(record(operation.get().key(), target, exchange.status(), mismatch.kind().name(),
                     mismatch.location(), mismatch.detail()));
@@ -101,6 +105,11 @@ public class ContractGuard {
 
     public long checkedResponses() {
         return checked.get();
+    }
+
+    /** Responses whose body the document describes; for the others only status and media type were compared. */
+    public long checkedBodies() {
+        return checkedBodies.get();
     }
 
     /** Documented operations, called and not, as far as this run's responses reached them. */

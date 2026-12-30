@@ -45,6 +45,7 @@ public class ContractGuardReporter implements SmartLifecycle {
             // version 1 of this layout; module-quality reads it and refuses one it does not know
             report.put("formatVersion", 1);
             report.put("checkedResponses", guard.checkedResponses());
+            report.put("checkedBodies", guard.checkedBodies());
             report.put("distinctFindings", findings.size());
             report.put("findings", findings);
             Path file = sink.newFile(SOURCE, "contract-guard.json");

@@ -148,6 +148,9 @@ forge:
 
 - Independent of `forge.api-explorer.enabled`; sends no extra requests.
 - A call the document does not describe is reported as `UNDOCUMENTED_OPERATION`.
+- `checkedBodies` next to `checkedResponses` counts responses whose body the
+  document describes. FastAPI writes `schema: {}` for a handler without a
+  return type: such a response is held to its status and media type only.
 - `record` mode publishes `contract-guard.json` with `healthy: false` when
   anything drifted, so it shows under *Needs attention* in `summary.md`.
 - `fail` mode throws an `AssertionError` naming the kind and JSON path, e.g.

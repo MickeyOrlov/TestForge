@@ -193,7 +193,8 @@ def verdict(out, plan):
             return dict(plan, **evidence, status="FAILED")
     if plan["recipe"] == "api-explorer" and (out / "build/project/live.json").is_file():
         live = json.loads((out / "build/project/live.json").read_text())
-        evidence["get"] = {k: len(v) for k, v in live.items()}
+        evidence["get"] = {k: len(live[k]) for k in ("checked", "failed", "skipped")}
+        evidence.update(feedback.live_facts(live))
     if plan["recipe"] == "quality":
         report = out / "build/project/quality.json"
         if report.is_file():

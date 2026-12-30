@@ -62,6 +62,9 @@ class Workflow(unittest.TestCase):
             self.assertEqual(first["status"], "PASSED", first)
             self.assertEqual(first["steps"][0]["get"], {"checked": 1, "failed": 0, "skipped": 1})
             self.assertEqual(requests, [("/app/api/orders/7", "fixture-value-684", None)])
+            self.assertEqual(first["steps"][0]["unsentHeaders"], ["X-Other"])
+            self.assertEqual(first["steps"][0]["bodiesChecked"], 1)
+            self.assertNotIn("warning", first["steps"][0])
             for file in draft.rglob("*"):
                 if file.is_file() and file.suffix in (".xml", ".json", ".java", ".log"):
                     self.assertNotIn(b"fixture-value-684", file.read_bytes(), str(file))
@@ -73,6 +76,87 @@ class Workflow(unittest.TestCase):
             self.assertEqual(failure["skipped"], ["quality"])
             self.assertEqual(failure["steps"][0]["diagnostic"]["failed"], ["GET /api/orders/{id}"])
             self.assertIn("MISSING_REQUIRED_FIELD", (out / "api-explorer/build/project/contract-guard.json").read_text())
+
+    @patch.dict(os.environ, TESTFORGE_HEADER_KEY="fixture-key-684", TESTFORGE_HEADER_OWNER="fixture-owner-684",
+                TESTFORGE_HEADER_OTHER="fixture-other-684", TESTFORGE_HEADER_BAD="fixture-bad-684")
+    def test_access(self):
+        """An API that declares neither its credentials nor its bodies, as FastAPI middleware leaves it."""
+        class Service(BaseHTTPRequestHandler):
+            unknown = 401
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                user = {"fixture-owner-684": "owner", "fixture-other-684": "other"}.get(self.headers.get("X-User"))
+                if self.path == "/health":
+                    status, body = 200, b'{"status":"ok"}'
+                elif self.headers.get("X-Key") != "fixture-key-684" or not user:
+                    status, body = self.unknown, b'{"detail":"account_required"}'
+                elif self.path == "/leaky/7" or self.path == "/list" or user == "owner":
+                    status, body = 200, b'{"id":7,"note":"fixture-note-684"}'
+                elif self.path == "/empty/7":
+                    status, body = 200, b"[]"
+                else:
+                    status, body = 404, b'{"detail":"not found"}'
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = HTTPServer(("127.0.0.1", 0), Service)
+            self.addCleanup(server.server_close)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            root = Path(tmp)
+            untyped = {"200": {"description": "OK", "content": {"application/json": {"schema": {}}}}}
+            by_id = dict(responses=untyped, parameters=[
+                dict(name="id", **{"in": "path"}, required=True, schema={"type": "integer"})])
+            paths = {"/health": {"get": dict(responses=untyped)},
+                     "/list": {"get": dict(responses=untyped)}, "/safe/{id}": {"get": by_id},
+                     "/empty/{id}": {"get": by_id}, "/leaky/{id}": {"get": by_id}}
+            spec = root / "spec.json"
+
+            def run(name, scenario, routes, **values):
+                spec.write_text(json.dumps(dict(openapi="3.1.0", info=dict(title="Notes", version="1"),
+                                                paths={k: paths[k] for k in routes})))
+                values = dict(spec=str(spec), port=server.server_port, scope="/", parameters={"id": "7"},
+                              headerEnv={"X-Key": "TESTFORGE_HEADER_KEY", "X-User": "TESTFORGE_HEADER_OWNER"}, **values)
+                options = [part for key, value in values.items() for part in
+                           ("--set", key + "=" + (value if isinstance(value, str) else json.dumps(value)))]
+                result = forge.main(["scenario", "api-explorer", scenario, "--out", str(root / name), "--run",
+                                     *options, *(["--offline"] if offline else [])])
+                return result["status"], result["steps"][0]
+
+            # Credentials the spec does not declare are named, not silently dropped.
+            status, step = run("unsent", "get", ["/list", "/safe/{id}"])
+            self.assertEqual((status, step["diagnostic"]["code"]), ("FAILED", "AUTH_REJECTED"))
+            self.assertEqual(step["diagnostic"]["unsentHeaders"], ["X-Key", "X-User"])
+            self.assertIn("sendUndeclaredHeaders", step["diagnostic"]["action"])
+            # A green run over a spec without schemas says what it did not compare.
+            status, step = run("untyped", "get", ["/list", "/safe/{id}"], sendUndeclaredHeaders=True)
+            self.assertEqual((status, step["bodiesChecked"]), ("PASSED", 0))
+            self.assertIn("Only status codes", step["warning"])
+
+            other = {"X-User": "TESTFORGE_HEADER_OTHER"}
+            status, step = run("closed", "access", ["/health", "/list", "/safe/{id}", "/empty/{id}"], otherHeaderEnv=other)
+            self.assertEqual(status, "PASSED", step)
+            self.assertEqual(step["access"], {"denied": 1, "not proven, empty body": 1})
+            status, step = run("open", "access", ["/list", "/safe/{id}", "/leaky/{id}"], otherHeaderEnv=other)
+            self.assertEqual((status, step["diagnostic"]["code"]), ("FAILED", "ACCESS_OPEN"))
+            self.assertEqual(step["diagnostic"]["failed"], ["GET /leaky/{id}"])
+            # Bad credentials are refused everywhere but on public routes, which must not read as isolation.
+            for code in (401, 403):
+                Service.unknown = code
+                status, step = run("bad" + str(code), "access", ["/health", "/list", "/safe/{id}"],
+                                   otherHeaderEnv={"X-User": "TESTFORGE_HEADER_BAD"})
+                self.assertEqual((status, step["diagnostic"]["code"]), ("FAILED", "ACCESS_NOT_PROVEN"))
+            for file in root.rglob("*"):
+                if file.is_file() and file.suffix in (".xml", ".json", ".java", ".log"):
+                    self.assertNotIn(b"-684", file.read_bytes(), str(file))
 
     @patch.dict(os.environ, TESTFORGE_QUERY_TEST="fixture-query-684",
                 TESTFORGE_HEADER_TEST="fixture-header-684", TESTFORGE_ALLOW_PUT="0")
