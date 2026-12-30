@@ -14,6 +14,11 @@ semantic versioning for its git tags.
   default as before, but the result now names the `unsentHeaders`.
 - module-api-explorer: `ContractGuard.checkedBodies()` and `checkedBodies` in `contract-guard.json`.
 
+### Fixed
+- module-api-explorer: a response field declared with `anyOf`, `oneOf`, `allOf` or several types is checked by its parts.
+  In OpenAPI 3.1 every nullable field of a FastAPI service was reported as `declared object, got string` or
+  `null is not permitted here`.
+
 ### Changed
 - recipes: failures say more. `AUTH_REJECTED` when most live GETs got 401, `DEPENDENCY_DOWNLOAD_LIMITED` when a
   repository answered 429, and a `warning` when the document describes none of the received bodies.
