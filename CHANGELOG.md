@@ -7,6 +7,12 @@ semantic versioning for its git tags.
 ## [Unreleased]
 
 ### Added
+- recipes: `forge isolation --port <port>` checks whether a second user can change or delete the first user's
+  objects. The owner reads each object, the other user attempts every documented PUT/PATCH/POST/DELETE on it,
+  the owner reads again: a DELETE proven by a 404, a PUT by its marked field. Bodies are the object's own state,
+  never synthesised. Inert without `--write`; `DELETE` runs last. Covers same-level cross-tenant isolation that a
+  role hierarchy skips. `forge find` leads there from "change/delete another user's object" and the Russian forms.
+  No JDK. See [tools/recipes/isolation.md](tools/recipes/isolation.md).
 - recipes: `forge fuzz --port <port>` runs the real Schemathesis against a local API and groups its failures by probable
   cause, with a curl line for each operation. It installs the tested release once, sends only GET, HEAD and OPTIONS
   unless `--write` is given, never calls logout, follows no redirects, and lists the operations that never answered 2xx.

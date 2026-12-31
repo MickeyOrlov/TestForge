@@ -17,6 +17,7 @@ import starters
 import scenarios
 import feedback
 import fuzz
+import isolation
 
 
 class Parser(argparse.ArgumentParser):
@@ -75,6 +76,16 @@ def main(argv):
     cmd = actions.add_parser("ci")
     cmd.add_argument("--quick", action="store_true")
     cmd.add_argument("--offline", action="store_true")
+    cmd = actions.add_parser("isolation", help="can a second user change or delete the first user's objects", allow_abbrev=False)
+    cmd.add_argument("--port", type=int, required=True, help="API on 127.0.0.1")
+    cmd.add_argument("--spec", help="OpenAPI 3 file or URL path, defaults to /openapi.json of the service")
+    cmd.add_argument("--base-path", help="prefix before the documented paths, defaults to servers in the spec")
+    cmd.add_argument("--owner", action="append", default=[], metavar="NAME=TESTFORGE_HEADER_VAR", help="first user's headers")
+    cmd.add_argument("--other", action="append", default=[], metavar="NAME=TESTFORGE_HEADER_VAR", help="second user's headers")
+    cmd.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="an object id the first user owns")
+    cmd.add_argument("--write", action="store_true", help="actually send the writes. Changes data: use a disposable service")
+    cmd.add_argument("--timeout", type=int, default=30, help="seconds per request")
+    cmd.add_argument("--out", default="qa-isolation")
     cmd = actions.add_parser("fuzz", help="find defects in a local API with Schemathesis", allow_abbrev=False)
     cmd.add_argument("--port", type=int, required=True, help="API on 127.0.0.1")
     cmd.add_argument("--spec", help="OpenAPI 3 file or URL path, defaults to /openapi.json of the service")
@@ -120,6 +131,11 @@ def main(argv):
                     hit["usage"] = ("Start the API on a disposable stand first. Add --header Authorization=TESTFORGE_HEADER_AUTH, "
                                     "--param name=real-id and, only when its data may change, --write.")
                     continue
+                if hit["next"].startswith("isolation "):
+                    hit["argv"] = result["suggested"]
+                    hit["usage"] = ("Give the first user's headers with --owner, the second user's with --other, the owner's "
+                                    "object ids with --param name=id, and --write to send on a disposable stand.")
+                    continue
                 variant = result["suggested"][2] if result.get("suggested", [])[:2] == ["scenario", name] else None
                 live = name == "api-explorer" and variant in ("get", "access")
                 starters.enrich(hit, live, "json" if variant == "json" else None)
@@ -142,6 +158,9 @@ def main(argv):
         root = Path(args.out)
         result = workflow.pipeline(root / "forge-plan.json", root / "results", offline=args.offline)
         return dict(result, scenario=args.variant, recipe=args.recipe)
+    if args.action == "isolation":
+        return isolation.run(args.port, args.out, args.spec, args.base_path, pairs(args.owner), pairs(args.other),
+                             pairs(args.param), args.write, args.timeout)
     if args.action == "fuzz":
         return fuzz.run(args.port, args.out, args.spec, args.base_path, pairs(args.header), pairs(args.param),
                         args.exclude, args.write, args.examples, args.rate, args.seed, args.timeout)

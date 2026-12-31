@@ -140,7 +140,15 @@ def find(cards, query, limit):
             variant = "response"
         elif (tokens.intersection({"another", "other", "isolation", "idor", "bola"})
               or matches("чуж*") or matches("изоляц*")):
-            variant = "access"
+            writes = (tokens.intersection({"write", "writes", "modify", "change", "edit", "update", "delete", "overwrite"})
+                      or any(map(matches, ("измен*", "удал*", "помен*", "перезап*", "редакт*", "запис*"))))
+            if writes:
+                # Reading another user's object is the access scenario; changing it is the isolation command.
+                results[0].update(id="isolation", goal="Check a second user cannot change or delete the first user's objects",
+                                  inputs=["port"], live=False, next="isolation --port <port>")
+                answer["suggested"] = ["isolation", "--port", "<port>"]
+            else:
+                variant = "access"
         elif (tokens.intersection({"live", "get", "running", "fastapi"})
               or matches("жив*")):
             variant = "get"
