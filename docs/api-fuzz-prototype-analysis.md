@@ -110,8 +110,8 @@ consequently expressed in the Schemathesis config file with environment
 substitution, which the tool resolves through `Template.substitute(os.environ)`:
 
 ```toml
-[auth]
-bearer = "$STAGING_TOKEN"
+[headers]
+Authorization = "Bearer ${STAGING_TOKEN}"
 ```
 
 TestForge never places credentials in process arguments, never logs environment

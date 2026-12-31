@@ -189,16 +189,34 @@ public class ResponseContractChecker {
         if (schema == null || depth > 20) {
             return;
         }
-        if (node.isNull()) {
-            if (!Schemas.nullable(schema)) {
-                report(mismatches, reported, ContractMismatch.at(MismatchKind.INCOMPATIBLE_FIELD_TYPE, path,
-                        "null is not permitted here"));
+        if (node.isNull() && Schemas.nullable(schema)) {
+            return;
+        }
+        // For OpenAPI 3.1 the parser gives a composed schema the type "object" whatever its
+        // parts are, so the parts are asked before the type is.
+        List<Schema> alternatives = Schemas.alternatives(schema);
+        if (!alternatives.isEmpty()) {
+            walkAlternatives(alternatives, node, path, mismatches, reported, depth);
+            return;
+        }
+        if (notEmpty(schema.getAllOf()) && (schema.getProperties() == null || schema.getProperties().isEmpty())) {
+            for (Schema<?> part : schema.getAllOf()) {
+                // no part knows the fields its siblings declare
+                walkSeparately(part, node, path, depth).stream()
+                        .filter(mismatch -> mismatch.kind() != MismatchKind.UNDOCUMENTED_FIELD)
+                        .forEach(mismatch -> report(mismatches, reported, mismatch));
             }
+            return;
+        }
+        if (node.isNull()) {
+            report(mismatches, reported, ContractMismatch.at(MismatchKind.INCOMPATIBLE_FIELD_TYPE, path,
+                    "null is not permitted here"));
             return;
         }
 
         String type = Schemas.type(schema);
-        if (type != null && !compatible(type, node)) {
+        if (type != null && !compatible(type, node)
+                && (schema.getTypes() == null || schema.getTypes().stream().noneMatch(one -> compatible(one, node)))) {
             report(mismatches, reported, ContractMismatch.at(MismatchKind.INCOMPATIBLE_FIELD_TYPE, path,
                     "declared %s, got %s".formatted(type, node.getNodeType().name().toLowerCase(Locale.ROOT))));
             return;
@@ -214,6 +232,34 @@ public class ResponseContractChecker {
         if (node.isObject()) {
             walkObject(schema, node, path, mismatches, reported, depth);
         }
+    }
+
+    /** One fitting alternative is enough. When only one could fit, its own findings are the useful ones. */
+    private void walkAlternatives(List<Schema> alternatives, JsonNode node, String path,
+                                  List<ContractMismatch> mismatches, Set<String> reported, int depth) {
+        List<List<ContractMismatch>> findings = new ArrayList<>();
+        for (Schema<?> alternative : alternatives) {
+            List<ContractMismatch> found = walkSeparately(alternative, node, path, depth);
+            if (found.isEmpty()) {
+                return;
+            }
+            if (!"null".equals(Schemas.type(alternative))) {
+                findings.add(found);
+            }
+        }
+        if (findings.size() == 1) {
+            findings.getFirst().forEach(mismatch -> report(mismatches, reported, mismatch));
+            return;
+        }
+        report(mismatches, reported, ContractMismatch.at(MismatchKind.INCOMPATIBLE_FIELD_TYPE, path,
+                "%s fits none of the %d declared alternatives".formatted(
+                        node.getNodeType().name().toLowerCase(Locale.ROOT), alternatives.size())));
+    }
+
+    private List<ContractMismatch> walkSeparately(Schema<?> schema, JsonNode node, String path, int depth) {
+        List<ContractMismatch> found = new ArrayList<>();
+        walk(schema, node, path, found, new LinkedHashSet<>(), depth + 1);
+        return found;
     }
 
     private void walkObject(Schema<?> schema, JsonNode node, String path,
@@ -263,6 +309,7 @@ public class ResponseContractChecker {
             case "boolean" -> node.isBoolean();
             case "array" -> node.isArray();
             case "object" -> node.isObject();
+            case "null" -> node.isNull();
             default -> true;
         };
     }

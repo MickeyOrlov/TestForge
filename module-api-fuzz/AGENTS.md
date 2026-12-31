@@ -19,6 +19,10 @@ Read the root [AGENTS.md](../AGENTS.md) first. This file is about *changing*
   every query value, not a list of known-secret names.
 - Only a report the current run wrote is parsed: the directory is
   snapshotted before the process starts.
+- `NdjsonRedactor` runs right after the process and before anything reads or registers the NDJSON
+  report: Schemathesis writes real header values there even with `--output-sanitize true`.
+- `tools/recipes/fuzz.py` is the same adapter without a JDK. A change to the pinned release or to the
+  method policy goes into both.
 - `report.md` holds check names, operation labels, a message's first line and
   TestForge's own arguments — never request headers or bodies. `findings.json`
   holds the same groups without messages; `module-quality` reads its

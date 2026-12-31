@@ -168,6 +168,10 @@ public class ApiFuzzRunner {
             // a report this run did not write must never be parsed as its result
             Map<Path, FileTime> reportsBefore = ndjsonFiles(specOutputDir, outputDir);
             ProcessResult result = executor.run(argsForExecutor, specOutputDir, timeout);
+            // before anything else looks at the reports: a timed-out run leaves them behind too
+            ndjsonFiles(specOutputDir, outputDir).keySet().stream()
+                    .filter(file -> writtenSince(file, reportsBefore))
+                    .forEach(NdjsonRedactor::redact);
 
             int exitCode = result.exitCode();
             ApiFuzzOutcome specOutcome = ApiFuzzOutcome.PASSED;

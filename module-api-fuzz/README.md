@@ -81,9 +81,14 @@ Read [docs/api-fuzz-prototype-analysis.md](../docs/api-fuzz-prototype-analysis.m
 The supported approach is a user-supplied `schemathesis.toml` (configured via `forge.api-fuzz.config-file`) with environment substitution. Schemathesis resolves these values at runtime:
 
 ```toml
-[auth]
-bearer = "$STAGING_TOKEN"
+[headers]
+Authorization = "Bearer ${STAGING_TOKEN}"
 ```
+
+Schemathesis 4.24.3 writes the generated headers with their real values into the NDJSON report, even with
+`--output-sanitize true`. TestForge masks every request header and cookie value in that file right after the
+run, and removes a report it could not mask. A secret in a path or a query parameter is masked only when
+Schemathesis knows its name (`token`, `api_key` and similar).
 
 ## Reproducibility
 

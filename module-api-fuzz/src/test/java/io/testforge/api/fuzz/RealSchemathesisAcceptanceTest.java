@@ -85,6 +85,28 @@ class RealSchemathesisAcceptanceTest {
     }
 
     @Test
+    void aTokenFromTheUserConfigStaysOutOfEveryOutputFile(@TempDir Path tempDir) throws IOException {
+        Path userConfig = Files.writeString(tempDir.resolve("user.toml"),
+                "[headers]\nAuthorization = \"Bearer real-secret\"\n");
+        Path output = tempDir.resolve("run");
+        ApiDiscoveryProperties specs = new ApiDiscoveryProperties(null, null, null, null, null, Map.of(
+                "buggy", new ApiDiscoveryProperties.Spec("classpath:/openapi/buggy-api.yaml")));
+        ApiFuzzProperties props = new ApiFuzzProperties(true, output.toString(), List.of("buggy"),
+                "http://127.0.0.1:" + serverPort, null, false, List.of("coverage", "fuzzing"), 1L, 5, "all", null, 15,
+                "st", userConfig.toString(), null);
+
+        ApiFuzzReport report = new ApiFuzzRunner(new FuzzSpecMaterializer(specs, resourceLoader, output), executor,
+                reportParser, evidenceWriter, specs, props).run();
+
+        assertThat(report.outcome()).isEqualTo(ApiFuzzOutcome.FINDINGS);
+        assertThat(report.artifacts().get("buggy/report.ndjson")).content().contains("\"Authorization\"");
+        try (var files = Files.walk(output)) {
+            assertThat(files.filter(Files::isRegularFile)).isNotEmpty()
+                    .allSatisfy(file -> assertThat(file).content().doesNotContain("real-secret"));
+        }
+    }
+
+    @Test
     void buggyAndCleanScenariosWithRealSchemathesisCli(@TempDir Path tempDir) throws IOException {
         long fixedSeed = 424242L;
         String baseUrl = "http://127.0.0.1:" + serverPort;

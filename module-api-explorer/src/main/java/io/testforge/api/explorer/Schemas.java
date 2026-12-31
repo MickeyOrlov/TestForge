@@ -1,6 +1,7 @@
 package io.testforge.api.explorer;
 
 import io.swagger.v3.oas.models.media.Schema;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -46,6 +47,15 @@ final class Schemas {
         }
         Set<String> types = schema.getTypes();
         return types != null && types.stream().anyMatch("null"::equalsIgnoreCase);
+    }
+
+    /** The {@code anyOf} or {@code oneOf} members, empty for a schema that offers no choice. */
+    @SuppressWarnings("rawtypes")
+    static List<Schema> alternatives(Schema<?> schema) {
+        if (schema.getAnyOf() != null && !schema.getAnyOf().isEmpty()) {
+            return schema.getAnyOf();
+        }
+        return schema.getOneOf() == null ? List.of() : schema.getOneOf();
     }
 
     static String format(Schema<?> schema) {

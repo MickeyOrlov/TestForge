@@ -63,7 +63,7 @@ class TaskSearch(unittest.TestCase):
             self.assertEqual(result["matches"][0]["templates"]["api-explorer.live.json"],
                              forge.main(result["suggested"])["templates"]["api-explorer.live.json"])
         for query in ("find bugs in a REST API", "найти баги в API"):
-            self.assertEqual(forge.main(["find", query])["suggested"], ["scenario", "api-explorer", "get"])
+            self.assertEqual(forge.main(["find", query])["suggested"][0], "fuzz")
         self.assertEqual(forge.main(["find", "role permissions"])["matches"][0]["id"], "auth")
 
     def test_boundaries(self):

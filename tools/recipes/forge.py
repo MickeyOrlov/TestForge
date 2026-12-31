@@ -16,11 +16,18 @@ import search
 import starters
 import scenarios
 import feedback
+import fuzz
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError(message)
+
+
+def pairs(items):
+    if not all(item.partition("=")[0] and item.partition("=")[2] for item in items):
+        raise ValueError("Expected NAME=VALUE")
+    return dict(item.split("=", 1) for item in items)
 
 
 def main(argv):
@@ -68,6 +75,19 @@ def main(argv):
     cmd = actions.add_parser("ci")
     cmd.add_argument("--quick", action="store_true")
     cmd.add_argument("--offline", action="store_true")
+    cmd = actions.add_parser("fuzz", help="find defects in a local API with Schemathesis", allow_abbrev=False)
+    cmd.add_argument("--port", type=int, required=True, help="API on 127.0.0.1")
+    cmd.add_argument("--spec", help="OpenAPI 3 file or URL path, defaults to /openapi.json of the service")
+    cmd.add_argument("--base-path", help="prefix before the documented paths, defaults to servers in the spec")
+    cmd.add_argument("--header", action="append", default=[], metavar="NAME=TESTFORGE_HEADER_VAR")
+    cmd.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="real value for a parameter")
+    cmd.add_argument("--exclude", action="append", default=[], metavar="TEXT", help="skip operations containing TEXT")
+    cmd.add_argument("--write", action="store_true", help="also send POST, PUT, PATCH, DELETE. Changes data")
+    cmd.add_argument("--examples", type=int, default=50, help="generated cases per operation")
+    cmd.add_argument("--rate", help="request limit, for example 100/m")
+    cmd.add_argument("--seed", type=int, default=1)
+    cmd.add_argument("--timeout", type=int, default=600, help="seconds")
+    cmd.add_argument("--out", default="qa-fuzz")
     for action in ("show", "plan", "prepare", "run"):
         cmd = actions.add_parser(action, allow_abbrev=False)
         cmd.add_argument("recipe", choices=engine.CARDS)
@@ -95,6 +115,11 @@ def main(argv):
         if args.starter:
             for hit in result["matches"]:
                 name = hit["id"]
+                if hit["next"].startswith("fuzz "):
+                    hit["argv"] = result["suggested"]
+                    hit["usage"] = ("Start the API on a disposable stand first. Add --header Authorization=TESTFORGE_HEADER_AUTH, "
+                                    "--param name=real-id and, only when its data may change, --write.")
+                    continue
                 variant = result["suggested"][2] if result.get("suggested", [])[:2] == ["scenario", name] else None
                 live = name == "api-explorer" and variant in ("get", "access")
                 starters.enrich(hit, live, "json" if variant == "json" else None)
@@ -117,6 +142,9 @@ def main(argv):
         root = Path(args.out)
         result = workflow.pipeline(root / "forge-plan.json", root / "results", offline=args.offline)
         return dict(result, scenario=args.variant, recipe=args.recipe)
+    if args.action == "fuzz":
+        return fuzz.run(args.port, args.out, args.spec, args.base_path, pairs(args.header), pairs(args.param),
+                        args.exclude, args.write, args.examples, args.rate, args.seed, args.timeout)
     if args.action == "init":
         return starters.initialize(args.recipes, args.out, args.gate, args.live)
     if args.action == "list":
