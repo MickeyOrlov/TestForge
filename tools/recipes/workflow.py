@@ -168,6 +168,7 @@ def ci(offline=False, quick=False):
         ("workflow", [sys.executable, "tools/recipes/test_workflow.py"]),
         ("scenarios", [sys.executable, "tools/recipes/test_scenarios.py"]),
         ("fuzz", [sys.executable, "tools/recipes/test_fuzz.py"]),
+        ("isolation", [sys.executable, "tools/recipes/test_isolation.py"]),
         ("build", ["./gradlew", "build", "--max-workers=4", "--console=plain", *flag]),
         ("integration", [sys.executable, "tools/recipes/workflow_acceptance.py", *flag]),
     ]

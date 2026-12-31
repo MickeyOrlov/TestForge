@@ -169,6 +169,37 @@ types would cost every project one more tool and 1,199 generated lines for a
 The Java target of E1 calls `ApiClient` directly; using the typed clients of
 `module-api-codegen` in generated tests is a later step.
 
+## 5. `forge isolation` vs Hadrian
+
+The second trial ([research/trial-02-three-raw-apps.md](research/trial-02-three-raw-apps.md)) found its most
+serious defects by hand: a user of one company could modify and delete another company's objects (PCS
+`PUT`/`DELETE /vessels/{id}`, `POST /customs/submit/{id}`). No tool in the trial found them — Schemathesis works
+as one user, and the read-only access scenario only sends GET. Before writing a two-user *write* check, the
+established tool was measured, in the manner of the rows above.
+
+**Tool:** [Hadrian](https://github.com/praetorian-inc/hadrian) 1.0.0 (Praetorian, Apache-2.0, Go). It is the
+established open-source tool for exactly this: cross-user BOLA/BFLA on read, write and delete, role permutation,
+and a three-phase mutation pattern (create as the victim, attack as the attacker, verify) that proves a break.
+Built from source and examined against the PCS stand (OpenAPI 3.1, FastAPI).
+
+| | Hadrian 1.0.0 | what the trial needs |
+|---|---|---|
+| Spec input | kin-openapi 0.133 rejects OpenAPI 3.1 (`exclusiveMinimum` as a number): all three trial specs fail to load | FastAPI emits 3.1 |
+| Object id in a write | shipped REST templates are `simple`: the id is the spec's `example` or `"1"`, so on UUIDs the write hits a non-existent object — the same blindness as Schemathesis | the real id of an object the first user owns |
+| Proving a break | the three-phase mutation templates that create-as-victim/attack/verify are hand-authored per endpoint (the crAPI examples) | should hold per run, not per endpoint |
+| Roles | hierarchical: a pair is tested only when `attacker.level < victim.level`; same-level pairs are skipped | the defect is two agents of the **same** role, different company |
+| Triage | the simple templates lean on an optional LLM to judge a 200 | a deterministic verdict |
+| Runtime | Go toolchain | the trial targets are foreign FastAPI apps, no JVM/Go assumed |
+
+**Decision: keep own, narrow.** `forge isolation` is not a BOLA engine and makes no attempt to be one — Hadrian
+is that, and a project with a role hierarchy and a 3.0 document should use it. The command does only the one
+thing the trial proved valuable and no tool did out of the box: given the two users' tokens and the ids of the
+first user's objects, the second user attempts each documented write and the first user reads before and after,
+so a change or deletion is proven. It reuses `forge fuzz`'s spec loader and runs without a JDK, next to the
+read-only access scenario. Bounds: no id discovery, no body synthesis, no role search — those are a fuzzer's or
+Hadrian's job. Measured from source and one real parse attempt; the live attack run was not completed in this
+environment, so the id/role findings above are read from Hadrian's code, not reproduced end to end.
+
 ## What follows
 
 - ~~A `module-quality` reader for gitleaks' report~~ — done: `static-analysis`

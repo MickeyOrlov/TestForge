@@ -30,7 +30,11 @@ use the starter. To find defects in a running local API use
 `--header Authorization=TESTFORGE_HEADER_AUTH`, a real id for every path
 parameter with `--param name=value`, and `--write` only when the user agrees
 that the stand's data may change. Repeat each defect's `example` before
-reporting it, and report `unreached`. Adapt `templates` in a
+reporting it, and report `unreached`. To check that a second user cannot
+change or delete the first user's objects use `isolation --port <port>` with
+`--owner`/`--other` header mappings, `--param name=id` for the owner's objects,
+and `--write` on a disposable stand; only `denied` is good and `open` is a
+proven break. Adapt `templates` in a
 fresh directory, provide files in `supply` and review `usage`. Check `doctor <id>`,
 then pass `argv` directly to forge in that directory. Use `show <id>` for details.
 If matches is empty, rephrase with a tool name or use `list`. Stack inspection

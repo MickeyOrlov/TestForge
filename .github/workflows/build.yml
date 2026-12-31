@@ -62,6 +62,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: python3 tools/recipes/test_engine.py
       - run: python3 tools/recipes/test_fuzz.py
+      - run: python3 tools/recipes/test_isolation.py
       - run: python3 tools/recipes/acceptance.py
       - run: ./gradlew :module-web-playwright:playwrightInstall
       - run: python3 tools/recipes/project_acceptance.py

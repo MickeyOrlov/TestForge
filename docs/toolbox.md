@@ -65,6 +65,7 @@ Use `python3 tools/recipes/forge.py list` for current project inputs and fixture
 | Find defects across an API: chains, 500s, schema violations | EvoMaster, Schemathesis | `module-quality` reads their reports | reader |
 | A deterministic, safe, diffable pass over an API's reads | — | `module-api-explorer` walker (frozen) | glue — [decided](toolbox-decisions.md#3-module-api-explorer-walker-vs-evomaster) |
 | Which role gets into which operation | — | `module-api-explorer` access matrix | glue |
+| Can a second user change/delete another's object (same-level cross-tenant) | Hadrian | `forge isolation` (own, measured) | glue — [decided](toolbox-decisions.md#5-forge-isolation-vs-hadrian) |
 | Schema-aware fuzzing | Schemathesis | `forge fuzz` for any local API; `module-api-fuzz` for Java suites and gates; `module-security-audit` `SchemathesisAuditAdapter` runs the same fuzz run as a process | adapter |
 | Black-box fuzzing with request chains, generated tests | EvoMaster | `module-quality` reads its WFC `report.json` | reader |
 | Security issues visible in responses, no extra traffic | — | `module-security` passive checks | glue |
