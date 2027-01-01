@@ -12,7 +12,7 @@ install the pinned release locally. No clone, pip install or admin access requir
 Review the [installer](tools/recipes/install.md) before running it.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I - --local
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.4.0/install.py | python3 -I - --local
 ```
 
 Append `--update` for an existing local install. Start with a task, then preview
@@ -163,7 +163,7 @@ flowchart LR
 From the application root on Linux or macOS with Python 3.9+ and curl, run
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I -
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.4.0/install.py | python3 -I -
 ```
 
 This installs the shared CLI and project skills for Codex, Claude Code and

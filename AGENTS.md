@@ -7,7 +7,7 @@ use it directly. For a fresh install use the pinned release on macOS or Linux
 with curl and Python 3.9+. This keeps the runtime in the project.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.3.0/install.py | python3 -I - --local
+curl -qfsSL --proto '=https' https://github.com/MickeyOrlov/TestForge/releases/download/installer-v1.4.0/install.py | python3 -I - --local
 ```
 
 Read the installed skill and run `./.testforge/forge find "<task>" --starter`.
